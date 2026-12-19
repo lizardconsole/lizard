@@ -16,7 +16,7 @@ import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
 import { TagsInput } from "@/components/ui/tags-input";
 import { useTags } from "@/components/hooks";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { DashboardShareControl } from "../../dashboard-share-control";
 import type { SettingsTabProps } from "./settings-tab-props";
 import { dashboardVisibility, type DashboardVisibility } from "@/lib/types";
@@ -30,6 +30,7 @@ const VISIBILITY_LABELS: Record<DashboardVisibility, string> = {
 export function GeneralTab({ dash, patch }: SettingsTabProps) {
   const qc = useQueryClient();
   const router = useRouter();
+  const dashboardsHref = useDashboardsHref();
   const { isAdmin } = useAuth();
   const allTags = useTags();
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
@@ -75,7 +76,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
     if (!ok) return;
     await request.del(`/api/dashboards/${dash.id}`);
     useDashboards.invalidate(qc);
-    router.push("/dashboards");
+    router.push(dashboardsHref);
   };
 
   return (

@@ -11,8 +11,16 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
-import { ChevronDown, Lock, Pin, Plus, Search, Sparkles, Upload, Users } from "lucide-react";
-import { dashboardVisibility, type DashboardOwner } from "@/lib/types";
+import { ChevronDown, Globe, Lock, Pin, Plus, Search, Sparkles, Upload, Users } from "lucide-react";
+import {
+  DASHBOARD_AUDIENCE_PRIVATE,
+  DASHBOARD_AUDIENCE_PUBLIC,
+  dashboardVisibility,
+  type DashboardListFilter,
+  type DashboardOwner,
+  type DashboardTeamOption,
+  type DashboardVisibility,
+} from "@/lib/types";
 import { DashboardCardMenu } from "./dashboard-card-menu";
 import { Button } from "@/components/button";
 import { Button as UiButton } from "@/components/ui/button";
@@ -27,7 +35,7 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { useConfirm } from "@/hooks/alert";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsFilterPref } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";
@@ -38,10 +46,28 @@ const useDashboardsParams = createQuerySchema({
   q: z.string().default(""),
   tags: z.array(z.string()).default([]),
   owner: z.string().default(""),
+  audience: z.string().default(""),
   page: z.coerce.number().default(0),
 });
 
 const SEARCH_DEBOUNCE_MS = 300;
+
+interface AudienceOption {
+  id: string;
+  label: string;
+  kind: DashboardVisibility;
+}
+
+const AUDIENCE_ICONS: Record<DashboardVisibility, typeof Globe> = {
+  public: Globe,
+  private: Lock,
+  team: Users,
+};
+
+const FIXED_AUDIENCES: AudienceOption[] = [
+  { id: DASHBOARD_AUDIENCE_PUBLIC, label: "Public", kind: "public" },
+  { id: DASHBOARD_AUDIENCE_PRIVATE, label: "Private", kind: "private" },
+];
 
 function ownerLabel(owner: DashboardOwner): string {
   return owner.name ? `${owner.name} (${owner.email})` : owner.email;
@@ -52,10 +78,19 @@ export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const { canEdit } = usePermission();
-  const [{ q: search, tags: tagFilter, owner: ownerFilter, page: pageParam }, setParams] = useDashboardsParams({ debounce: 200 });
+  const [{ q: search, tags: tagFilter, owner: ownerFilter, audience: audienceFilter, page: pageParam }, setParams] = useDashboardsParams({
+    debounce: 200,
+  });
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
+  const [, setFilterPref] = useDashboardsFilterPref();
+  const applyFilter = (next: DashboardListFilter) => {
+    const owner = "owner" in next ? next.owner : ownerFilter;
+    const audience = "audience" in next ? next.audience : audienceFilter;
+    setParams({ owner: owner || null, audience: audience || null, page: null });
+    setFilterPref({ ...(owner ? { owner } : {}), ...(audience ? { audience } : {}) });
+  };
 
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
 
@@ -63,6 +98,7 @@ export default function DashboardsPage() {
     q: debouncedSearch,
     tags: tagFilter,
     owner: ownerFilter,
+    audience: audienceFilter,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,
   });
@@ -75,6 +111,12 @@ export default function DashboardsPage() {
     queryFn: ({ signal }) => request<DashboardOwner[]>("/api/dashboards/owners", { signal }),
   });
   const selectedOwner = owners.find((o) => o.id === ownerFilter) ?? null;
+  const { data: teams = [] } = useQuery<DashboardTeamOption[]>({
+    queryKey: [...useDashboards.key, "teams"],
+    queryFn: ({ signal }) => request<DashboardTeamOption[]>("/api/dashboards/teams", { signal }),
+  });
+  const audiences: AudienceOption[] = [...FIXED_AUDIENCES, ...teams.map((t) => ({ id: t.id, label: t.label, kind: "team" as const }))];
+  const selectedAudience = audiences.find((a) => a.id === audienceFilter) ?? null;
   const visible = dashboardsPage?.rows ?? [];
   const total = dashboardsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / DEFAULT_PAGE_SIZE));
@@ -116,7 +158,7 @@ export default function DashboardsPage() {
               items={owners}
               value={selectedOwner}
               isItemEqualToValue={(a, b) => a.id === b.id}
-              onValueChange={(owner) => setParams({ owner: owner?.id ?? null, page: null })}
+              onValueChange={(owner) => applyFilter({ owner: owner?.id ?? "" })}
               itemToStringLabel={(owner) => owner.name ?? owner.email}
               filter={(owner, query) => ownerLabel(owner).toLowerCase().includes(query.trim().toLowerCase())}
               autoHighlight
@@ -141,6 +183,31 @@ export default function DashboardsPage() {
               </ComboboxContent>
             </Combobox>
           )}
+          <Combobox<AudienceOption>
+            items={audiences}
+            value={selectedAudience}
+            isItemEqualToValue={(a, b) => a.id === b.id}
+            onValueChange={(audience) => applyFilter({ audience: audience?.id ?? "" })}
+            itemToStringLabel={(audience) => audience.label}
+            filter={(audience, query) => audience.label.toLowerCase().includes(query.trim().toLowerCase())}
+            autoHighlight
+          >
+            <ComboboxInput placeholder="Everyone" className="w-full bg-card sm:w-48" showClear />
+            <ComboboxContent>
+              <ComboboxEmpty>No matching teams</ComboboxEmpty>
+              <ComboboxList>
+                {(audience: AudienceOption) => {
+                  const Icon = AUDIENCE_ICONS[audience.kind];
+                  return (
+                    <ComboboxItem key={audience.id} value={audience}>
+                      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="truncate">{audience.label}</span>
+                    </ComboboxItem>
+                  );
+                }}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
         </div>
         {canEdit && (
           <ButtonGroup className="ml-auto">
@@ -258,7 +325,7 @@ export default function DashboardsPage() {
                           <button
                             type="button"
                             className="max-w-full truncate text-[11.5px] cursor-pointer hover:underline underline-offset-2 text-muted-foreground"
-                            onClick={() => setParams({ owner: d.ownerId, page: null })}
+                            onClick={() => applyFilter({ owner: d.ownerId })}
                           />
                         }
                       >
@@ -285,14 +352,15 @@ export default function DashboardsPage() {
 
       {!isLoading && visible.length === 0 && (
         <div className="panel px-6 py-10 text-center text-[13px] text-muted-foreground">
-          {search.trim() || tagFilter.length > 0 || ownerFilter ? (
+          {search.trim() || tagFilter.length > 0 || ownerFilter || audienceFilter ? (
             <>
               No dashboards match this search.{" "}
               <button
                 type="button"
                 className="underline underline-offset-2"
                 onClick={() => {
-                  setParams({ q: null, tags: null, owner: null, page: null });
+                  setParams({ q: null, tags: null, owner: null, audience: null, page: null });
+                  setFilterPref({});
                 }}
               >
                 Clear filters

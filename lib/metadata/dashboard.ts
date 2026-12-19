@@ -2,7 +2,18 @@ import type { Expression, ExpressionBuilder, Selectable, SqlBool } from "kysely"
 import type { User } from "@/lib/auth/store";
 import { dashboardPermissionChecker, type DashboardPermissions } from "@/lib/auth/session";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
-import type { BlockSpec, Dashboard, DashboardOptions, DashboardOwner, DashboardSummary, Panel, PanelWithSpec } from "@/lib/types";
+import {
+  DASHBOARD_AUDIENCE_PRIVATE,
+  DASHBOARD_AUDIENCE_PUBLIC,
+  type BlockSpec,
+  type Dashboard,
+  type DashboardOptions,
+  type DashboardOwner,
+  type DashboardSummary,
+  type DashboardTeamOption,
+  type Panel,
+  type PanelWithSpec,
+} from "@/lib/types";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { rowsWithPanels } from "@/lib/dashboard-rows";
 import { v7 } from "@/lib/uuid";
@@ -21,6 +32,7 @@ export interface ListDashboardsOptions {
   q?: string;
   tags?: string[];
   ownerId?: string | undefined;
+  audience?: string | undefined;
   pinnedOnly?: boolean;
   limit?: number;
   offset?: number;
@@ -35,6 +47,7 @@ export interface DashboardListQuery {
   q?: string;
   tags?: string[];
   ownerId?: string | undefined;
+  audience?: string | undefined;
   limit: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -182,7 +195,7 @@ async function setDashboardTeams(dashboardId: string, teams: string[]): Promise<
 }
 
 function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">, opts: ListDashboardsOptions): Expression<SqlBool>[] {
-  const { userId, isAdmin = false, q, tags = [], ownerId, pinnedOnly = false } = opts;
+  const { userId, isAdmin = false, q, tags = [], ownerId, audience, pinnedOnly = false } = opts;
   const conditions: Expression<SqlBool>[] = [];
   if (pinnedOnly) {
     conditions.push(
@@ -216,7 +229,50 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
   if (term) conditions.push(eb(eb.fn("lower", ["dashboards.name"]), "like", `%${term.toLowerCase()}%`));
   for (const tag of tags) conditions.push(hasTag(DASHBOARD_TAGS, "dashboards", tag));
   if (ownerId) conditions.push(eb("dashboards.owner_id", "=", ownerId));
+  if (audience === DASHBOARD_AUDIENCE_PUBLIC) {
+    conditions.push(eb("dashboards.shared", "=", 1));
+  } else if (audience === DASHBOARD_AUDIENCE_PRIVATE) {
+    conditions.push(eb("dashboards.shared", "=", 0));
+    conditions.push(
+      eb.not(
+        eb.exists(
+          eb.selectFrom("dashboard_teams").select("dashboard_teams.dashboard_id").whereRef("dashboard_teams.dashboard_id", "=", "dashboards.id"),
+        ),
+      ),
+    );
+  } else if (audience) {
+    conditions.push(eb("dashboards.shared", "=", 0));
+    conditions.push(
+      eb.exists(
+        eb
+          .selectFrom("dashboard_teams")
+          .select("dashboard_teams.dashboard_id")
+          .whereRef("dashboard_teams.dashboard_id", "=", "dashboards.id")
+          .where("dashboard_teams.team_id", "=", audience),
+      ),
+    );
+  }
   return conditions;
+}
+
+export async function listDashboardTeamsFor(user: User): Promise<DashboardTeamOption[]> {
+  return await db()
+    .selectFrom("teams")
+    .select(["teams.id", "teams.label"])
+    .where((eb) =>
+      eb(
+        "teams.id",
+        "in",
+        eb
+          .selectFrom("dashboard_teams")
+          .innerJoin("dashboards", "dashboards.id", "dashboard_teams.dashboard_id")
+          .select("dashboard_teams.team_id")
+          .where("dashboards.shared", "=", 0)
+          .where((inner) => inner.and(dashboardConditions(inner, { userId: user.id, isAdmin: user.isAdmin }))),
+      ),
+    )
+    .orderBy("teams.label")
+    .execute();
 }
 
 export async function listDashboardOwnersFor(user: User): Promise<DashboardOwner[]> {
@@ -260,10 +316,10 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
 
 export async function listDashboardsFor(
   user: User,
-  { q = "", tags = [], ownerId, limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
+  { q = "", tags = [], ownerId, audience, limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
 ): Promise<DashboardListPage> {
   const pinned = await listPinnedDashboardIds(user.id);
-  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, ownerId, pinnedOnly, limit, offset });
+  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, ownerId, audience, pinnedOnly, limit, offset });
   const permissionsFor = await dashboardPermissionChecker(user);
   const ownerIds = [...new Set(page.rows.map((d) => d.ownerId).filter(Boolean))];
   const owners =

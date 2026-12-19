@@ -8,6 +8,7 @@ import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
 import { useConnections, type ConnectionOption } from "@/components/connections/hooks";
 import { useConnectionTags } from "./settings/hooks";
+import { useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
@@ -70,6 +71,7 @@ export function HomeContent() {
   const truncated = search === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/ai");
+  const dashboardsHref = useDashboardsHref();
 
   const handleTagClick = (tag: string) => {
     const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
@@ -92,7 +94,7 @@ export function HomeContent() {
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
         {quickLinks.map((q) => (
-          <Link key={q.href} href={q.href} className="block h-full">
+          <Link key={q.href} href={q.href === "/dashboards" ? dashboardsHref : q.href} className="block h-full">
             <Card className="p-0 h-full hover:bg-accent/40 transition-colors">
               <div className="px-4 py-4">
                 <q.icon className="size-5 text-muted-foreground" />

@@ -47,7 +47,7 @@ import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
 import { useExploreViews } from "@/components/hooks";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";
@@ -145,6 +145,7 @@ export function Sidebar() {
   }, [router, aiEnabled]);
 
   const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: DASHBOARD_MAX_PINNED + 1 });
+  const dashboardsHref = useDashboardsHref();
   const pinnedDashboards = pinnedDashboardsPage?.rows ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
   const [viewPinsOpen, setViewPinsOpen] = usePref<boolean>(SIDEBAR_VIEW_PINS_OPEN_PREF_KEY, true);
@@ -303,9 +304,10 @@ export function Sidebar() {
                   : item.href === "/settings/connections"
                     ? pathname.startsWith("/settings")
                     : pathname.startsWith(item.href);
+              const linkHref = item.href === "/dashboards" ? dashboardsHref : item.href;
               return (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton isActive={active} render={<Link href={item.href} />}>
+                  <SidebarMenuButton isActive={active} render={<Link href={linkHref} />}>
                     <span className="w-4 text-center">{item.icon}</span>
                     <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                     {item.href === "/settings/connections" && (
@@ -317,7 +319,7 @@ export function Sidebar() {
                     )}
                   </SidebarMenuButton>
                   {pinnedGroups[item.href] && (
-                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={DASHBOARD_MAX_PINNED} moreHref={item.href} pathname={pathname} />
+                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={DASHBOARD_MAX_PINNED} moreHref={linkHref} pathname={pathname} />
                   )}
                 </SidebarMenuItem>
               );

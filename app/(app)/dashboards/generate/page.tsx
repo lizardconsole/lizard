@@ -11,6 +11,7 @@ import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { dashboardExport, readyPanels } from "./draft-export";
 import { PanelDraftRow } from "./panel-draft-row";
 import { useDashboardGeneration } from "./hooks";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -21,7 +22,7 @@ import { SchemaScopePicker } from "@/components/connections/schema-scope-picker"
 import { AgentTrace } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useAiScopePrefs } from "@/components/ai/hooks";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -43,6 +44,7 @@ const TRANSIENT_OVERLAY = [
 
 export default function GenerateDashboardPage() {
   const router = useRouter();
+  const dashboardsHref = useDashboardsHref();
   const qc = useQueryClient();
   const { loading: authLoading } = useAuth();
   const { canEdit } = usePermission();
@@ -102,7 +104,7 @@ export default function GenerateDashboardPage() {
     <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: "Generate with AI" }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: "Generate with AI" }]}
       />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
@@ -211,7 +213,7 @@ export default function GenerateDashboardPage() {
           )}
         </CardContent>
         <CardFooter className="justify-end gap-2">
-          <Button variant="secondary" onClick={() => router.push("/dashboards")}>
+          <Button variant="secondary" nativeButton={false} render={<Link href={dashboardsHref} />}>
             Cancel
           </Button>
           <AsyncButton disabled={busy || ready === 0} onClick={create}>

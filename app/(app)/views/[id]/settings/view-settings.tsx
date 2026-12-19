@@ -10,6 +10,7 @@ import { useAuth, canManage } from "@/components/auth-context";
 import { useExploreView, useExploreViews, useTags } from "@/components/hooks";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -122,7 +123,7 @@ export function ViewSettings({ id }: ViewSettingsProps) {
         <Button onClick={save} disabled={!dirty || !name.trim() || saving}>
           {saving ? "Saving…" : "Save settings"}
         </Button>
-        <Button variant="secondary" onClick={() => router.push(`/views/${view.id}`)}>
+        <Button variant="secondary" nativeButton={false} render={<Link href={`/views/${view.id}`} />}>
           Cancel
         </Button>
       </div>

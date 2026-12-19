@@ -9,6 +9,7 @@ import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
 import { effectiveKey, guessRelationshipColumns, promoteColumns } from "@/lib/introspect/heuristics";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import { request } from "@/lib/request";
+import { search } from "@/lib/query-string";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -504,11 +505,7 @@ export function VirtualFkEditor({
           deletingId={deletingId}
           onDeleteVirtualFk={remove}
           editingId={editingId}
-          editHref={(id) => {
-            const q = new URLSearchParams(searchParams);
-            q.set("vfk", id);
-            return `?${q.toString()}`;
-          }}
+          editHref={(id) => search({ vfk: id }, searchParams)}
           saving={saving && !editingId}
         />
       </div>

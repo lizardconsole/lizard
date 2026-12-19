@@ -8,11 +8,12 @@ import { CalendarRange, LayoutGrid, Plug, TriangleAlert, Upload } from "lucide-r
 import { blockViewLabel } from "@/lib/types";
 import { readDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConnectionLookup } from "@/components/connections/hooks";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
@@ -20,6 +21,7 @@ import { DashboardSaveDialog, type DashboardSaveDialogValues } from "../dashboar
 
 export default function ImportDashboardPage() {
   const router = useRouter();
+  const dashboardsHref = useDashboardsHref();
   const qc = useQueryClient();
   const { loading: authLoading } = useAuth();
   const { canEdit } = usePermission();
@@ -47,7 +49,7 @@ export default function ImportDashboardPage() {
     <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: "Import" }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: "Import" }]}
       />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
@@ -116,7 +118,7 @@ export default function ImportDashboardPage() {
           {parsed && <ExportPreview dashboard={parsed} />}
         </CardContent>
         <CardFooter className="justify-end gap-2">
-          <Button variant="secondary" onClick={() => router.push("/dashboards")}>
+          <Button variant="secondary" nativeButton={false} render={<Link href={dashboardsHref} />}>
             Cancel
           </Button>
           <Button disabled={!parsed} onClick={() => setNaming(true)}>

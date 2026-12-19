@@ -8,7 +8,7 @@ import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as Setting
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { useConnections } from "@/components/connections/hooks";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { tableHref } from "@/components/browse/hooks";
 import type { TableSearchResult } from "@/lib/data/table-search";
 import { cn } from "@/lib/utils";
@@ -126,6 +126,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     enabled: open,
   });
   const { data: dashboardsPage } = useDashboards({ enabled: open });
+  const dashboardsHref = useDashboardsHref();
   const dashboards = dashboardsPage?.rows;
   const connections = connectionList;
 
@@ -206,7 +207,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const pageItems = (text: string): Item[] =>
     PAGES.filter((p) => includesCI(p.label, text) || p.keywords.some((k) => k.includes(text.toLowerCase()))).map((p) => ({
       key: `p-${p.href}`,
-      href: p.href,
+      href: p.href === "/dashboards" ? dashboardsHref : p.href,
       label: p.label,
       sub: undefined,
       icon: p.icon,
@@ -257,7 +258,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     );
     push("Pages", pageItems(t));
     return out;
-  }, [parsed, tableItems, connections, dashboards]);
+  }, [parsed, tableItems, connections, dashboards, dashboardsHref]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 

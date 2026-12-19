@@ -61,6 +61,10 @@ interface ValueRow {
   value: string;
 }
 
+interface PrefRow extends ValueRow {
+  key: string;
+}
+
 interface ConfigRow {
   config: string;
 }
@@ -703,6 +707,16 @@ function parsePrefValue(row: ValueRow | undefined): unknown {
 
 export async function getUserPref(userId: string, key: string): Promise<unknown> {
   return parsePrefValue(await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key));
+}
+
+export async function getUserPrefs(userId: string, keys: readonly string[]): Promise<unknown[]> {
+  if (keys.length === 0) return [];
+  const rows = await statement(`SELECT key, value FROM user_prefs WHERE user_id=? AND key IN (${placeholders(keys.length)})`).all<PrefRow>(
+    userId,
+    ...keys,
+  );
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  return keys.map((key) => parsePrefValue(byKey.get(key)));
 }
 
 export async function setUserPref(userId: string, key: string, value: unknown): Promise<void> {

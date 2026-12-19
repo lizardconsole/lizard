@@ -1,6 +1,7 @@
 import { FILE_TYPES, fileTypeOf, type FileType, type UploadFileExtension } from "@/lib/file-types";
 import type { DbEngine } from "@/lib/types";
 import { lakeStorageFormat } from "@/lib/storage-formats";
+import { stringify } from "@/lib/query-string";
 
 export { fileStem, stripCompression } from "@/lib/file-types";
 
@@ -54,10 +55,7 @@ export function parseFileOptions(options: string | null | undefined): FileConnec
 }
 
 export function formatFileOptions({ filename, headerRow }: Omit<FileConnectionOptions, "layout">): string {
-  const params = new URLSearchParams();
-  if (filename) params.set("filename", filename);
-  params.set("header", String(headerRow));
-  return params.toString();
+  return stringify({ filename, header: String(headerRow) });
 }
 
 export function supportsSchemas({ engine, host, options }: SchemaSupport): boolean {

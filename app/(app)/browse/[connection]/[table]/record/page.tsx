@@ -833,12 +833,6 @@ function RecordView() {
       duplicateFromPk: pk,
       redirect,
     });
-  const editHere = () => {
-    if (meta) router.push(editHrefFor(meta));
-  };
-  const duplicateHere = () => {
-    if (meta) router.push(duplicateHrefFor(meta));
-  };
   const { data, error } = useQuery<RecordResponse>({
     queryKey: recordQueryKey({ connection: params.connection, schema, table: params.table, pk }),
     queryFn: async () => {
@@ -1029,12 +1023,12 @@ function RecordView() {
                       {
                         label: "Edit record",
                         icon: <Pencil className="size-3.5" />,
-                        onClick: editHere,
+                        href: editHrefFor(meta),
                       },
                       {
                         label: "Duplicate",
                         icon: <Copy />,
-                        onClick: duplicateHere,
+                        href: duplicateHrefFor(meta),
                       },
                     ]
                   : []

@@ -7,7 +7,7 @@ import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { ArrowDownUp, History, SlidersHorizontal, Stethoscope, Variable } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -33,6 +33,7 @@ export default function DashboardSettingsPage() {
   const [{ tab: requestedTab }, setTabParam] = useSettingsTabParam();
   const tab = requestedTab === "doctor" && !config.features.ai ? "general" : requestedTab;
   const qc = useQueryClient();
+  const dashboardsHref = useDashboardsHref();
 
   async function patch(fields: DashboardPatch) {
     try {
@@ -68,7 +69,7 @@ export default function DashboardSettingsPage() {
         className="mb-4"
         items={[
           { label: "Home", link: "/" },
-          { label: "Dashboards", link: "/dashboards" },
+          { label: "Dashboards", link: dashboardsHref },
           { label: dash.name, link: `/dashboards/${id}` },
           { label: "Settings" },
         ]}

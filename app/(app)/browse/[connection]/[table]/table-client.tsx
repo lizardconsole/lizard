@@ -397,16 +397,8 @@ export function TableClient() {
           </ButtonGroup>
           {meta.writable && (
             <Button
-              onClick={() =>
-                router.push(
-                  recordNewHref({
-                    connection: params.connection,
-                    schema: meta.schema,
-                    table: params.table,
-                    redirect,
-                  }),
-                )
-              }
+              nativeButton={false}
+              render={<Link href={recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table, redirect })} />}
             >
               <Plus className="size-3.5" /> New row
             </Button>

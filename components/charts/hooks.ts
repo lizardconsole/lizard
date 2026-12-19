@@ -3,14 +3,29 @@
 import { request } from "@/lib/request";
 import { toast } from "sonner";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { Dashboard, DashboardSummary } from "@/lib/types";
+import type { Dashboard, DashboardListFilter, DashboardSummary } from "@/lib/types";
 import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
+import { usePref } from "@/hooks/pref";
+import { search } from "@/lib/query-string";
+import { DASHBOARDS_FILTER_PREF_KEY } from "@/components/sidebar/pref-keys";
+
+const NO_DASHBOARD_FILTER: DashboardListFilter = {};
+
+export function useDashboardsFilterPref() {
+  return usePref<DashboardListFilter>(DASHBOARDS_FILTER_PREF_KEY, NO_DASHBOARD_FILTER);
+}
+
+export function useDashboardsHref(): string {
+  const [{ owner, audience }] = useDashboardsFilterPref();
+  return `/dashboards${search({ owner, audience })}`;
+}
 
 export interface UseDashboardsOptions {
   enabled?: boolean;
   q?: string;
   tags?: string[];
   owner?: string;
+  audience?: string;
   limit?: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -22,15 +37,16 @@ export interface DashboardsPage {
 }
 
 export function useDashboards(options?: UseDashboardsOptions) {
-  const { enabled, q = "", tags = [], owner = "", limit, offset = 0, pinnedOnly = false } = options ?? {};
+  const { enabled, q = "", tags = [], owner = "", audience = "", limit, offset = 0, pinnedOnly = false } = options ?? {};
   return useQuery<DashboardsPage>({
-    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner),
+    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner, audience),
     queryFn: ({ signal }) =>
       request.page<DashboardSummary>("/api/dashboards", {
         params: {
           q: q || undefined,
           tags: tags.length ? tags : undefined,
           owner: owner || undefined,
+          audience: audience || undefined,
           limit,
           offset: offset || undefined,
           pinned: pinnedOnly ? "1" : undefined,

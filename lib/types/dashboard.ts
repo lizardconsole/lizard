@@ -211,6 +211,20 @@ export interface DashboardOwner {
   email: string;
 }
 
+export const DASHBOARD_AUDIENCE_PUBLIC = "public";
+
+export const DASHBOARD_AUDIENCE_PRIVATE = "private";
+
+export interface DashboardListFilter {
+  owner?: string;
+  audience?: string;
+}
+
+export interface DashboardTeamOption {
+  id: string;
+  label: string;
+}
+
 export interface RefreshSecondsPatch {
   refreshSeconds?: number | null;
 }

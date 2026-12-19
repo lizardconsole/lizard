@@ -22,11 +22,9 @@ export function TagsFilter({ tags, value, onChange, label = "Filter by tag", cla
   }
 
   return (
-    <div className={cn("mb-4 space-y-1.5", className)}>
-      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-        {label}
-      </p>
+    <div className={cn("mb-4", className)}>
       <div className="flex min-w-0 flex-wrap items-center gap-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:scrollbar-thin max-sm:*:shrink-0">
+        <span className="mr-1 text-[12.5px] text-muted-foreground">{label}:</span>
         {tags.map((tag) => {
           const active = selected.has(tag);
           return (

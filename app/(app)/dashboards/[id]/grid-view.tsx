@@ -38,6 +38,7 @@ import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } fro
 import { v7 } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
 import { EMPTY_OBJECT } from "@/lib/empty";
+import { useDashboardsHref } from "@/components/charts/hooks";
 import { parsePanelExport } from "@/lib/dashboard-export";
 import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
 
@@ -107,6 +108,7 @@ export function GridDashboardView({
   onPatch,
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
+  const dashboardsHref = useDashboardsHref();
   const { canEdit } = usePermission();
   const canChange = dash.canEdit ?? false;
   const lockedIds = useMemo(() => new Set(dash.lockedPanelIds ?? []), [dash.lockedPanelIds]);
@@ -502,7 +504,7 @@ export function GridDashboardView({
     <div>
       <Breadcrumbs
         className="print:hidden"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: dash.name }]}
       />
       <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
