@@ -266,11 +266,7 @@ export function ImportDialog({ meta, onClose, onImported }: ImportDialogProps) {
           </div>
         )}
 
-        {error && (
-          <p className="text-[13px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
 
         <DialogFooter>
           {preview && !result && !importing && (

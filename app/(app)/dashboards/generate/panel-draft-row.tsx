@@ -30,11 +30,7 @@ export function PanelDraftRow({ draft, onRetry }: PanelDraftRowProps) {
           </Button>
         )}
       </div>
-      {status === "generating" && activity && (
-        <div className="text-[11.5px] mt-1 truncate text-muted-foreground-faint">
-          {activity}
-        </div>
-      )}
+      {status === "generating" && activity && <div className="text-[11.5px] mt-1 truncate text-muted-foreground-faint">{activity}</div>}
       {message && (
         <div className="flex items-start gap-1.5 text-[11.5px] mt-1" style={{ color: failed ? "var(--destructive)" : "var(--warning)" }}>
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />

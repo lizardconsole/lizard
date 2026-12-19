@@ -363,17 +363,9 @@ export function TableClient() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-semibold">{meta.label}</h1>
-            {meta.isView && (
-              <span className="tag text-warning">
-                view · read-only
-              </span>
-            )}
+            {meta.isView && <span className="tag text-warning">view · read-only</span>}
           </div>
-          {meta.table.comment && (
-            <p className="text-[13px] mt-1 text-muted-foreground">
-              {meta.table.comment}
-            </p>
-          )}
+          {meta.table.comment && <p className="text-[13px] mt-1 text-muted-foreground">{meta.table.comment}</p>}
         </div>
         <div className="flex gap-1">
           <Button
@@ -426,11 +418,7 @@ export function TableClient() {
           isLoading={isFetching && !isLoading}
         />
       </div>
-      {error && (
-        <p className="text-[13px] mb-3 text-destructive">
-          {(error as Error).message}
-        </p>
-      )}
+      {error && <p className="text-[13px] mb-3 text-destructive">{(error as Error).message}</p>}
       <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
@@ -503,9 +491,7 @@ export function TableClient() {
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
         <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md bg-primary-soft">
-          <span className="text-[13px] text-primary">
-            {selectedRows.length} selected
-          </span>
+          <span className="text-[13px] text-primary">{selectedRows.length} selected</span>
           <Button variant="destructive" size="sm" disabled={bulkDeleting} onClick={bulkDelete}>
             {bulkDeleting ? "Deleting…" : "🗑 Delete selected"}
           </Button>
@@ -646,9 +632,5 @@ interface PagePadProps extends ChildrenProps {
 }
 
 function PagePad({ children, className }: PagePadProps) {
-  return (
-    <div className={cn("text-[14px] text-muted-foreground", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("text-[14px] text-muted-foreground", className)}>{children}</div>;
 }

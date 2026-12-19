@@ -117,19 +117,9 @@ const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: Member
           <span className="truncate">{display}</span>
           {member.sso && config.auth.mode === "hybrid" && <SSOBadge />}
         </p>
-        {member.name && (
-          <p className="truncate text-[12px] text-muted-foreground">
-            {member.email}
-          </p>
-        )}
+        {member.name && <p className="truncate text-[12px] text-muted-foreground">{member.email}</p>}
       </div>
-      {fullAccess ? (
-        <span className="shrink-0 text-[12px] text-muted-foreground">
-          Full access
-        </span>
-      ) : (
-        <RoleBadge role={member.teamRole} />
-      )}
+      {fullAccess ? <span className="shrink-0 text-[12px] text-muted-foreground">Full access</span> : <RoleBadge role={member.teamRole} />}
       {locked ? (
         <span className="size-6 shrink-0" />
       ) : (
@@ -244,9 +234,7 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
         <div>
           <label className="label">People</label>
           <UsersCombobox value={users} onChange={setUsers} placeholder="Search by name or email…" className="w-full" />
-          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">
-            People already on this team keep their current role.
-          </p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">People already on this team keep their current role.</p>
           {inviteHref && (
             <p className="mt-2 text-[12px] text-muted-foreground">
               Not in the list?{" "}
@@ -267,11 +255,7 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
             />
           </div>
         )}
-        {error && (
-          <p className="text-[12px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );
@@ -330,17 +314,11 @@ function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDi
           <UserAvatar user={member} />
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium">{display}</p>
-            {member.name && (
-              <p className="truncate text-[12px] text-muted-foreground">
-                {member.email}
-              </p>
-            )}
+            {member.name && <p className="truncate text-[12px] text-muted-foreground">{member.email}</p>}
           </div>
         </div>
         {fullAccess ? (
-          <p className="text-[12.5px] text-muted-foreground">
-            Admins have full access. Remove them from this team to take it away.
-          </p>
+          <p className="text-[12.5px] text-muted-foreground">Admins have full access. Remove them from this team to take it away.</p>
         ) : (
           <div>
             <label className="label">Role</label>
@@ -352,11 +330,7 @@ function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDi
             />
           </div>
         )}
-        {error && (
-          <p className="text-[12px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );

@@ -24,11 +24,7 @@ export function StorageList() {
         </Button>
       </div>
 
-      {error && (
-        <p className="text-[13px] text-destructive">
-          {error.message}
-        </p>
-      )}
+      {error && <p className="text-[13px] text-destructive">{error.message}</p>}
       {isPending && <Skeleton className="h-24 rounded-lg" />}
       {storages?.length === 0 && (
         <Card className="p-6 items-center text-center gap-2">
@@ -51,11 +47,7 @@ export function StorageList() {
               <code className="text-[12px] truncate" title={s.location}>
                 {s.location}
               </code>
-              {s.label && (
-                <span className="text-[11.5px] text-muted-foreground">
-                  {s.name}
-                </span>
-              )}
+              {s.label && <span className="text-[11.5px] text-muted-foreground">{s.name}</span>}
             </Card>
           </Link>
         ))}

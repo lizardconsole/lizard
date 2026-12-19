@@ -77,22 +77,10 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
         <div>
           <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
             <h1 className="text-lg font-semibold wrap-break-word">{meta.label}</h1>
-            {meta.isView && (
-              <span className="tag text-warning">
-                view · read-only
-              </span>
-            )}
+            {meta.isView && <span className="tag text-warning">view · read-only</span>}
           </div>
-          {meta.table.comment && (
-            <p className="text-[13px] mt-1 text-muted-foreground">
-              {meta.table.comment}
-            </p>
-          )}
-          {stats && (
-            <p className="text-[12px] mt-1 text-muted-foreground-faint">
-              {stats}
-            </p>
-          )}
+          {meta.table.comment && <p className="text-[13px] mt-1 text-muted-foreground">{meta.table.comment}</p>}
+          {stats && <p className="text-[12px] mt-1 text-muted-foreground-faint">{stats}</p>}
         </div>
       </div>
 
@@ -189,9 +177,7 @@ function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
   return (
     <div className="mb-5">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-[12px] text-muted-foreground">
-          Applies to:
-        </span>
+        <span className="text-[12px] text-muted-foreground">Applies to:</span>
         <Chip active={scope === "schema"} onClick={() => setScope("schema")}>
           This schema ({meta.schema})
         </Chip>
@@ -223,9 +209,5 @@ interface PadProps {
 }
 
 function Pad({ children }: PadProps) {
-  return (
-    <div className="text-[14px] text-muted-foreground">
-      {children}
-    </div>
-  );
+  return <div className="text-[14px] text-muted-foreground">{children}</div>;
 }

@@ -217,11 +217,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
           />
         </CardContent>
       </Card>
-      {error && (
-        <p className="text-[13px] text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
       {result && activeView && (
         <Card className="mt-3">
           <CardContent className="p-4 space-y-3">

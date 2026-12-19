@@ -173,11 +173,7 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderR
           pick(file);
         }}
       />
-      {error && (
-        <p className="text-[12px] text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[12px] text-destructive">{error}</p>}
 
       {(uploaded || currentFile) && (
         <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">

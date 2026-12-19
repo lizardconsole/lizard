@@ -45,11 +45,7 @@ export function SettingsList({ rows }: SettingsListProps) {
                 <Icon className="size-3.5 text-muted-foreground-faint" />
                 {label}
               </span>
-              {row.hint && (
-                <p className="text-[11px] mt-0.5 pl-5.5 text-muted-foreground-faint">
-                  {row.hint}
-                </p>
-              )}
+              {row.hint && <p className="text-[11px] mt-0.5 pl-5.5 text-muted-foreground-faint">{row.hint}</p>}
             </div>
             <div className="min-w-0">{row.content}</div>
           </div>

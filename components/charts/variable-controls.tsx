@@ -261,9 +261,7 @@ function MultiValueSelect({ options, selected: committed, onChange: commit, load
           />
         }
       >
-        <span className={cn("truncate text-[12.5px]", chosen.length === 0 && "text-muted-foreground-faint")}>
-          {summary}
-        </span>
+        <span className={cn("truncate text-[12.5px]", chosen.length === 0 && "text-muted-foreground-faint")}>{summary}</span>
         <ChevronDown className="size-3 shrink-0 text-muted-foreground-faint" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">

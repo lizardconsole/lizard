@@ -63,9 +63,7 @@ interface PreviewBodyProps {
 function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
   if (preview?.error) {
     return (
-      <div
-        className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] overflow-y-auto text-destructive"
-      >
+      <div className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] overflow-y-auto text-destructive">
         {preview.error}
         {preview.spec.query.sql && <SqlCode sql={preview.spec.query.sql} className="mt-2 text-[12px]" />}
       </div>
@@ -78,9 +76,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
           <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
         </div>
         <details className="mt-2 shrink-0">
-          <summary className="text-[12px] cursor-pointer text-muted-foreground-faint">
-            SQL & data
-          </summary>
+          <summary className="text-[12px] cursor-pointer text-muted-foreground-faint">SQL & data</summary>
           <div className="max-h-40 overflow-y-auto mt-1 space-y-2">
             <SqlCode sql={preview.spec.query.sql} className="text-[12px]" />
             <PreviewResultGrid result={preview.result} maxRows={20} />
@@ -89,11 +85,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
       </div>
     );
   }
-  return (
-    <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">
-      {emptyMessage}
-    </div>
-  );
+  return <div className="flex-1 flex items-center justify-center text-[13px] text-muted-foreground">{emptyMessage}</div>;
 }
 
 interface OptionsSidebarProps {

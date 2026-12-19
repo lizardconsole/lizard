@@ -77,9 +77,7 @@ function NewRowView() {
       ) : fromPk && (error || !duplicateFrom) ? (
         <Card>
           <CardContent>
-            <p className="text-[13px] text-destructive">
-              {error instanceof Error ? error.message : "Couldn't load the row to duplicate."}
-            </p>
+            <p className="text-[13px] text-destructive">{error instanceof Error ? error.message : "Couldn't load the row to duplicate."}</p>
           </CardContent>
         </Card>
       ) : (
@@ -107,13 +105,7 @@ function NewRowView() {
 
 export function NewRowPageClient() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-[13px] text-muted-foreground">
-          Loading…
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="text-[13px] text-muted-foreground">Loading…</div>}>
       <NewRowView />
     </Suspense>
   );

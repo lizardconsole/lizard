@@ -58,16 +58,10 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, description, action }: EmptyStateProps) {
   return (
-    <div
-      className="rounded-lg border border-dashed px-4 py-6 flex flex-col items-center text-center gap-1.5 border-border"
-    >
+    <div className="rounded-lg border border-dashed px-4 py-6 flex flex-col items-center text-center gap-1.5 border-border">
       <Icon className="size-4 text-muted-foreground-faint" />
       <p className="text-[13px] font-medium">{title}</p>
-      {description && (
-        <p className="text-[12px] max-w-md text-muted-foreground">
-          {description}
-        </p>
-      )}
+      {description && <p className="text-[12px] max-w-md text-muted-foreground">{description}</p>}
       {action && <div className="mt-1.5">{action}</div>}
     </div>
   );

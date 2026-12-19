@@ -193,9 +193,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
               </div>
             )}
             {scan.connectionNote && (
-              <div
-                className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3 border-border"
-              >
+              <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3 border-border">
                 <p className="text-[13px] flex items-center gap-1.5 text-muted-foreground">
                   <Info className="size-3.5 shrink-0" /> {scan.connectionNote}
                 </p>

@@ -35,11 +35,7 @@ function Primitive({ value }: PrimitiveProps) {
       </a>
     );
   }
-  return (
-    <span className="wrap-break-word text-foreground">
-      {s}
-    </span>
-  );
+  return <span className="wrap-break-word text-foreground">{s}</span>;
 }
 
 const JSON_TOKEN_RE = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
@@ -81,11 +77,7 @@ interface KeyLabelProps {
 }
 
 function KeyLabel({ name }: KeyLabelProps) {
-  return (
-    <span className="text-[11px] font-medium uppercase tracking-wide shrink-0 text-muted-foreground-faint">
-      {humanize(name)}
-    </span>
-  );
+  return <span className="text-[11px] font-medium uppercase tracking-wide shrink-0 text-muted-foreground-faint">{humanize(name)}</span>;
 }
 
 interface JsonViewProps {
@@ -114,9 +106,7 @@ export function JsonView({ value, depth = 0 }: JsonViewProps) {
       <div className="space-y-1.5">
         {value.map((v, i) => (
           <div key={i} className="rounded-md border px-2.5 py-2 border-border">
-            <div className="text-[10.5px] mb-1 text-muted-foreground-faint">
-              #{i + 1}
-            </div>
+            <div className="text-[10.5px] mb-1 text-muted-foreground-faint">#{i + 1}</div>
             <JsonView value={v} depth={depth + 1} />
           </div>
         ))}

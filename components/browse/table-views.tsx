@@ -68,9 +68,7 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
         const f = cm.redacted ? null : formatCell(v, cm.widget, cm.optionLabels);
         return (
           <div key={cm.col.name} className="flex gap-2 text-[12px] min-w-0">
-            <span className="shrink-0 text-muted-foreground-faint">
-              {cm.label}
-            </span>
+            <span className="shrink-0 text-muted-foreground-faint">{cm.label}</span>
             <span className="truncate" style={{ color: f && !f.muted ? "var(--foreground)" : "var(--muted-foreground-faint)" }}>
               {f ? (f.icon ?? f.text) : <RedactedValue value={v} />}
             </span>
@@ -252,7 +250,11 @@ export function CalendarView({ meta, rows, dateField, groupCounts, cursor, onCur
         {cells.map((day, i) => (
           <div
             key={i}
-            className={day ? "min-h-20 rounded border border-border bg-card p-1 text-[11px]" : "min-h-20 rounded border border-border p-1 text-[11px]"}
+            className={
+              day
+                ? "min-h-20 rounded border border-border bg-card p-1 text-[11px]"
+                : "min-h-20 rounded border border-border p-1 text-[11px]"
+            }
           >
             {day && (
               <>
@@ -345,7 +347,11 @@ function TreeNode({ meta, row, childrenOf, idOf, depth, onOpen }: TreeNodeProps)
     <div>
       <div className="flex items-center gap-1 rounded px-1 py-1 hoverable" style={{ paddingLeft: 4 + depth * 16 }}>
         <button
-          className={kids.length ? "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint" : "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint invisible"}
+          className={
+            kids.length
+              ? "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint"
+              : "w-4 flex items-center justify-center shrink-0 text-muted-foreground-faint invisible"
+          }
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}

@@ -90,11 +90,7 @@ export function DashboardShareControl({ shared, teams, onChange }: DashboardShar
               Also shared with {otherTeamIds.length} other team{otherTeamIds.length === 1 ? "" : "s"}.
             </p>
           )}
-          {teams.length === 0 && (
-            <p className="text-[11.5px] text-destructive">
-              Pick at least one team, or it stays private.
-            </p>
-          )}
+          {teams.length === 0 && <p className="text-[11.5px] text-destructive">Pick at least one team, or it stays private.</p>}
         </>
       )}
     </div>

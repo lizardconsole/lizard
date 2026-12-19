@@ -28,11 +28,7 @@ function NoticeList({ heading, messages }: NoticeListProps) {
           {m}
         </p>
       ))}
-      {messages.length > 3 && (
-        <p className="text-[12px] text-muted-foreground-faint">
-          …and {messages.length - 3} more
-        </p>
-      )}
+      {messages.length > 3 && <p className="text-[12px] text-muted-foreground-faint">…and {messages.length - 3} more</p>}
     </div>
   );
 }
@@ -51,11 +47,7 @@ export function ScanNotices({ error, warnings, failures, reused, onRunFresh }: S
           </Button>
         </div>
       )}
-      {error && (
-        <p className="text-[13px] text-destructive">
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
       <NoticeList
         heading={`${failures.length} ${failures.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.`}
         messages={failures}

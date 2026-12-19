@@ -96,9 +96,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span
-              className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70 bg-muted text-muted-foreground"
-            >
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70 bg-muted text-muted-foreground">
               {table.schema}
             </span>
             <span className="font-bold text-[13px] text-foreground truncate" title={table.name}>

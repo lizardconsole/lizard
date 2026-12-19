@@ -166,7 +166,9 @@ describe("env.array", () => {
 
   it("checks items against the choices with array.oneOf", () => {
     process.env.TEST_LIST = "import, export";
-    expect(() => env.array.oneOf("TEST_LIST", new Set(["import", "export"]), [])).toThrow('TEST_LIST may only list import, export (got " export")');
+    expect(() => env.array.oneOf("TEST_LIST", new Set(["import", "export"]), [])).toThrow(
+      'TEST_LIST may only list import, export (got " export")',
+    );
     delete process.env.TEST_LIST;
   });
 });

@@ -104,11 +104,7 @@ export function SaveViewDialog({ spec, defaultName = "", existing, onClose, onSa
           </span>
           <Switch id={`${id}-shared`} checked={shared} onCheckedChange={setShared} />
         </label>
-        {error && (
-          <p className="text-[12.5px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12.5px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );

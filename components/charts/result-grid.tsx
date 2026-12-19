@@ -77,11 +77,7 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
             ))}
           </TableBody>
         </Table>
-        {rows.length === 0 && (
-          <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">
-            No rows returned.
-          </p>
-        )}
+        {rows.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">No rows returned.</p>}
       </div>
       {showFooter && (
         <div className="flex gap-3 mt-1.5 text-[12px] text-muted-foreground-faint">

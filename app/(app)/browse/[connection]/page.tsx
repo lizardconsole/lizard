@@ -45,17 +45,9 @@ function TableCard({ connection, schema, table, view }: TableCardProps) {
       <Link href={href} className="flex-1 px-4 py-3 min-w-0 pr-8">
         <div className="truncate">
           {table.name}
-          {table.kind === "view" && (
-            <span className="ml-1.5 text-[10px] font-normal text-warning">
-              view
-            </span>
-          )}
+          {table.kind === "view" && <span className="ml-1.5 text-[10px] font-normal text-warning">view</span>}
         </div>
-        {stats && (
-          <div className="text-[11px] font-normal mt-0.5 text-muted-foreground-faint">
-            {stats}
-          </div>
-        )}
+        {stats && <div className="text-[11px] font-normal mt-0.5 text-muted-foreground-faint">{stats}</div>}
       </Link>
       <div className="absolute top-1.5 right-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
         <DropdownMenu>
@@ -112,11 +104,7 @@ function SchemaGrid({ connection, connectionId, schemaName, search, sort, includ
   const q = search.trim().toLowerCase();
 
   if (error) {
-    return (
-      <p className="text-[12.5px] text-destructive">
-        Failed to load tables for {schemaName}.
-      </p>
-    );
+    return <p className="text-[12.5px] text-destructive">Failed to load tables for {schemaName}.</p>;
   }
 
   if (isLoading || !schemaData) {
@@ -138,11 +126,7 @@ function SchemaGrid({ connection, connectionId, schemaName, search, sort, includ
     .sort((a, b) => compareTables(sort, a, b));
 
   if (tables.length === 0) {
-    return (
-      <p className="text-[12.5px] text-muted-foreground-faint">
-        No tables{q ? " match your search" : ""}.
-      </p>
-    );
+    return <p className="text-[12.5px] text-muted-foreground-faint">No tables{q ? " match your search" : ""}.</p>;
   }
 
   return (
@@ -210,11 +194,7 @@ export default function ConnectionPage() {
       </p>
 
       {schemasError && (
-        <p
-          className="text-[13px] mb-4 px-3 py-2 rounded-md border border-destructive/40 text-destructive"
-        >
-          {schemasError.message}
-        </p>
+        <p className="text-[13px] mb-4 px-3 py-2 rounded-md border border-destructive/40 text-destructive">{schemasError.message}</p>
       )}
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
@@ -281,9 +261,5 @@ interface PagePadProps extends ChildrenProps {
 }
 
 function PagePad({ children, className }: PagePadProps) {
-  return (
-    <div className={cn("text-[14px] text-muted-foreground", className)}>
-      {children}
-    </div>
-  );
+  return <div className={cn("text-[14px] text-muted-foreground", className)}>{children}</div>;
 }

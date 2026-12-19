@@ -152,9 +152,7 @@ export function ExportStreams() {
             >
               <StatusIcon progress={s.progress} className="size-3.5" />
               <span className="max-w-56 truncate">{s.filename}</span>
-              <span className="tabular-nums text-muted-foreground">
-                {rowsLabel(s.progress.rowCount)}
-              </span>
+              <span className="tabular-nums text-muted-foreground">{rowsLabel(s.progress.rowCount)}</span>
             </Button>
           ))}
         </div>

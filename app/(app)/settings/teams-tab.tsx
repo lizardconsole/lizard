@@ -55,14 +55,8 @@ function TeamCard({ team, href, onTagClick }: TeamCardProps) {
         }
       >
         <div className="min-w-0">
-          <span className="font-medium text-[14px] text-foreground">
-            {team.label}
-          </span>
-          {team.label !== team.name && (
-            <span className="code text-[11px] ml-1.5 text-muted-foreground-faint">
-              {team.name}
-            </span>
-          )}
+          <span className="font-medium text-[14px] text-foreground">{team.label}</span>
+          {team.label !== team.name && <span className="code text-[11px] ml-1.5 text-muted-foreground-faint">{team.name}</span>}
           <p className="text-[11.5px] mt-0.5 text-muted-foreground-faint">
             {team.memberCount} member{team.memberCount !== 1 ? "s" : ""} · {team.grantCount} connection
             {team.grantCount !== 1 ? "s" : ""} granted
@@ -213,9 +207,7 @@ export function TeamsTab() {
       <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
 
       {isLoading ? (
-        <p className="text-[13px] text-muted-foreground">
-          Loading…
-        </p>
+        <p className="text-[13px] text-muted-foreground">Loading…</p>
       ) : teams.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">
           {search

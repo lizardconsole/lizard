@@ -63,13 +63,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px]">
-        {col.nullable ? (
-          <Fact>nullable</Fact>
-        ) : (
-          <span className="font-medium text-foreground">
-            not null
-          </span>
-        )}
+        {col.nullable ? <Fact>nullable</Fact> : <span className="font-medium text-foreground">not null</span>}
         {isUnique && <Fact>unique</Fact>}
         {typeDetail && (
           <Fact>
@@ -105,11 +99,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         </div>
       )}
 
-      {showComment && col.comment && (
-        <p className="text-[12px] mt-1.5 wrap-break-word text-muted-foreground">
-          {col.comment}
-        </p>
-      )}
+      {showComment && col.comment && <p className="text-[12px] mt-1.5 wrap-break-word text-muted-foreground">{col.comment}</p>}
     </>
   );
 }
@@ -174,9 +164,5 @@ interface FactProps {
 }
 
 function Fact({ children }: FactProps) {
-  return (
-    <span className="inline-flex items-center gap-1 min-w-0 text-muted-foreground">
-      {children}
-    </span>
-  );
+  return <span className="inline-flex items-center gap-1 min-w-0 text-muted-foreground">{children}</span>;
 }

@@ -30,9 +30,7 @@ export function ConnectionPageForm({ mode, title, description, initial, onCancel
           )}
           {title}
         </h2>
-        <p className="text-[13px] mt-1 text-muted-foreground">
-          {description}
-        </p>
+        <p className="text-[13px] mt-1 text-muted-foreground">{description}</p>
       </div>
       <Card className="p-4 gap-3">
         <ConnectionFormFields controller={controller} />

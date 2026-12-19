@@ -236,7 +236,10 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
     conditions.push(
       eb.not(
         eb.exists(
-          eb.selectFrom("dashboard_teams").select("dashboard_teams.dashboard_id").whereRef("dashboard_teams.dashboard_id", "=", "dashboards.id"),
+          eb
+            .selectFrom("dashboard_teams")
+            .select("dashboard_teams.dashboard_id")
+            .whereRef("dashboard_teams.dashboard_id", "=", "dashboards.id"),
         ),
       ),
     );

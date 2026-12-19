@@ -46,11 +46,7 @@ export function RecordComments({ connectionId, schema, table, pk }: RecordCommen
       <div className="text-[13.5px] font-semibold mb-3">Comments{comments?.length ? ` (${comments.length})` : ""}</div>
 
       <div className="space-y-3 mb-3">
-        {comments?.length === 0 && (
-          <p className="text-[13px] text-muted-foreground-faint">
-            No comments yet.
-          </p>
-        )}
+        {comments?.length === 0 && <p className="text-[13px] text-muted-foreground-faint">No comments yet.</p>}
         {comments?.map((c) => {
           const canDelete = canManage(user, isAdmin, c.authorId);
           return (

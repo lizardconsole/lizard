@@ -34,11 +34,7 @@ function TruncationNotice({ result }: TruncationNoticeProps) {
 }
 
 function KanbanColumn({ children }: ChildrenProps) {
-  return (
-    <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2 bg-muted">
-      {children}
-    </div>
-  );
+  return <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2 bg-muted">{children}</div>;
 }
 
 export interface KanbanResultViewProps extends ResultViewProps {
@@ -54,11 +50,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
   const groups = useMemo(() => [...Map.groupBy(result.rows, (row) => text(row[groupBy]))], [result.rows, groupBy]);
 
   if (!result.columns.some((c) => c.name === groupBy)) {
-    return (
-      <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">
-        Group-by column “{groupBy}” isn’t in this result.
-      </p>
-    );
+    return <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">Group-by column “{groupBy}” isn’t in this result.</p>;
   }
 
   return (
@@ -69,9 +61,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
           <KanbanColumn key={value}>
             <div className="flex items-center gap-1.5 mb-1.5 px-0.5">
               <span className="text-[12.5px] font-medium truncate">{value || <NullValue />}</span>
-              <span className="text-[11px] text-muted-foreground-faint">
-                {rows.length}
-              </span>
+              <span className="text-[11px] text-muted-foreground-faint">{rows.length}</span>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
               {rows.map((row, i) => (
@@ -144,12 +134,8 @@ function GalleryCard({ row, title, imageField, fields, onRowClick }: GalleryCard
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11.5px]">
             {fields.map((name) => (
               <div key={name} className="contents">
-                <dt className="truncate text-muted-foreground-faint">
-                  {name}
-                </dt>
-                <dd className="truncate text-muted-foreground">
-                  {text(row[name]) || <NullValue />}
-                </dd>
+                <dt className="truncate text-muted-foreground-faint">{name}</dt>
+                <dd className="truncate text-muted-foreground">{text(row[name]) || <NullValue />}</dd>
               </div>
             ))}
           </dl>
@@ -215,9 +201,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
   return (
     <div className={`overflow-y-auto scrollbar-thin p-3 ${height ? "" : "h-full"} space-y-5`} style={height ? { height } : undefined}>
       {hasTitle && (
-        <div
-          className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden border-border"
-        >
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden border-border">
           <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full opacity-10 bg-primary pointer-events-none blur-2xl" />
 
           {hasImage && imageVal != null && (

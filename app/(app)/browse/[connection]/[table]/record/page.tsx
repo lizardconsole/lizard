@@ -150,12 +150,7 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
       </div>
       {children}
       <Dialog open={expanded} onOpenChange={(o) => setExpand({ expand: o ? expandKey : null })}>
-        <DialogContent
-          resizable
-          width="min(90vw, 1100px)"
-          height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl bg-card"
-        >
+        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{title}</DialogTitle>
             {subtitle && (
@@ -224,12 +219,7 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
         <Maximize2 className="size-3" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          resizable
-          width="min(90vw, 1100px)"
-          height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl bg-card"
-        >
+        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
             <span className="tag code" style={{ fontSize: 10 }}>
@@ -555,11 +545,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
       {editing ? (
         <>
           <Textarea className="code w-full" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
-          {err && (
-            <p className="text-[12px] mt-1 text-destructive">
-              {err}
-            </p>
-          )}
+          {err && <p className="text-[12px] mt-1 text-destructive">{err}</p>}
           <Button size="sm" className="mt-2" disabled={save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Saving…" : "Save HTML"}
           </Button>
@@ -567,9 +553,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
       ) : !value ? (
         <NullValue className="text-[13px]" />
       ) : raw ? (
-        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin text-foreground">
-          {value}
-        </pre>
+        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin text-foreground">{value}</pre>
       ) : (
         <ShadowDom html={value} className="block max-h-96 overflow-auto scrollbar-thin" />
       )}
@@ -626,9 +610,7 @@ function BelongsToCard({ title, target, value }: BelongsToCardProps) {
       {value == null ? (
         <NullValue className="text-[13px]">∅ not linked</NullValue>
       ) : error ? (
-        <p className="text-[13px] text-destructive">
-          {(error as Error).message}
-        </p>
+        <p className="text-[13px] text-destructive">{(error as Error).message}</p>
       ) : !data || !targetMeta ? (
         <div className="h-16 rounded animate-pulse bg-border" />
       ) : (
@@ -714,15 +696,11 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
         ]}
       >
         {error ? (
-          <p className="text-[13px] text-destructive">
-            {(error as Error).message}
-          </p>
+          <p className="text-[13px] text-destructive">{(error as Error).message}</p>
         ) : !data ? (
           <div className="h-16 rounded animate-pulse bg-border" />
         ) : data.rows.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground-faint">
-            No related rows.
-          </p>
+          <p className="text-[13px] text-muted-foreground-faint">No related rows.</p>
         ) : (
           <>
             <DataGrid
@@ -916,18 +894,8 @@ function RecordView() {
     return { belongsTo, hasMany, manyToMany };
   }, [meta, schemaMeta, params]);
 
-  if (!meta || !schemaMeta)
-    return (
-      <div className="text-[13px] text-muted-foreground">
-        Loading…
-      </div>
-    );
-  if (error)
-    return (
-      <div className="text-[13px] text-destructive">
-        {(error as Error).message}
-      </div>
-    );
+  if (!meta || !schemaMeta) return <div className="text-[13px] text-muted-foreground">Loading…</div>;
+  if (error) return <div className="text-[13px] text-destructive">{(error as Error).message}</div>;
 
   const row = data?.row;
   const htmlColumns = meta.columns.filter((c) => c.widget === "html" && !c.hidden);
@@ -991,10 +959,7 @@ function RecordView() {
               {[55, 40, 70, 35, 60, 45, 65, 50].map((w, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
                   <div className="h-2.5 w-[38%] rounded animate-pulse bg-border" />
-                  <div
-                    className="h-3.5 rounded animate-pulse bg-input"
-                    style={{ width: `${w}%` }}
-                  />
+                  <div className="h-3.5 rounded animate-pulse bg-input" style={{ width: `${w}%` }} />
                 </div>
               ))}
             </div>
@@ -1086,13 +1051,7 @@ function RecordView() {
 
 export default function RecordPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-[13px] text-muted-foreground">
-          Loading…
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="text-[13px] text-muted-foreground">Loading…</div>}>
       <RecordView />
     </Suspense>
   );

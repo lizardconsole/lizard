@@ -24,9 +24,7 @@ interface FilterInputProps {
 export function FilterInput({ value, onChange, placeholder, className = "w-64" }: FilterInputProps) {
   return (
     <div className={`relative ${className}`}>
-      <Filter
-        className="size-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground-faint"
-      />
+      <Filter className="size-3 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none text-muted-foreground-faint" />
       <Input
         value={value}
         onChange={(e) => onChange(e.target.value)}

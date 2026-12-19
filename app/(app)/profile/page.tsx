@@ -39,16 +39,10 @@ interface ManagerSummary {
 
 function SettingsRow({ label, description, children }: SettingsRowProps) {
   return (
-    <div
-      className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8 border-border"
-    >
+    <div className="grid grid-cols-1 gap-3 border-t py-6 first:border-t-0 first:pt-0 last:pb-0 sm:grid-cols-[200px_1fr] sm:gap-8 border-border">
       <div>
         <p className="text-[13.5px] font-medium">{label}</p>
-        {description && (
-          <p className="text-[12.5px] mt-1 leading-relaxed text-muted-foreground">
-            {description}
-          </p>
-        )}
+        {description && <p className="text-[12.5px] mt-1 leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       <div className="min-w-0">{children}</div>
     </div>
@@ -121,16 +115,12 @@ export default function ProfilePage() {
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Profile" }]} />
 
       <div className="flex items-center gap-4 mb-6">
-        <div
-          className="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold bg-primary text-primary-foreground"
-        >
+        <div className="flex size-14 shrink-0 items-center justify-center rounded-full text-lg font-semibold bg-primary text-primary-foreground">
           {(user.name || user.email).slice(0, 1).toUpperCase()}
         </div>
         <div className="min-w-0">
           <h1 className="text-xl font-semibold truncate">{user.name || user.email}</h1>
-          <p className="text-[13px] truncate text-muted-foreground">
-            {user.email}
-          </p>
+          <p className="text-[13px] truncate text-muted-foreground">{user.email}</p>
         </div>
       </div>
 
@@ -145,11 +135,7 @@ export default function ProfilePage() {
               className="space-y-2.5"
             >
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-              {nameMutation.error && (
-                <p className="text-[12px] text-destructive">
-                  {(nameMutation.error as Error).message}
-                </p>
-              )}
+              {nameMutation.error && <p className="text-[12px] text-destructive">{(nameMutation.error as Error).message}</p>}
               <div className="flex items-center justify-end gap-3">
                 {nameSuccess && (
                   <span className="inline-flex items-center gap-1 text-[12px] text-success">
@@ -197,11 +183,7 @@ export default function ProfilePage() {
                   autoComplete="new-password"
                   placeholder="Confirm new password"
                 />
-                {passwordMutation.error && (
-                  <p className="text-[12px] text-destructive">
-                    {(passwordMutation.error as Error).message}
-                  </p>
-                )}
+                {passwordMutation.error && <p className="text-[12px] text-destructive">{(passwordMutation.error as Error).message}</p>}
                 <div className="flex items-center justify-end gap-3">
                   {passwordSuccess && (
                     <span className="inline-flex items-center gap-1 text-[12px] text-success">
@@ -231,20 +213,13 @@ export default function ProfilePage() {
             </p>
           </div>
           {teamsPending ? (
-            <p className="text-[13px] text-muted-foreground">
-              Loading…
-            </p>
+            <p className="text-[13px] text-muted-foreground">Loading…</p>
           ) : !teams?.length ? (
-            <p className="text-[13px] text-muted-foreground-faint">
-              You&apos;re not on any teams yet.
-            </p>
+            <p className="text-[13px] text-muted-foreground-faint">You&apos;re not on any teams yet.</p>
           ) : (
             <div className="space-y-2">
               {teams.map((team) => (
-                <div
-                  key={team.id}
-                  className="flex items-center gap-3 rounded-lg border px-3 py-2.5 border-input"
-                >
+                <div key={team.id} className="flex items-center gap-3 rounded-lg border px-3 py-2.5 border-input">
                   <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
                     <Users className="size-3.5 text-muted-foreground" />
                   </div>

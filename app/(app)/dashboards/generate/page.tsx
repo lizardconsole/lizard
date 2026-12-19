@@ -157,11 +157,7 @@ export default function GenerateDashboardPage() {
           )}
           <AgentTrace steps={generation.trace} dbml={generation.dbml} running={generation.planning} />
           {generation.error && (
-            <div
-              className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] text-destructive"
-            >
-              {generation.error}
-            </div>
+            <div className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] text-destructive">{generation.error}</div>
           )}
 
           {outline && (
@@ -179,9 +175,7 @@ export default function GenerateDashboardPage() {
               </div>
               {outline.variables.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
-                    Variables
-                  </div>
+                  <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">Variables</div>
                   {outline.variables.map((v) => (
                     <div key={v.name} className="flex items-center gap-2 text-[12.5px] panel px-2.5 py-1.5">
                       <span className="flex-1 min-w-0 truncate">{v.label}</span>
@@ -193,9 +187,7 @@ export default function GenerateDashboardPage() {
                 </div>
               )}
               {outline.warnings.length > 0 && (
-                <div
-                  className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] space-y-1 text-warning"
-                >
+                <div className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] space-y-1 text-warning">
                   {outline.warnings.map((w, i) => (
                     <div key={i} className="flex items-start gap-1.5">
                       <TriangleAlert className="size-3.5 shrink-0 mt-px" />

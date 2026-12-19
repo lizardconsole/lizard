@@ -108,9 +108,7 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
         <Handle type="target" position={Position.Left} id="in-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <Handle type="source" position={Position.Right} id="out-external" style={{ opacity: 0, pointerEvents: "none" }} />
         <div className="font-medium truncate">{node.table}</div>
-        <div className="text-[11px] text-muted-foreground-faint">
-          {node.schema} · external
-        </div>
+        <div className="text-[11px] text-muted-foreground-faint">{node.schema} · external</div>
       </div>
     );
   }
@@ -119,7 +117,9 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
 
   return (
     <div
-      className={isFocus ? "rounded-lg border-2 border-primary bg-card overflow-hidden" : "rounded-lg border border-border bg-card overflow-hidden"}
+      className={
+        isFocus ? "rounded-lg border-2 border-primary bg-card overflow-hidden" : "rounded-lg border border-border bg-card overflow-hidden"
+      }
       style={{ width: NODE_WIDTH }}
     >
       <div
@@ -130,11 +130,7 @@ function TableNode({ data }: NodeProps<Node<TableNodeData>>) {
         }}
       >
         {node.table}
-        {rowEstimate && (
-          <span className="ml-1.5 font-normal text-[11px] text-muted-foreground-faint">
-            ≈{rowEstimate}
-          </span>
-        )}
+        {rowEstimate && <span className="ml-1.5 font-normal text-[11px] text-muted-foreground-faint">≈{rowEstimate}</span>}
       </div>
       {collapsedAnchors.map((col) => (
         <div key={col.name} style={{ position: "relative", height: 0 }}>

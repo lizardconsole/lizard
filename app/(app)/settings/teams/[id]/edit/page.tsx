@@ -95,9 +95,7 @@ export default function EditTeamPage() {
         <h2 className="text-lg font-semibold">Edit team</h2>
 
         {isLoading || !seeded ? (
-          <p className="text-[13px] text-muted-foreground">
-            Loading…
-          </p>
+          <p className="text-[13px] text-muted-foreground">Loading…</p>
         ) : (
           <Card className="p-4 space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
@@ -149,11 +147,7 @@ export default function EditTeamPage() {
                 />
               </div>
             </div>
-            {error && (
-              <p className="text-[12px] text-destructive">
-                {error}
-              </p>
-            )}
+            {error && <p className="text-[12px] text-destructive">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" nativeButton={false} render={<Link href={`/settings/teams/${id}`} />}>
                 Cancel

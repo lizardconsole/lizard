@@ -293,11 +293,7 @@ export function TableSettingsEditor({ meta, tableOverrides, scope, saveSchema, o
     <>
       <SettingsList rows={rows} />
 
-      {tableKey.error && (
-        <p className="text-[12px] mt-2 text-right text-destructive">
-          {tableKey.error}
-        </p>
-      )}
+      {tableKey.error && <p className="text-[12px] mt-2 text-right text-destructive">{tableKey.error}</p>}
       <div className="flex items-center justify-end gap-2 mt-3">
         <Button
           disabled={tableKey.saving}

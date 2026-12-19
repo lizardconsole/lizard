@@ -129,11 +129,7 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
   const { data } = useConnectionStatus(id, { enabled });
   const failure = data ? (data.read ?? data.write) : null;
   if (!failure) return null;
-  return (
-    <p className="text-[11.5px] mt-1.5 line-clamp-2 text-destructive">
-      {failure}
-    </p>
-  );
+  return <p className="text-[11.5px] mt-1.5 line-clamp-2 text-destructive">{failure}</p>;
 }
 
 function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
@@ -151,20 +147,14 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
     >
       {openable && <Link href={`/settings/connections/${c.id}`} aria-label={c.label} className="absolute inset-0" />}
       <div className="pointer-events-none relative flex items-start gap-3">
-        <div
-          className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted"
-        >
+        <div className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted">
           <EngineIcon engine={c.engine} className="size-6" />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-semibold text-[14px] shrink-0">{c.label}</span>
-            {c.label !== c.name && (
-              <span className="text-[12px] code shrink-0 text-muted-foreground-faint">
-                {c.name}
-              </span>
-            )}
+            {c.label !== c.name && <span className="text-[12px] code shrink-0 text-muted-foreground-faint">{c.name}</span>}
             <div className="flex items-center gap-2 flex-wrap">
               <Badge variant="secondary" className="shrink-0">
                 {ENGINE_LABELS[c.engine]}
@@ -214,9 +204,7 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
         </div>
       </div>
       {isAdmin && (
-        <label
-          className="absolute right-4 bottom-3 z-10 flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground"
-        >
+        <label className="absolute right-4 bottom-3 z-10 flex items-center gap-2 text-[13px] select-none cursor-pointer text-muted-foreground">
           <Switch size="sm" checked={!c.disabled} disabled={isToggling} onCheckedChange={(checked) => onToggleDisabled(c.id, !checked)} />
           {c.disabled ? "Disabled" : "Enabled"}
         </label>
@@ -304,9 +292,7 @@ export function ConnectionsTab() {
       ) : connections?.length === 0 ? (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>
-          <p className="text-[13px] text-muted-foreground">
-            Add your first database to get a browsable console in seconds.
-          </p>
+          <p className="text-[13px] text-muted-foreground">Add your first database to get a browsable console in seconds.</p>
         </Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

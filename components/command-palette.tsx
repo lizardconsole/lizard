@@ -320,17 +320,13 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
             </p>
           )}
           {hasQuery && flat.length === 0 && !anyLoading && (
-            <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground-faint">
-              No matches.
-            </p>
+            <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground-faint">No matches.</p>
           )}
           {sections.map((section) => {
             const start = flat.findIndex((f) => f.key === section.items[0]?.key);
             return (
               <div key={section.title} className="mb-2">
-                <div
-                  className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint"
-                >
+                <div className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint">
                   {section.title}
                 </div>
                 {section.items.map((item, i) => {
@@ -345,21 +341,15 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                       className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left"
                       style={{ background: isSelected ? "var(--sidebar-accent)" : undefined }}
                     >
-                      <span className="shrink-0 text-muted-foreground-faint">
-                        {item.icon}
-                      </span>
+                      <span className="shrink-0 text-muted-foreground-faint">{item.icon}</span>
                       <span className="truncate text-[13px]">{item.label}</span>
                       {item.badge && (
-                        <span
-                          className="shrink-0 rounded px-1 text-[9.5px] uppercase tracking-wide bg-muted text-muted-foreground-faint"
-                        >
+                        <span className="shrink-0 rounded px-1 text-[9.5px] uppercase tracking-wide bg-muted text-muted-foreground-faint">
                           {item.badge}
                         </span>
                       )}
                       {item.sub && (
-                        <span
-                          className="code ml-auto shrink-0 truncate max-w-48 text-[10.5px] text-muted-foreground-faint"
-                        >
+                        <span className="code ml-auto shrink-0 truncate max-w-48 text-[10.5px] text-muted-foreground-faint">
                           {item.sub}
                         </span>
                       )}
@@ -432,11 +422,7 @@ export function CommandPaletteTrigger({ className, style, alwaysExpanded = false
     >
       <Search className="size-3.5 shrink-0" />
       <span className={alwaysExpanded ? undefined : "hidden sm:inline"}>Search…</span>
-      <kbd
-        className="ml-auto hidden rounded px-1 text-[10px] sm:block bg-muted text-muted-foreground-faint"
-      >
-        ⌘K
-      </kbd>
+      <kbd className="ml-auto hidden rounded px-1 text-[10px] sm:block bg-muted text-muted-foreground-faint">⌘K</kbd>
     </button>
   );
 }

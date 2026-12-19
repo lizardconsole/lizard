@@ -91,12 +91,7 @@ export function ViewPage({ id }: ViewPageProps) {
   const columnMeta = useMemo(() => resultColumnMeta(columns), [columns]);
   const pageRows = useMemo(() => result?.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) ?? [], [result, page]);
 
-  if (error)
-    return (
-      <p className="text-[13px] text-destructive">
-        {error.message}
-      </p>
-    );
+  if (error) return <p className="text-[13px] text-destructive">{error.message}</p>;
   if (!view) return <Skeleton className="h-40 rounded-lg" />;
 
   const Visibility = view.shared ? Users : Lock;
@@ -109,10 +104,7 @@ export function ViewPage({ id }: ViewPageProps) {
       <Breadcrumbs items={[{ label: "Home", link: "/" }, { label: "Views", link: "/views" }, { label: view.name }]} />
       <div className="flex items-center gap-1.5 flex-wrap">
         <h1 className="text-lg font-semibold truncate">{view.name}</h1>
-        <Visibility
-          className="size-3.5 shrink-0 text-muted-foreground-faint"
-          aria-label={view.shared ? "Shared" : "Private"}
-        />
+        <Visibility className="size-3.5 shrink-0 text-muted-foreground-faint" aria-label={view.shared ? "Shared" : "Private"} />
         <ViewPinButton view={view} />
         <span className="flex-1" />
         <ButtonGroup className="print:hidden">
@@ -143,11 +135,7 @@ export function ViewPage({ id }: ViewPageProps) {
           )}
         </ButtonGroup>
       </div>
-      {view.tags.length > 0 && (
-        <p className="text-[12px] text-muted-foreground">
-          {view.tags.join(" · ")}
-        </p>
-      )}
+      {view.tags.length > 0 && <p className="text-[12px] text-muted-foreground">{view.tags.join(" · ")}</p>}
 
       <div className="print:hidden">
         <TableSearchBar
@@ -165,11 +153,7 @@ export function ViewPage({ id }: ViewPageProps) {
         />
       </div>
 
-      {rowsError && (
-        <p className="text-[13px] text-destructive">
-          {rowsError.message}
-        </p>
-      )}
+      {rowsError && <p className="text-[13px] text-destructive">{rowsError.message}</p>}
 
       {isTable ? (
         <>

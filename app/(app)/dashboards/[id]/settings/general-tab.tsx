@@ -148,18 +148,12 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
         <Button variant="secondary" onClick={reset} disabled={!dirty}>
           Reset
         </Button>
-        {dirty && (
-          <span className="text-[12px] text-muted-foreground-faint">
-            Unsaved changes
-          </span>
-        )}
+        {dirty && <span className="text-[12px] text-muted-foreground-faint">Unsaved changes</span>}
       </div>
 
       {dash.canManage && (
         <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
-          <div className="text-[13px] font-semibold text-destructive">
-            Danger zone
-          </div>
+          <div className="text-[13px] font-semibold text-destructive">Danger zone</div>
           <p className="text-[12px] mt-1 mb-3 text-muted-foreground">
             Deletes this dashboard and its {pluralize(dash.panels.length, "panel")}. This can&apos;t be undone.
           </p>

@@ -26,12 +26,8 @@ interface SectionProps extends ChildrenProps {
 function Section({ title, children }: SectionProps) {
   return (
     <div className="space-y-2">
-      <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
-        {title}
-      </div>
-      <div className="panel p-3 space-y-2.5 bg-background">
-        {children}
-      </div>
+      <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">{title}</div>
+      <div className="panel p-3 space-y-2.5 bg-background">{children}</div>
     </div>
   );
 }

@@ -69,13 +69,12 @@ export function useDashboardPin(dashboardId: string) {
     },
     onMutate: (next) => {
       qc.setQueriesData<DashboardsPage>({ queryKey: useDashboards.key }, (old) =>
-        Array.isArray(old?.rows)
-          ? { ...old, rows: old.rows.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)) }
-          : old,
+        Array.isArray(old?.rows) ? { ...old, rows: old.rows.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)) } : old,
       );
       qc.setQueryData<Dashboard>(["dashboard", dashboardId], (old) => (old ? { ...old, pinned: next } : old));
     },
-    onError: (e, next) => toast.error(e instanceof Error ? e.message : next ? "Couldn't pin the dashboard" : "Couldn't unpin the dashboard"),
+    onError: (e, next) =>
+      toast.error(e instanceof Error ? e.message : next ? "Couldn't pin the dashboard" : "Couldn't unpin the dashboard"),
     onSettled: () => {
       useDashboards.invalidate(qc);
       qc.invalidateQueries({ queryKey: ["dashboard", dashboardId] });

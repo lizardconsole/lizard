@@ -201,17 +201,11 @@ export function BasePanel({
       </div>
       <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
         {waitingFor.length > 0 ? (
-          <p className="text-[12.5px] px-1 text-muted-foreground">
-            Choose {waitingFor.join(", ")} to load this panel.
-          </p>
+          <p className="text-[12.5px] px-1 text-muted-foreground">Choose {waitingFor.join(", ")} to load this panel.</p>
         ) : (
           isPending && <Skeleton className="h-full w-full" />
         )}
-        {error && (
-          <p className="text-[12.5px] px-1 text-destructive">
-            {error.message}
-          </p>
-        )}
+        {error && <p className="text-[12.5px] px-1 text-destructive">{error.message}</p>}
         {data && (
           <BlockRenderer
             spec={spec}

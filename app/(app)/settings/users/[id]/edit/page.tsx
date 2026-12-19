@@ -70,16 +70,12 @@ export default function EditUserPage() {
         <h2 className="text-lg font-semibold">Edit user</h2>
 
         {isLoading || !seeded ? (
-          <p className="text-[13px] text-muted-foreground">
-            Loading…
-          </p>
+          <p className="text-[13px] text-muted-foreground">Loading…</p>
         ) : (
           <Card className="p-4 space-y-3">
             <div className="flex items-center gap-2">
               <UserAvatar user={seeded} />
-              <p className="text-[13px] text-muted-foreground">
-                {seeded.email}
-              </p>
+              <p className="text-[13px] text-muted-foreground">{seeded.email}</p>
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <div>
@@ -91,9 +87,7 @@ export default function EditUserPage() {
               {!canSetPasswords(config.auth.mode) ? (
                 <div>
                   <label className="label">Sign-in</label>
-                  <p className="text-[12.5px] pt-1.5 text-muted-foreground">
-                    Single sign-on; no Lizard password.
-                  </p>
+                  <p className="text-[12.5px] pt-1.5 text-muted-foreground">Single sign-on; no Lizard password.</p>
                 </div>
               ) : (
                 <div>
@@ -115,9 +109,7 @@ export default function EditUserPage() {
             <div>
               <label className="label">Teams</label>
               {seeded.teams.length === 0 ? (
-                <p className="text-[12.5px] text-muted-foreground">
-                  Not in any team yet. Add this user from a team&apos;s page.
-                </p>
+                <p className="text-[12.5px] text-muted-foreground">Not in any team yet. Add this user from a team&apos;s page.</p>
               ) : (
                 <ul className="flex flex-wrap gap-1.5">
                   {seeded.teams.map((t) => (
@@ -135,11 +127,7 @@ export default function EditUserPage() {
                   : "Team membership is managed on each team's page."}
               </p>
             </div>
-            {error && (
-              <p className="text-[12px] text-destructive">
-                {error}
-              </p>
-            )}
+            {error && <p className="text-[12px] text-destructive">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" nativeButton={false} render={<Link href="/settings/users" />}>
                 Cancel

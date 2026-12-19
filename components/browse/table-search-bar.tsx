@@ -60,11 +60,7 @@ export function TableSearchBar({
           onClick={() => onFilterOpenChange(!filterOpen)}
         >
           <Filter /> Filter
-          {activeCount > 0 && (
-            <span className="ml-1 tag text-[10px] text-primary">
-              {activeCount}
-            </span>
-          )}
+          {activeCount > 0 && <span className="ml-1 tag text-[10px] text-primary">{activeCount}</span>}
           <span className="text-[10px] text-muted-foreground-faint">{filterOpen ? "▲" : "▼"}</span>
         </Button>
 

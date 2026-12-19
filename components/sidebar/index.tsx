@@ -275,11 +275,7 @@ export function Sidebar() {
                   <Compass className="size-3.5 inline" />
                 </span>
                 <span className="group-data-[collapsible=icon]:hidden">Explore</span>
-                <span
-                  className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
-                >
-                  ⌘E
-                </span>
+                <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘E</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             {aiEnabled && (
@@ -289,11 +285,7 @@ export function Sidebar() {
                     <Sparkles className="size-3.5 inline" />
                   </span>
                   <span className="group-data-[collapsible=icon]:hidden">Ask AI</span>
-                  <span
-                    className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
-                  >
-                    ⌘I
-                  </span>
+                  <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘I</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )}
@@ -311,11 +303,7 @@ export function Sidebar() {
                     <span className="w-4 text-center">{item.icon}</span>
                     <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                     {item.href === "/settings/connections" && (
-                      <span
-                        className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint"
-                      >
-                        ⌘,
-                      </span>
+                      <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘,</span>
                     )}
                   </SidebarMenuButton>
                   {pinnedGroups[item.href] && (
@@ -437,11 +425,7 @@ export function Sidebar() {
                             …{matches.length - 50} more — keep typing to narrow
                           </p>
                         )}
-                        {matches.length === 0 && (
-                          <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">
-                            No schemas match
-                          </p>
-                        )}
+                        {matches.length === 0 && <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">No schemas match</p>}
                       </>
                     );
                   })()}
@@ -472,9 +456,7 @@ export function Sidebar() {
         <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
           {conn && !schemasError && schemasLoading && <TableListSkeleton />}
           {conn && !schemasError && !schemasLoading && allSchemas.length === 0 && (
-            <p className="px-2.5 py-2 text-[12px] text-muted-foreground-faint">
-              No tables in this database.
-            </p>
+            <p className="px-2.5 py-2 text-[12px] text-muted-foreground-faint">No tables in this database.</p>
           )}
           {conn && !schemasError && allSchemas.length > 0 && shownSchemas.length === 0 && <TableListSkeleton />}
           {conn &&
@@ -503,9 +485,7 @@ export function Sidebar() {
             </Button>
           )}
           {conn && !schemasError && tableQ && (
-            <p className="px-2.5 pt-1 text-[11.5px] text-muted-foreground-faint">
-              filtering by "{tableSearch}"
-            </p>
+            <p className="px-2.5 pt-1 text-[11.5px] text-muted-foreground-faint">filtering by "{tableSearch}"</p>
           )}
         </SidebarGroup>
       </SidebarContent>
@@ -513,14 +493,8 @@ export function Sidebar() {
       <SidebarFooter className="border-t">
         <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p className="text-[13px] font-medium truncate text-foreground">
-              {user?.name || user?.email}
-            </p>
-            {user?.name && (
-              <p className="text-[11px] truncate text-muted-foreground-faint">
-                {user.email}
-              </p>
-            )}
+            <p className="text-[13px] font-medium truncate text-foreground">{user?.name || user?.email}</p>
+            {user?.name && <p className="text-[11px] truncate text-muted-foreground-faint">{user.email}</p>}
           </div>
           <Tooltip>
             <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />

@@ -27,10 +27,7 @@ export function ConnectionUriHelp({ id }: ConnectionUriHelpProps) {
         {open ? "Hide URI help" : "URI help"}
       </button>
       {open && (
-        <div
-          id={panelId}
-          className="mt-2 rounded-md border p-3 text-[12px] flex flex-col gap-3 text-muted-foreground"
-        >
+        <div id={panelId} className="mt-2 rounded-md border p-3 text-[12px] flex flex-col gap-3 text-muted-foreground">
           <div>
             <p className="font-medium text-foreground mb-1">Formats</p>
             <ul className="flex flex-col gap-1">

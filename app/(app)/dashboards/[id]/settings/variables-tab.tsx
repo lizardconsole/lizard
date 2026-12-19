@@ -57,9 +57,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         <span className="tag" style={{ fontSize: 10 }}>
           {VAR_TYPE_LABEL[variable.type as keyof typeof VAR_TYPE_LABEL] ?? variable.type}
         </span>
-        <span className="text-[11px] text-muted-foreground-faint">
-          {variableSummary(variable)}
-        </span>
+        <span className="text-[11px] text-muted-foreground-faint">{variableSummary(variable)}</span>
         <span className="flex-1" />
         <Button variant="secondary" size="sm" onClick={onEdit}>
           <Pencil className="size-3.5" /> Edit
@@ -77,9 +75,7 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         <Tooltip>
           <TooltipTrigger
             render={
-              <p className="w-fit cursor-default text-[11.5px] text-muted-foreground-faint">
-                Used by {pluralize(usedBy.length, "panel")}
-              </p>
+              <p className="w-fit cursor-default text-[11.5px] text-muted-foreground-faint">Used by {pluralize(usedBy.length, "panel")}</p>
             }
           />
           <TooltipContent>{usedBy.join(", ")}</TooltipContent>

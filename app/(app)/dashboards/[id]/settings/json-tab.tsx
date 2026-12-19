@@ -126,11 +126,7 @@ export function JsonTab({ dash }: JsonTabProps) {
         className="h-96 resize-none"
       />
 
-      {importError && (
-        <p className="text-[12px] text-destructive">
-          {importError}
-        </p>
-      )}
+      {importError && <p className="text-[12px] text-destructive">{importError}</p>}
 
       <div className="flex flex-wrap gap-2">
         <Button onClick={reviewImport} disabled={!json.trim() || importing}>

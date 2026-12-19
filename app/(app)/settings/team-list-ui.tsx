@@ -34,11 +34,7 @@ export interface EmptyStateProps {
 }
 
 export function EmptyState({ children }: EmptyStateProps) {
-  return (
-    <p className="rounded-lg border border-dashed px-3 py-8 text-center text-[13px] text-muted-foreground-faint">
-      {children}
-    </p>
-  );
+  return <p className="rounded-lg border border-dashed px-3 py-8 text-center text-[13px] text-muted-foreground-faint">{children}</p>;
 }
 
 export interface ListFooterProps {

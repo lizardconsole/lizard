@@ -134,15 +134,9 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
               maxHeight="calc(88vh - 220px)"
             />
           ) : (
-            <p className="text-[13px] text-muted-foreground">
-              Loading…
-            </p>
+            <p className="text-[13px] text-muted-foreground">Loading…</p>
           )}
-          {isLoading && (
-            <p className="px-1 py-2 text-[12px] text-muted-foreground-faint">
-              Loading…
-            </p>
-          )}
+          {isLoading && <p className="px-1 py-2 text-[12px] text-muted-foreground-faint">Loading…</p>}
         </div>
 
         <Pagination.Simple

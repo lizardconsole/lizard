@@ -82,9 +82,7 @@ export default function TeamDetailPage() {
             {isAdminTeam && <ShieldCheck className="size-5 shrink-0 text-primary" />}
             <h2 className="truncate text-xl font-semibold">{team.label}</h2>
             {team.label !== team.name && (
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px] text-muted-foreground">
-                {team.name}
-              </code>
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px] text-muted-foreground">{team.name}</code>
             )}
           </div>
           {team.tags.length > 0 && (

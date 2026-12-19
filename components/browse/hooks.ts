@@ -258,8 +258,7 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
 export function useTableViews(connectionId: string | undefined, schema: string | undefined) {
   const { data } = useQuery<Record<string, string>>({
     queryKey: useTableViews.key(connectionId, schema),
-    queryFn: ({ signal }) =>
-      request<Record<string, string>>("/api/table-prefs/views", { params: { connectionId, schema }, signal }),
+    queryFn: ({ signal }) => request<Record<string, string>>("/api/table-prefs/views", { params: { connectionId, schema }, signal }),
     enabled: !!connectionId && !!schema,
     staleTime: Infinity,
   });

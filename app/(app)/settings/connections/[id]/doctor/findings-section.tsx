@@ -17,9 +17,7 @@ export function FindingsSection({ title, count, selected, onToggleAll, apply, ch
     if (!emptyMessage) return null;
     return (
       <section className="border-t pt-6 pb-4 text-center border-border">
-        <p className="text-[13px] text-muted-foreground">
-          {emptyMessage}
-        </p>
+        <p className="text-[13px] text-muted-foreground">{emptyMessage}</p>
       </section>
     );
   }

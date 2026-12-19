@@ -416,9 +416,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
             </span>
           )}
         </div>
-        <div className="text-[12px] text-muted-foreground">
-          {y}
-        </div>
+        <div className="text-[12px] text-muted-foreground">{y}</div>
         {sparklineOption && (
           <ReactECharts option={sparklineOption} style={{ height: 32, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
         )}

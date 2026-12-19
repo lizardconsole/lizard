@@ -46,16 +46,8 @@ function ExpressionField({ id, engine, value, onChange, error, warning }: Expres
           autoFocus
         />
       )}
-      {error && (
-        <p className="mt-1 text-[12px] text-destructive">
-          {error}
-        </p>
-      )}
-      {!error && warning && (
-        <p className="mt-1 text-[12px] text-destructive">
-          {warning}
-        </p>
-      )}
+      {error && <p className="mt-1 text-[12px] text-destructive">{error}</p>}
+      {!error && warning && <p className="mt-1 text-[12px] text-destructive">{warning}</p>}
     </div>
   );
 }

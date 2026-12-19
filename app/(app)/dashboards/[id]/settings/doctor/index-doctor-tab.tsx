@@ -57,11 +57,7 @@ function ConnectionTab({ connection, analysis }: ConnectionTabProps) {
     );
   }
   if (analysis.status === "error") {
-    return (
-      <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">
-        {analysis.message}
-      </p>
-    );
+    return <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">{analysis.message}</p>;
   }
 
   return (
@@ -118,11 +114,7 @@ export function IndexDoctorTab({ dashboardId }: IndexDoctorTabProps) {
         </Button>
       </div>
 
-      {state.error && (
-        <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">
-          {state.error}
-        </p>
-      )}
+      {state.error && <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">{state.error}</p>}
 
       {state.connections === null ? (
         (state.running || restoring) && <Skeleton className="h-40" />

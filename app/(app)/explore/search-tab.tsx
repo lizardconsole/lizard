@@ -156,9 +156,7 @@ export function SearchTab() {
           )}
           {groupByConnection(hits).map((group) => (
             <div key={group.connection} className="mb-2">
-              <div
-                className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint"
-              >
+              <div className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint">
                 {group.connection}
               </div>
               {group.hits.map((h, i) => (

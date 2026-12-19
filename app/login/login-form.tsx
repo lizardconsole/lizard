@@ -24,11 +24,7 @@ interface ErrorTextProps {
 
 function ErrorText({ message }: ErrorTextProps) {
   if (!message) return null;
-  return (
-    <p className="mt-3 text-[13px] text-destructive">
-      {message}
-    </p>
-  );
+  return <p className="mt-3 text-[13px] text-destructive">{message}</p>;
 }
 
 interface SSOButtonProps {

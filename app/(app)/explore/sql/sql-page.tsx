@@ -15,12 +15,7 @@ export function SqlPage() {
   const { data: view, error } = useExploreView(viewId || undefined);
 
   if (!viewId) return <SqlTab />;
-  if (error)
-    return (
-      <p className="text-[13px] text-destructive">
-        {error.message}
-      </p>
-    );
+  if (error) return <p className="text-[13px] text-destructive">{error.message}</p>;
   if (!view) return <Skeleton className="h-40 rounded-lg" />;
 
   return (

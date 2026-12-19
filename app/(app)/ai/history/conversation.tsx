@@ -34,9 +34,7 @@ export function Conversation({ conversation, active, onNavigate, onDeleted }: Co
         className={cn("block w-full rounded-lg px-2 py-1.5 pr-8 text-left hover:bg-muted", active && "bg-muted")}
       >
         <div className="flex items-center gap-1.5 mb-0.5 w-full">
-          <span
-            className="text-[10.5px] font-semibold uppercase tracking-wider truncate text-muted-foreground-faint"
-          >
+          <span className="text-[10.5px] font-semibold uppercase tracking-wider truncate text-muted-foreground-faint">
             {conversation.scope.join(", ")}
           </span>
         </div>

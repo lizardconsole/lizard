@@ -202,11 +202,7 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
         <div>
           <label className="label">Connections</label>
           <ConnectionsPicker value={names} onChange={setNames} max={Number.POSITIVE_INFINITY} className="w-full" />
-          {skipped > 0 && (
-            <p className="mt-1 text-[11.5px] text-muted-foreground-faint">
-              Connections this team already has are skipped.
-            </p>
-          )}
+          {skipped > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground-faint">Connections this team already has are skipped.</p>}
           {createHref && (
             <p className="mt-2 text-[12px] text-muted-foreground">
               Not in the list?{" "}
@@ -224,15 +220,9 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
             onChange={(o) => o && setAccess(o.value)}
             className="w-full"
           />
-          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">
-            Writing also needs the member to be an editor or manager.
-          </p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">Writing also needs the member to be an editor or manager.</p>
         </div>
-        {error && (
-          <p className="text-[12px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );

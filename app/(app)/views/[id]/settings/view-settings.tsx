@@ -43,12 +43,7 @@ export function ViewSettings({ id }: ViewSettingsProps) {
     setShared(view.shared);
   }, [view]);
 
-  if (error)
-    return (
-      <p className="text-[13px] text-destructive">
-        {error.message}
-      </p>
-    );
+  if (error) return <p className="text-[13px] text-destructive">{error.message}</p>;
   if (!view) return <Skeleton className="h-40 rounded-lg" />;
 
   const dirty = name.trim() !== view.name || shared !== view.shared || tags.join(" ") !== view.tags.join(" ");

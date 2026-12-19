@@ -125,11 +125,7 @@ export default function CreateTeamPage() {
               />
             </div>
           )}
-          {error && (
-            <p className="text-[12px] text-destructive">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-[12px] text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" nativeButton={false} render={<Link href="/settings/teams" />}>
               Cancel

@@ -91,11 +91,7 @@ export default function CreateUserPage() {
             New users can&apos;t access anything until they&apos;re added to a team, from that team&apos;s page.
           </p>
 
-          {error && (
-            <p className="text-[12px] text-destructive">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-[12px] text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" nativeButton={false} render={<Link href={backHref} />}>
               Cancel

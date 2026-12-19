@@ -240,10 +240,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                       <ColumnFacts col={nativeCol} isUnique={isUnique} reference={nativeMeta?.ref} showComment={false} />
                     </div>
                     {c.virtual && (
-                      <span
-                        className="tag mt-1.5 text-foreground"
-                        title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}
-                      >
+                      <span className="tag mt-1.5 text-foreground" title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}>
                         {meta.engine === "mongo" ? "virtual" : "computed"}
                       </span>
                     )}

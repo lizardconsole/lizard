@@ -43,11 +43,7 @@ interface HintProps {
 }
 
 function Hint({ children }: HintProps) {
-  return (
-    <p className="text-[11px] text-muted-foreground-faint">
-      {children}
-    </p>
-  );
+  return <p className="text-[11px] text-muted-foreground-faint">{children}</p>;
 }
 
 function MongoHint() {

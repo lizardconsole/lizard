@@ -263,11 +263,7 @@ export function RowEditorForm({
         {editorMode === "json" ? (
           <div className="flex flex-col gap-1.5 h-full">
             <JsonEditor value={jsonText} onChange={setJsonText} minRows={18} className="h-full" />
-            {jsonModeError && (
-              <p className="text-[12px] text-destructive">
-                {jsonModeError}
-              </p>
-            )}
+            {jsonModeError && <p className="text-[12px] text-destructive">{jsonModeError}</p>}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-4">
@@ -294,13 +290,7 @@ export function RowEditorForm({
         )}
       </div>
 
-      {error && (
-        <p
-          className="mt-4 text-[13px] rounded-md border border-destructive/40 px-3 py-2 text-destructive"
-        >
-          {error}
-        </p>
-      )}
+      {error && <p className="mt-4 text-[13px] rounded-md border border-destructive/40 px-3 py-2 text-destructive">{error}</p>}
 
       <div className="mt-6 flex items-center justify-end gap-2">
         {!isCreate && (

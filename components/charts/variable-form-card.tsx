@@ -103,11 +103,7 @@ function OptionBadges({ options, selected, onSelect, emptyText = "No options yet
   const pickable = [...new Map(options.filter((o) => o.value !== "").map((o) => [o.value, o])).values()];
   return (
     <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
-      {pickable.length === 0 && (
-        <span className="text-[12px] text-muted-foreground-faint">
-          {emptyText}
-        </span>
-      )}
+      {pickable.length === 0 && <span className="text-[12px] text-muted-foreground-faint">{emptyText}</span>}
       {pickable.map((o) => {
         const on = selected.includes(o.value);
         return (
@@ -189,9 +185,7 @@ function QuerySourceEditor({
         />
       </Field>
       {preview?.error && (
-        <div className="rounded-md border border-destructive/40 px-3 py-2 text-[13px] text-destructive">
-          {preview.error}
-        </div>
+        <div className="rounded-md border border-destructive/40 px-3 py-2 text-[13px] text-destructive">{preview.error}</div>
       )}
       {preview?.result && (
         <div className={cn("grid gap-3", onDescriptionFieldChange ? "sm:grid-cols-3" : "sm:grid-cols-2")}>

@@ -150,9 +150,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               emptyTimeHint="start of day"
               onChange={(value) => onChange({ ...cond, value })}
             />
-            <span className="shrink-0 text-muted-foreground-faint">
-              and
-            </span>
+            <span className="shrink-0 text-muted-foreground-faint">and</span>
             <DateTimeFilterInput
               value={strValue(cond.value2)}
               emptyTimeHint="end of day"
@@ -474,18 +472,14 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
       }}
     >
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-[12.5px] text-muted-foreground">
-          Match
-        </span>
+        <span className="text-[12.5px] text-muted-foreground">Match</span>
         <Tabs value={set.combinator} onValueChange={(v) => setCombinator(v as Combinator)}>
           <TabsList>
             <TabsTrigger value="and">all</TabsTrigger>
             <TabsTrigger value="or">any</TabsTrigger>
           </TabsList>
         </Tabs>
-        <span className="text-[12.5px] text-muted-foreground">
-          of the conditions
-        </span>
+        <span className="text-[12.5px] text-muted-foreground">of the conditions</span>
         <span className="flex-1" />
         {set.conditions.length > 0 && (
           <Button variant="secondary" size="sm" onClick={clearAll}>
@@ -495,11 +489,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
       </div>
 
       <div className="space-y-2 max-h-[50vh] overflow-y-auto scrollbar-thin p-1 -m-1">
-        {set.conditions.length === 0 && (
-          <p className="text-[13px] py-2 text-muted-foreground-faint">
-            No conditions yet. Add one below.
-          </p>
-        )}
+        {set.conditions.length === 0 && <p className="text-[13px] py-2 text-muted-foreground-faint">No conditions yet. Add one below.</p>}
         {set.conditions.map((c, i) => (
           <ConditionRow
             key={i}
@@ -517,11 +507,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
         <Button variant="secondary" size="sm" onClick={addCondition}>
           ＋ Add condition
         </Button>
-        {dirty && (
-          <span className="text-[12px] text-warning">
-            unapplied changes
-          </span>
-        )}
+        {dirty && <span className="text-[12px] text-warning">unapplied changes</span>}
         <span className="flex-1" />
         {onClose && (
           <Button

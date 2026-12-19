@@ -129,9 +129,7 @@ export function ForeignKeyLists({
                   <Arrow />
                   <span className="min-w-0">
                     {tableLink(fk.referencedSchema, fk.referencedTable)}
-                    <span className="code text-muted-foreground-faint">
-                      .{fk.referencedColumns.join(", ")}
-                    </span>
+                    <span className="code text-muted-foreground-faint">.{fk.referencedColumns.join(", ")}</span>
                   </span>
                 </div>
               </Row>
@@ -169,11 +167,7 @@ export function ForeignKeyLists({
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Table2 className="size-3 shrink-0 text-muted-foreground-faint" />
                       {tableLink(table.schema, g.fromTable)}
-                      {g.entries.length > 1 && (
-                        <span className="text-[11px] text-muted-foreground-faint">
-                          ×{g.entries.length}
-                        </span>
-                      )}
+                      {g.entries.length > 1 && <span className="text-[11px] text-muted-foreground-faint">×{g.entries.length}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1 pl-4.5">
                       <CornerDownRight className="size-3 shrink-0 -ml-4.5 text-muted-foreground-faint" />
@@ -232,9 +226,7 @@ export function ForeignKeyLists({
                       )}
                       <span className="min-w-0">
                         {tableLink(v.toSchema, v.toTable, crossConnection ? targetConn : undefined)}
-                        <span className="code text-muted-foreground-faint">
-                          .{first?.to ?? "—"}
-                        </span>
+                        <span className="code text-muted-foreground-faint">.{first?.to ?? "—"}</span>
                       </span>
                     </div>
                     {(extraPairs.length > 0 || v.constants.length > 0 || v.joinHint) && (
@@ -339,16 +331,10 @@ function SectionHeader({ icon: Icon, label, count, hint, className = "mb-1.5" }:
     <div className={className}>
       <div className="flex items-center gap-1.5">
         <Icon className="size-3 text-muted-foreground-faint" />
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground-faint">
-          {label}
-        </span>
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground-faint">{label}</span>
         {count > 0 && <span className="tag">{count}</span>}
       </div>
-      {hint && (
-        <div className="text-[11.5px] mt-0.5 text-muted-foreground">
-          {hint}
-        </div>
-      )}
+      {hint && <div className="text-[11.5px] mt-0.5 text-muted-foreground">{hint}</div>}
     </div>
   );
 }

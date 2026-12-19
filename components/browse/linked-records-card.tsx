@@ -119,9 +119,7 @@ export function LinkedRecordsCard({ title, target, selfValue }: LinkedRecordsCar
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground-faint">
-          Nothing linked yet.
-        </p>
+        <p className="text-[13px] text-muted-foreground-faint">Nothing linked yet.</p>
       ) : (
         <Fragment>
           <div className="flex flex-wrap gap-2">

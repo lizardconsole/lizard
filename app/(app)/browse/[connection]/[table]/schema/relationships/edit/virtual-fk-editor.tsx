@@ -238,9 +238,7 @@ export function VirtualFkEditor({
     <div className="space-y-6">
       <Card className="p-4 gap-3">
         <div>
-          <div className="text-[11px] mb-1.5 text-muted-foreground-faint">
-            Target
-          </div>
+          <div className="text-[11px] mb-1.5 text-muted-foreground-faint">Target</div>
           <Tabs value={mode} onValueChange={(v) => switchMode(v as "simple" | "advanced")}>
             <TabsList variant="default">
               <TabsTrigger value="simple">Simple (same schema)</TabsTrigger>
@@ -338,9 +336,7 @@ export function VirtualFkEditor({
                       placeholder="— this column —"
                       className="flex-1"
                     />
-                    <span className="shrink-0 text-muted-foreground-faint">
-                      =
-                    </span>
+                    <span className="shrink-0 text-muted-foreground-faint">=</span>
                     <ColumnsSelect
                       items={targetColumns}
                       value={targetColumnsByName.get(p.to) ?? null}
@@ -425,9 +421,7 @@ export function VirtualFkEditor({
                           </ComboboxList>
                         </ComboboxContent>
                       </Combobox>
-                      <span className="shrink-0 text-muted-foreground-faint">
-                        =
-                      </span>
+                      <span className="shrink-0 text-muted-foreground-faint">=</span>
                       <Input
                         className="flex-1"
                         placeholder="value, e.g. user"
@@ -477,11 +471,7 @@ export function VirtualFkEditor({
           </div>
         </div>
 
-        {error && (
-          <p className="text-[12px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
 
         <div className="flex justify-end gap-2">
           <Button disabled={!canAdd || saving} onClick={submit}>

@@ -163,11 +163,7 @@ export default function DashboardsPage() {
               filter={(owner, query) => ownerLabel(owner).toLowerCase().includes(query.trim().toLowerCase())}
               autoHighlight
             >
-              <ComboboxInput
-                placeholder={ownersLoading ? "Loading…" : "All creators"}
-                className="w-full bg-card sm:w-64"
-                showClear
-              />
+              <ComboboxInput placeholder={ownersLoading ? "Loading…" : "All creators"} className="w-full bg-card sm:w-64" showClear />
               <ComboboxContent>
                 <ComboboxEmpty>No matching creators</ComboboxEmpty>
                 <ComboboxList>
@@ -261,9 +257,7 @@ export default function DashboardsPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="font-semibold text-[14px] truncate">{d.name}</span>
-                    {d.pinned && (
-                      <Pin className="size-3 shrink-0 fill-current text-primary" aria-label="Pinned to sidebar" />
-                    )}
+                    {d.pinned && <Pin className="size-3 shrink-0 fill-current text-primary" aria-label="Pinned to sidebar" />}
                     {dashboardVisibility(d) === "private" && (
                       <Lock className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Private" />
                     )}

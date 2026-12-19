@@ -62,11 +62,7 @@ interface TeamSummaryProps {
 
 function TeamSummary({ teams }: TeamSummaryProps) {
   if (teams.length === 0) {
-    return (
-      <p className="text-[11.5px] mt-0.5 text-destructive">
-        No teams — this account can't access anything yet
-      </p>
-    );
+    return <p className="text-[11.5px] mt-0.5 text-destructive">No teams — this account can't access anything yet</p>;
   }
   return (
     <p className="text-[11.5px] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
@@ -124,26 +120,12 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
         <UserAvatar user={user} className="mt-0.5" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium text-[14px] text-foreground">
-              {user.name || user.email}
-            </span>
-            {user.name && (
-              <span className="text-[12px] text-muted-foreground-faint">
-                {user.email}
-              </span>
-            )}
+            <span className="font-medium text-[14px] text-foreground">{user.name || user.email}</span>
+            {user.name && <span className="text-[12px] text-muted-foreground-faint">{user.email}</span>}
             {user.disabled && (
-              <span
-                className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-destructive-soft text-destructive"
-              >
-                disabled
-              </span>
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-destructive-soft text-destructive">disabled</span>
             )}
-            {isSelf && (
-              <span className="text-[11px] text-muted-foreground-faint">
-                (you)
-              </span>
-            )}
+            {isSelf && <span className="text-[11px] text-muted-foreground-faint">(you)</span>}
           </div>
           <TeamSummary teams={user.teams} />
         </div>
@@ -284,13 +266,9 @@ export function UsersTab() {
       </div>
 
       {usersLoading ? (
-        <p className="text-[13px] text-muted-foreground">
-          Loading…
-        </p>
+        <p className="text-[13px] text-muted-foreground">Loading…</p>
       ) : users.length === 0 ? (
-        <p className="text-[13px] text-muted-foreground-faint">
-          No users match these filters.
-        </p>
+        <p className="text-[13px] text-muted-foreground-faint">No users match these filters.</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {users.map((u) => (

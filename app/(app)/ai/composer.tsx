@@ -36,9 +36,7 @@ export function Composer({ disabled, busy, onAsk, onStop, onNewConversation, his
         <div className="flex items-center min-w-0 flex-1">{traces}</div>
         <div className="ml-auto flex items-center shrink-0">{settings}</div>
       </div>
-      <div
-        className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg border-border"
-      >
+      <div className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg border-border">
         <Sparkles className="size-4 shrink-0 text-primary" />
         <InputGroupTextarea
           autoFocus

@@ -9,11 +9,7 @@ export interface PanelProgressProps {
 
 export function PanelProgress({ status }: PanelProgressProps) {
   if (status === "queued") {
-    return (
-      <span className="text-[11.5px] text-muted-foreground-faint">
-        Queued
-      </span>
-    );
+    return <span className="text-[11.5px] text-muted-foreground-faint">Queued</span>;
   }
   if (status === "generating") {
     return (

@@ -108,9 +108,7 @@ export default function ImportDashboardPage() {
           </div>
 
           {error && (
-            <div
-              className="rounded-md border border-destructive/40 px-3 py-2.5 text-[12.5px] whitespace-pre-wrap text-destructive"
-            >
+            <div className="rounded-md border border-destructive/40 px-3 py-2.5 text-[12.5px] whitespace-pre-wrap text-destructive">
               {error}
             </div>
           )}
@@ -169,9 +167,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
           <div key={i} className="panel px-2.5 py-1.5 flex items-center gap-2 text-[12.5px]">
             <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
             <span className="flex-1 min-w-0 truncate">{p.spec.title || "Untitled panel"}</span>
-            <span className="shrink-0 text-muted-foreground">
-              {blockViewLabel(p.spec.view)}
-            </span>
+            <span className="shrink-0 text-muted-foreground">{blockViewLabel(p.spec.view)}</span>
             <span className="tag shrink-0" style={{ fontSize: 10 }}>
               {p.w}×{p.h}
             </span>
@@ -207,9 +203,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
       )}
 
       {missing.length > 0 && (
-        <div
-          className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] flex items-start gap-1.5 text-warning"
-        >
+        <div className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] flex items-start gap-1.5 text-warning">
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />
           <span className="min-w-0">
             {missing.length === 1 ? "Connection" : "Connections"} {missing.join(", ")} {missing.length === 1 ? "is" : "are"} not configured
@@ -226,9 +220,5 @@ interface SectionLabelProps {
 }
 
 function SectionLabel({ children }: SectionLabelProps) {
-  return (
-    <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">
-      {children}
-    </div>
-  );
+  return <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">{children}</div>;
 }

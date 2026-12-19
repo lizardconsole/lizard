@@ -116,12 +116,7 @@ export function StorageForm({ id }: StorageFormProps) {
 
   useOnceWhen(!!existing, existing?.id, () => existing && setForm(formFrom(existing)));
 
-  if (loadError)
-    return (
-      <p className="text-[13px] text-destructive">
-        {loadError.message}
-      </p>
-    );
+  if (loadError) return <p className="text-[13px] text-destructive">{loadError.message}</p>;
   if (id && !existing) return <Skeleton className="h-64 rounded-lg" />;
 
   function update(patch: Partial<StorageFormState>) {
@@ -324,9 +319,7 @@ export function StorageForm({ id }: StorageFormProps) {
       {(test || testError) && (
         <Card className="p-4 gap-2">
           {testError ? (
-            <p className="text-[12.5px] text-destructive">
-              {testError}
-            </p>
+            <p className="text-[12.5px] text-destructive">{testError}</p>
           ) : test?.file ? (
             <p className="text-[12.5px] truncate">
               Connected. Found <code className="font-mono">{test.file}</code>

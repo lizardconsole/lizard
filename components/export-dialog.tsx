@@ -174,9 +174,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
             <div className={fkColumns.length > 0 ? "grid grid-cols-2 gap-4" : undefined}>
               <div>
                 <label className="label">Columns</label>
-                <div
-                  className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border"
-                >
+                <div className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border">
                   {columnOptions(source).map((c) => (
                     <label key={c.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
                       <Checkbox checked={columns.has(c.name)} onCheckedChange={() => toggleColumn(c.name)} />
@@ -189,9 +187,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
               {fkColumns.length > 0 && (
                 <div>
                   <label className="label">Related data</label>
-                  <div
-                    className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border"
-                  >
+                  <div className="max-h-40 overflow-y-auto scrollbar-thin space-y-1 rounded-md border p-2 border-border">
                     {fkColumns.map((c) => (
                       <label key={c.col.name} className="flex items-center gap-2 text-[13px] cursor-pointer select-none">
                         <Checkbox checked={labelColumns.has(c.col.name)} onCheckedChange={() => toggleLabel(c.col.name)} />
@@ -205,11 +201,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
           </div>
         )}
 
-        {error && (
-          <p className="text-[13px] text-destructive">
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[13px] text-destructive">{error}</p>}
 
         <DialogFooter>
           {!submitting && (

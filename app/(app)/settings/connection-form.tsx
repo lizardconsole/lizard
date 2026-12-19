@@ -111,11 +111,7 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           {c.willTestWrite && <StatusPill label="write" result={c.testResult.write} />}
         </div>
       )}
-      {c.error && (
-        <p className="text-[13px] text-destructive">
-          {c.error}
-        </p>
-      )}
+      {c.error && <p className="text-[13px] text-destructive">{c.error}</p>}
     </>
   );
 }

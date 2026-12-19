@@ -43,20 +43,14 @@ export const TableFindingRow = memo(function TableFindingRow({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-medium text-[13.5px]">{finding.label}</span>
-            <span className="text-[12px] code text-muted-foreground-faint">
-              {key}
-            </span>
+            <span className="text-[12px] code text-muted-foreground-faint">{key}</span>
             {finding.tags.map((tag) => (
               <Badge key={tag} variant="secondary" className="shrink-0" style={tagChipStyle(tag)}>
                 {tag}
               </Badge>
             ))}
           </div>
-          {finding.note && (
-            <p className="text-[12px] mt-0.5 text-muted-foreground">
-              {finding.note}
-            </p>
-          )}
+          {finding.note && <p className="text-[12px] mt-0.5 text-muted-foreground">{finding.note}</p>}
         </div>
       </label>
       <div className="shrink-0">
@@ -97,16 +91,8 @@ export const RelationshipFindingRow = memo(function RelationshipFindingRow({
             )}
             <MatchBadge sample={finding.sample} />
           </div>
-          {finding.note && (
-            <p className="text-[12px] mt-0.5 text-muted-foreground">
-              {finding.note}
-            </p>
-          )}
-          {finding.joinHint && (
-            <p className="text-[12px] mt-0.5 text-muted-foreground-faint">
-              hint: {finding.joinHint}
-            </p>
-          )}
+          {finding.note && <p className="text-[12px] mt-0.5 text-muted-foreground">{finding.note}</p>}
+          {finding.joinHint && <p className="text-[12px] mt-0.5 text-muted-foreground-faint">hint: {finding.joinHint}</p>}
         </div>
       </label>
       <div className="shrink-0">

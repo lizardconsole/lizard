@@ -73,18 +73,14 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
     <div>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div
-            className="shrink-0 grid place-items-center size-11 rounded-lg border border-border bg-muted"
-          >
+          <div className="shrink-0 grid place-items-center size-11 rounded-lg border border-border bg-muted">
             <EngineIcon engine={connection.engine} className="size-6" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-semibold">{connection.label}</h2>
               {connection.label !== connection.name && (
-                <span className="text-[13px] code text-muted-foreground-faint">
-                  {connection.name}
-                </span>
+                <span className="text-[13px] code text-muted-foreground-faint">{connection.name}</span>
               )}
             </div>
             <div className="flex items-center gap-2 flex-wrap mt-1.5">
@@ -110,11 +106,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
               </div>
             )}
             {!connection.disabled && <ConnectionStatusFailure id={connection.id} />}
-            {connection.description && (
-              <p className="mt-2 max-w-2xl text-[13px] text-muted-foreground">
-                {connection.description}
-              </p>
-            )}
+            {connection.description && <p className="mt-2 max-w-2xl text-[13px] text-muted-foreground">{connection.description}</p>}
           </div>
         </div>
 

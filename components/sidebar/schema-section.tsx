@@ -125,11 +125,7 @@ export function SchemaSection({
   const onTableOverrideSaved = () => qc.invalidateQueries({ queryKey: ["schema-meta", connectionName] });
 
   if (error) {
-    return (
-      <div className="px-2.5 py-1 text-[12px] text-destructive">
-        {schemaName} — failed to load
-      </div>
-    );
+    return <div className="px-2.5 py-1 text-[12px] text-destructive">{schemaName} — failed to load</div>;
   }
   if (isLoading) {
     return (
@@ -155,9 +151,7 @@ export function SchemaSection({
     return (
       <div className="mb-1">
         {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-        <p className="px-2.5 py-1 text-[12px] text-muted-foreground-faint">
-          No tables.
-        </p>
+        <p className="px-2.5 py-1 text-[12px] text-muted-foreground-faint">No tables.</p>
       </div>
     );
   }

@@ -188,11 +188,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
                 <div className="min-w-0 flex-1 basis-40">
                   <div className="text-[13px] font-medium truncate">
                     {v.name}
-                    {hidden && (
-                      <span className="ml-1.5 text-[11px] font-normal text-muted-foreground-faint">
-                        (hidden)
-                      </span>
-                    )}
+                    {hidden && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground-faint">(hidden)</span>}
                   </div>
                   <div className="text-[11px] text-muted-foreground-faint">
                     {VIEW_LABELS[type]}

@@ -40,11 +40,7 @@ interface PanelPreviewProps {
 
 function PanelPreview({ spec, preview }: PanelPreviewProps) {
   if (preview.error) {
-    return (
-      <div className="rounded-md border border-destructive/40 px-4 py-3 text-[13px] text-destructive">
-        {preview.error}
-      </div>
-    );
+    return <div className="rounded-md border border-destructive/40 px-4 py-3 text-[13px] text-destructive">{preview.error}</div>;
   }
   if (preview.result) return <BlockRenderer spec={spec} result={preview.result} height="100%" />;
   return <Skeleton className="h-full w-full" />;
@@ -147,9 +143,7 @@ export function EditPanelModal({ panel, variables, onClose, onSave }: EditPanelM
                 />
                 {queryDirty && (
                   <div className="flex justify-end">
-                    <span className="text-[12px] text-warning">
-                      Query changed — run preview to see updated results
-                    </span>
+                    <span className="text-[12px] text-warning">Query changed — run preview to see updated results</span>
                   </div>
                 )}
               </>

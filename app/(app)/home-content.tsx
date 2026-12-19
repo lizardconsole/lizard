@@ -99,9 +99,7 @@ export function HomeContent() {
               <div className="px-4 py-4">
                 <q.icon className="size-5 text-muted-foreground" />
                 <div className="text-[13px] font-medium mt-2">{q.label}</div>
-                <div className="text-[11.5px] mt-0.5 text-muted-foreground-faint">
-                  {q.desc}
-                </div>
+                <div className="text-[11.5px] mt-0.5 text-muted-foreground-faint">{q.desc}</div>
               </div>
             </Card>
           </Link>
@@ -109,9 +107,7 @@ export function HomeContent() {
       </div>
 
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground-faint">
-          Your databases
-        </h2>
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground-faint">Your databases</h2>
         <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
           Manage connections
         </Button>
@@ -197,9 +193,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
         }
       >
         <div className="px-5 py-4 flex items-start gap-3">
-          <div
-            className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted"
-          >
+          <div className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted">
             <EngineIcon engine={c.engine} className="size-6" />
           </div>
 
@@ -211,9 +205,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
               </Badge>
             </div>
 
-            <div className="text-[12.5px] mt-1 code truncate text-muted-foreground">
-              {c.database}
-            </div>
+            <div className="text-[12.5px] mt-1 code truncate text-muted-foreground">{c.database}</div>
             {c.tags?.length > 0 && (
               <div className="flex items-center gap-1 flex-wrap mt-1.5">
                 {c.tags.map((tag) => (
@@ -234,9 +226,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
               </div>
             )}
           </div>
-          <ChevronRight
-            className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0 text-muted-foreground-faint"
-          />
+          <ChevronRight className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0 text-muted-foreground-faint" />
         </div>
       </Card>
     </Link>
