@@ -23,14 +23,12 @@ export default function Page() {
 
   return (
     <div className="flex-1 flex flex-col items-center justify-center gap-4 px-6">
-      <div className="flex size-11 items-center justify-center rounded-2xl" style={{ background: "var(--primary-soft)" }}>
-        <Sparkles className="size-5" style={{ color: "var(--primary)" }} />
+      <div className="flex size-11 items-center justify-center rounded-2xl bg-primary-soft">
+        <Sparkles className="size-5 text-primary" />
       </div>
       <div className="text-center">
         <p className="text-[14px] font-medium">Ask a question about your data</p>
-        <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
-          Plain English in, SQL and a chart out.
-        </p>
+        <p className="text-[13px] mt-1 text-muted-foreground-faint">Plain English in, SQL and a chart out.</p>
       </div>
       <div className="flex flex-wrap gap-1.5 justify-center max-w-2xl">
         {EXAMPLE_QUESTIONS.map((example) => (

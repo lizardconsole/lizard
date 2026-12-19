@@ -16,6 +16,34 @@ describe("parseConnectionUri", () => {
     });
   });
 
+  it("parses a Delta Lake URI as a read-only storage connection named after its last folder", () => {
+    expect(parseConnectionUri("delta://local/sales/orders")).toEqual({
+      engine: "duckdb",
+      host: "delta://local/sales/orders",
+      port: 0,
+      database: "orders",
+      user: "",
+      password: "",
+      ssl: false,
+      options: null,
+      name: "orders",
+    });
+    expect(parseConnectionUri("delta://Company_Lake")?.database).toBe("Company_Lake");
+    expect(parseConnectionUri("delta:///sales")).toBeNull();
+  });
+
+  it("parses a duckdb:// storage file, naming it after the file and keeping reader options", () => {
+    expect(parseConnectionUri("duckdb://local/exports/Orders%202026.csv?header=false")).toMatchObject({
+      engine: "duckdb",
+      host: "duckdb://local/exports/Orders%202026.csv",
+      database: "Orders 2026.csv",
+      name: "orders_2026",
+      options: "header=false",
+    });
+    expect(parseConnectionUri("duckdb://local/events/*.parquet")).toMatchObject({ database: "events", name: "events" });
+    expect(parseConnectionUri("duckdb://local/app.duckdb")).toMatchObject({ database: "app.duckdb", name: "app" });
+  });
+
   it("parses a mysql URI without an explicit port, falling back to the default", () => {
     const result = parseConnectionUri("mysql://root:secret@dbhost/appdb");
     expect(result?.engine).toBe("mysql");

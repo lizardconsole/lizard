@@ -3,7 +3,7 @@
 import { Sparkles } from "lucide-react";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { EditQueryDialog } from "./edit-query-dialog";
-import type { Turn } from "./use-ai-conversation";
+import type { Turn } from "./hooks";
 
 export interface AiMessageProps {
   turn: Turn;
@@ -19,7 +19,7 @@ interface PlanSummaryProps {
 function PlanSummary({ plan }: PlanSummaryProps) {
   return (
     <div className="flex flex-col gap-1.5">
-      <p style={{ color: "var(--muted-foreground)" }}>{plan.explanation}</p>
+      <p className="text-muted-foreground">{plan.explanation}</p>
       {((plan.tablesUsed && plan.tablesUsed.length > 0) || (plan.filtersApplied && plan.filtersApplied.length > 0)) && (
         <div className="flex flex-wrap items-center gap-1 pt-0.5">
           {plan.tablesUsed?.map((table) => (
@@ -49,13 +49,13 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
 
   return (
     <div className="flex items-start gap-2">
-      <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full" style={{ background: "var(--primary-soft)" }}>
-        <Sparkles className="size-3" style={{ color: "var(--primary)" }} />
+      <div className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary-soft">
+        <Sparkles className="size-3 text-primary" />
       </div>
-      <div className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl" style={{ borderColor: "var(--border)" }}>
+      <div className="max-w-[85%] rounded-4xl border bg-card px-3 py-2 text-[12.5px] rounded-tl border-border">
         {turn.plan && <PlanSummary plan={turn.plan} />}
         {turn.error && (
-          <p className="mt-1" style={{ color: "var(--destructive)" }}>
+          <p className="mt-1 text-destructive">
             {turn.error.includes("Forbidden") || turn.error.includes("Only SELECT") ? "Blocked by SQL Guard: " : ""}
             {turn.error}
           </p>

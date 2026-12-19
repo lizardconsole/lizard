@@ -1,22 +1,23 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
+import { logAudit } from "@/lib/metadata/audit";
 import { importDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
-import { dashboardVariableSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
-import { assertOwnTeams } from "@/lib/auth/session";
+import { dashboardVariablesSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { permission } from "@/lib/auth/permission";
+import { resolveDashboardAudience } from "@/lib/auth/session";
 import { variableConnections } from "@/lib/dashboard-variables";
 
 const bodySchema = z.object({
   name: z.string().min(1),
   refreshSeconds: z.number().nullable().optional(),
   shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
-  teamIds: z.array(z.string()).optional(),
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
-  variables: z.array(dashboardVariableSchema),
+  variables: dashboardVariablesSchema,
   rows: z.array(rowExportSchema).optional(),
   panels: z.array(
     z.object({
@@ -34,7 +35,6 @@ export async function POST(req: Request) {
   try {
     const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
-    await assertOwnTeams(user, body.teamIds ?? []);
     const connections = [
       ...new Set([...body.panels.flatMap((p) => p.spec.query.connections), ...body.variables.flatMap(variableConnections)]),
     ];
@@ -44,9 +44,8 @@ export async function POST(req: Request) {
       name: body.name,
       ownerId: user.id,
       refreshSeconds: body.refreshSeconds ?? null,
-      shared: body.shared,
+      ...(await resolveDashboardAudience(user, body)),
       tags: body.tags,
-      teamIds: body.teamIds,
       options: {
         showDatetime: body.showDatetime ?? false,
         ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
@@ -55,6 +54,7 @@ export async function POST(req: Request) {
       rows: body.rows,
       panels: body.panels,
     });
+    logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
     return ok(dashboard, { status: 201 });
   } catch (e) {
     return fail(e);

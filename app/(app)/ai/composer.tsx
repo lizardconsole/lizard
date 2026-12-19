@@ -36,11 +36,8 @@ export function Composer({ disabled, busy, onAsk, onStop, onNewConversation, his
         <div className="flex items-center min-w-0 flex-1">{traces}</div>
         <div className="ml-auto flex items-center shrink-0">{settings}</div>
       </div>
-      <div
-        className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg"
-        style={{ borderColor: "var(--border)" }}
-      >
-        <Sparkles className="size-4 shrink-0" style={{ color: "var(--primary)" }} />
+      <div className="flex w-full max-w-3xl items-center gap-2 rounded-[50px] border bg-card py-1.5 pr-1.5 pl-4 shadow-lg border-border">
+        <Sparkles className="size-4 shrink-0 text-primary" />
         <InputGroupTextarea
           autoFocus
           rows={1}
@@ -80,10 +77,9 @@ export function Composer({ disabled, busy, onAsk, onStop, onNewConversation, his
           disabled={disabled || (!busy && !question.trim())}
           onClick={() => (busy ? onStop() : submit(false))}
           className={cn(
-            "flex size-9 shrink-0 items-center justify-center rounded-full transition-opacity disabled:opacity-40",
+            "flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity disabled:opacity-40",
             !disabled && "cursor-pointer",
           )}
-          style={{ background: "var(--foreground)", color: "var(--background)" }}
         >
           {busy ? <Loader2 className="size-4 animate-spin" /> : <ArrowUp className="size-4" />}
         </button>

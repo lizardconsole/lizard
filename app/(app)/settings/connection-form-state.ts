@@ -9,16 +9,22 @@ import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
-import { ENGINE_LABELS } from "@/components/engine-icon";
-import { useTags } from "@/components/use-tags";
-import { invalidateConnections } from "@/components/connections/use-connections";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { CONNECTION_KIND_IDS, CONNECTION_URI_HINT, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
+import { useTags } from "@/components/hooks";
+import { invalidateConnections } from "@/components/connections/hooks";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
-import { useConnections } from "./use-connections";
-import { useConnectionTags } from "./use-connection-tags";
-import { useConnectionFileUpload } from "./use-connection-file-upload";
-import { connectionFileExtension, formatFileOptions, parseFileOptions } from "@/lib/connection-files";
+import { useConnectionFileUpload, useConnectionTags, useConnections } from "./hooks";
+import {
+  connectionFileExtension,
+  DEFAULT_HEADER_ROW,
+  formatFileOptions,
+  lakeLayoutOption,
+  parseFileOptions,
+  type LakeLayout,
+} from "@/lib/connection-files";
+import { isLakeFormat, isStorageFormatId, storageConnectionFormat, type StorageFormatId } from "@/lib/storage-formats";
 import { slugify } from "@/lib/slug";
 
 export interface ConnectionRow {
@@ -56,7 +62,8 @@ export interface FormState {
   ssl: boolean;
   readOnly: boolean;
   options: string;
-  header: boolean;
+  headerRow: number;
+  layout: LakeLayout;
   tags: string[];
   description: string;
 }
@@ -68,10 +75,18 @@ export interface TestResult {
 
 export type ConnectionFormMode = "create" | "edit";
 
+export interface StorageTarget {
+  format: StorageFormatId;
+  storage: string;
+  path: string;
+  headerRow: number;
+  layout: LakeLayout;
+}
+
 export interface CurrentConnectionFile {
   key: string;
   filename: string;
-  header: boolean;
+  headerRow: number;
 }
 export type ConnectionFormTab = "uri" | "manual" | "file";
 
@@ -95,29 +110,40 @@ const BLANK: FormState = {
   ssl: false,
   readOnly: false,
   options: "",
-  header: true,
+  headerRow: DEFAULT_HEADER_ROW,
+  layout: "flat",
   tags: [],
   description: "",
 };
 
-export const URI_PLACEHOLDER: Record<DbEngine, string> = {
-  postgres: "postgres://user:password@host:5432/database?sslmode=require",
-  mysql: "mysql://user:password@host:3306/database",
-  mongo: "mongodb://user:password@host:27017/database",
-  duckdb: "",
-};
-
 const useConnectionFormParams = createQuerySchema({
   tab: z.enum(["uri", "manual", "file"]).optional(),
+  engine: z.enum(CONNECTION_KIND_IDS).optional(),
 });
+
+function storageUri({ host, options }: ConnectionRow): string {
+  return options ? `${host}?${options}` : host;
+}
+
+function storageTargetQuery({ format, headerRow, layout }: StorageTarget): string {
+  if (format === "duckdb" && headerRow !== DEFAULT_HEADER_ROW) return `?header=${headerRow}`;
+  if (isLakeFormat(format) && layout !== "flat") return `?${lakeLayoutOption(layout)}`;
+  return "";
+}
+
+function blankForKind(kind: ConnectionKind | undefined): FormState {
+  if (!kind || kind === BLANK.engine) return BLANK;
+  if (isStorageFormatId(kind)) return { ...BLANK, engine: "duckdb", host: `${kind}://`, port: "0" };
+  return { ...BLANK, engine: kind, port: String(DEFAULT_PORTS[kind]) };
+}
 
 function connectionSlug(label: string): string {
   return slugify(label).slice(0, 40) || "connection";
 }
 
 function toCurrentFile(initial: ConnectionRow): CurrentConnectionFile {
-  const { filename, header } = parseFileOptions(initial.options);
-  return { key: initial.host, filename: filename ?? initial.database, header };
+  const { filename, headerRow } = parseFileOptions(initial.options);
+  return { key: initial.host, filename: filename ?? initial.database, headerRow };
 }
 
 function toFormState(initial: ConnectionRow | undefined): FormState {
@@ -136,7 +162,8 @@ function toFormState(initial: ConnectionRow | undefined): FormState {
     ssl: initial.ssl,
     readOnly: initial.readOnly ?? false,
     options: initial.options ?? "",
-    header: parseFileOptions(initial.options).header,
+    headerRow: parseFileOptions(initial.options).headerRow,
+    layout: parseFileOptions(initial.options).layout,
     tags: initial.tags ?? [],
     description: initial.description ?? "",
   };
@@ -146,15 +173,16 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const qc = useQueryClient();
   const knownTags = useTags();
   const id = useId();
-  const [form, setForm] = useState<FormState>(() => toFormState(initial));
+  const [{ tab, engine: engineParam }, setParams] = useConnectionFormParams();
+  const [form, setForm] = useState<FormState>(() => (initial ? toFormState(initial) : blankForKind(engineParam)));
   const [labelTouched, setLabelTouched] = useState(mode === "edit");
   const [nameTouched, setNameTouched] = useState(mode === "edit");
-  const [uri, setUri] = useState("");
+  const storageInitial = initial?.engine === "duckdb" && storageConnectionFormat(initial.host) !== null;
+  const [uri, setUri] = useState(storageInitial ? storageUri(initial!) : "");
   const [uriMsg, setUriMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [testResult, setTestResult] = useState<TestResult | null>(null);
-  const [{ tab }, setParams] = useConnectionFormParams();
-  const currentFile = initial?.engine === "duckdb" ? toCurrentFile(initial) : null;
+  const currentFile = initial?.engine === "duckdb" && !storageInitial ? toCurrentFile(initial) : null;
   const defaultTab: ConnectionFormTab = mode === "create" && !initial ? "uri" : "manual";
   const fileTabUnavailable = !config.features.storage || mode === "edit";
   const activeTab: ConnectionFormTab = currentFile ? "file" : tab === "file" && fileTabUnavailable ? defaultTab : (tab ?? defaultTab);
@@ -168,22 +196,28 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const passwordPlaceholder = mode === "edit" ? "•••• unchanged" : isDuplicate ? "•••• cloned (credentials loaded)" : "";
 
   const isUriTab = activeTab === "uri";
-  const writeUser = isUriTab
-    ? uriAccess === "readonly"
-      ? null
-      : form.writeUser
-    : useSeparateReadWrite
-      ? form.writeUser || null
-      : form.readUser;
-  const writePassword = isUriTab
-    ? uriAccess === "readonly"
-      ? null
-      : form.writePassword
-    : useSeparateReadWrite
-      ? form.writePassword || null
-      : form.readPassword;
-  const willTestWrite = isUriTab ? uriAccess === "readwrite" : !form.readOnly;
-  const readOnly = isUriTab ? uriAccess === "readonly" : form.readOnly;
+  const fromStorage = form.engine === "duckdb";
+  const uriReadOnly = fromStorage || uriAccess === "readonly";
+  const writeUser = fromStorage
+    ? null
+    : isUriTab
+      ? uriReadOnly
+        ? null
+        : form.writeUser
+      : useSeparateReadWrite
+        ? form.writeUser || null
+        : form.readUser;
+  const writePassword = fromStorage
+    ? null
+    : isUriTab
+      ? uriReadOnly
+        ? null
+        : form.writePassword
+      : useSeparateReadWrite
+        ? form.writePassword || null
+        : form.readPassword;
+  const readOnly = fromStorage || (isUriTab ? uriReadOnly : form.readOnly);
+  const willTestWrite = !readOnly;
 
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
@@ -199,8 +233,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     setForm((f) => ({ ...f, label, name: nameTouched ? f.name : connectionSlug(label) }));
   }
 
-  function onHeaderChange(header: boolean) {
-    setForm((f) => ({ ...f, header }));
+  function onHeaderRowChange(headerRow: number) {
+    setForm((f) => ({ ...f, headerRow }));
   }
 
   function onDatabaseChange(database: string) {
@@ -214,8 +248,53 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     setTestResult(null);
     setForm((f) => {
       const portIsDefault = Object.values(DEFAULT_PORTS).some((p) => String(p) === f.port) || f.port === "";
-      return { ...f, engine, port: portIsDefault ? String(DEFAULT_PORTS[engine]) : f.port };
+      const leavingStorage = f.engine === "duckdb" && engine !== "duckdb";
+      return {
+        ...f,
+        engine,
+        host: leavingStorage ? BLANK.host : f.host,
+        database: leavingStorage ? "" : f.database,
+        options: leavingStorage ? "" : f.options,
+        port: portIsDefault ? String(DEFAULT_PORTS[engine]) : f.port,
+      };
     });
+  };
+
+  const setStorageTarget = (target: StorageTarget) => {
+    const { format, storage, path, headerRow, layout } = target;
+    setTestResult(null);
+    const query = storageTargetQuery(target);
+    const parsed = storage ? parseConnectionUri(`${format}://${storage}/${path}${query}`) : null;
+    setForm((f) => {
+      const host = parsed?.host ?? `${format}://${storage}/${path}`;
+      const database = parsed?.database ?? "";
+      const label = labelTouched ? f.label : database;
+      return {
+        ...f,
+        engine: "duckdb",
+        host,
+        port: "0",
+        database,
+        readUser: "",
+        readPassword: "",
+        writeUser: "",
+        writePassword: "",
+        ssl: false,
+        options: parsed?.options ?? "",
+        headerRow,
+        layout,
+        label,
+        name: nameTouched ? f.name : connectionSlug(label),
+      };
+    });
+  };
+
+  const selectKind = (kind: ConnectionKind) => {
+    setParams({ engine: kind });
+    if (!isStorageFormatId(kind)) return setEngine(kind);
+    const current = connectionKind(form.engine, form.host);
+    const storage = isStorageFormatId(current) ? (URL.parse(form.host)?.host ?? "") : "";
+    setStorageTarget({ format: kind, storage, path: "", headerRow: form.headerRow, layout: form.layout });
   };
 
   const fileUpload = useConnectionFileUpload({
@@ -239,10 +318,17 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     }
     const p = parseConnectionUri(raw);
     if (!p) {
-      setUriMsg("Not a valid postgres://, mysql:// or mongodb:// URI");
+      setUriMsg(CONNECTION_URI_HINT);
       return;
     }
-    setUriMsg(`Parsed ${ENGINE_LABELS[p.engine]} — credentials filled`);
+    const parsedKind = connectionKind(p.engine, p.host);
+    const { label } = connectionKindInfo(parsedKind);
+    if (mode === "create") setParams({ engine: parsedKind });
+    setUriMsg(
+      p.engine === "duckdb"
+        ? `Parsed ${label} "${p.database}" on storage "${new URL(p.host).host}"`
+        : `Parsed ${label} — credentials filled`,
+    );
     setForm((f) => ({
       ...f,
       engine: p.engine,
@@ -257,6 +343,8 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
       writePassword: p.password,
       ssl: p.ssl,
       options: p.options ?? "",
+      headerRow: parseFileOptions(p.options).headerRow,
+      layout: parseFileOptions(p.options).layout,
     }));
   };
 
@@ -306,7 +394,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         };
         const file = replacement ?? currentFile;
         if (!file) throw new Error("Upload a file first");
-        const options = formatFileOptions({ filename: file.filename, header: form.header });
+        const options = formatFileOptions({ filename: file.filename, headerRow: form.headerRow });
         if (mode === "edit") {
           return request.patch<ConnectionRow>(
             `/api/settings/connections/${initial!.id}`,
@@ -332,7 +420,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
         name: form.name,
         label: form.label || null,
         host: form.host,
-        port: Number(form.port),
+        port: fromStorage ? undefined : Number(form.port),
         database: form.database,
         readUser: form.readUser,
         ssl: form.ssl,
@@ -399,9 +487,11 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     setUseSeparateReadWrite,
     onNameChange,
     onLabelChange,
-    onHeaderChange,
+    onHeaderRowChange,
     onDatabaseChange,
     setEngine,
+    setStorageTarget,
+    selectKind,
     test,
     runTest,
     testResult,

@@ -1,4 +1,6 @@
 import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { fileStem } from "@/lib/connection-files";
+import { STORAGE_FORMAT_IDS, storageConnectionFormat } from "@/lib/storage-formats";
 
 export interface ParsedUri {
   engine: DbEngine;
@@ -112,7 +114,26 @@ function parseMongoUri(s: string): ParsedUri | null {
   );
 }
 
-const URI_IN_TEXT = /(?:postgres(?:ql)?|mysql|mongodb(?:\+srv)?):\/\/\S+/i;
+const URI_IN_TEXT = new RegExp(`(?:postgres(?:ql)?|mysql|mongodb(?:\\+srv)?|${STORAGE_FORMAT_IDS.join("|")}):\\/\\/\\S+`, "i");
+
+function storageDatabase(u: URL): string {
+  const segments = u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const named = segments.filter((segment) => !segment.includes("*"));
+  return (segments.at(-1)?.includes("*") ? named.at(-1) : segments.at(-1)) ?? u.host;
+}
+
+function parseStorageUri(s: string): ParsedUri | null {
+  let u: URL;
+  try {
+    u = new URL(s);
+  } catch {
+    return null;
+  }
+  if (!u.host) return null;
+  const database = storageDatabase(u);
+  const stem = fileStem(database);
+  return { ...finish("duckdb", `${u.protocol}//${u.host}${u.pathname}`, 0, stem, "", "", false, u.searchParams), database };
+}
 
 function extractUri(raw: string): string | null {
   const match = raw.trim().match(URI_IN_TEXT);
@@ -123,6 +144,7 @@ export function parseConnectionUri(raw: string): ParsedUri | null {
   const s = extractUri(raw);
   if (!s) return null;
   if (/^mongodb(\+srv)?:\/\//i.test(s)) return parseMongoUri(s);
+  if (storageConnectionFormat(s)) return parseStorageUri(s);
 
   let u: URL;
   try {

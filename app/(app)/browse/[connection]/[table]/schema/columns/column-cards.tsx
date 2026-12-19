@@ -29,11 +29,7 @@ export function ColumnCards({ columns, primaryKey, uniqueConstraints = [] }: Col
       empty={visible.length === 0 ? <NoMatch noun="columns" query={filter} /> : null}
     >
       {visible.map((cm) => (
-        <div
-          key={cm.col.name}
-          className="rounded-lg border px-3 py-2.5 transition-colors hover:border-ring/60"
-          style={{ borderColor: "var(--border)", background: "var(--card)" }}
-        >
+        <div key={cm.col.name} className="rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-ring/60">
           <ColumnHeader
             col={cm.col}
             isPk={primaryKey.includes(cm.col.name)}

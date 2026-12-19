@@ -18,7 +18,7 @@ import { ToggleInput } from "@/components/ui/toggle-input";
 import { DataSelect } from "@/components/ui/data-select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import type { TableTarget } from "./use-schema-param";
+import type { TableTarget } from "./hooks";
 import { X } from "lucide-react";
 
 type Kind = "text" | "number" | "date" | "boolean" | "enum" | "reference" | "array" | "jsonb";
@@ -132,7 +132,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               value={numValue(cond.value)}
               onChange={(value) => onChange({ ...cond, value })}
             />
-            <span style={{ color: "var(--muted-foreground-faint)" }}>and</span>
+            <span className="text-muted-foreground-faint">and</span>
             <NumberInput
               className="w-28"
               numeric={cm.col.numeric}
@@ -150,9 +150,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               emptyTimeHint="start of day"
               onChange={(value) => onChange({ ...cond, value })}
             />
-            <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-              and
-            </span>
+            <span className="shrink-0 text-muted-foreground-faint">and</span>
             <DateTimeFilterInput
               value={strValue(cond.value2)}
               emptyTimeHint="end of day"
@@ -165,7 +163,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
       return (
         <div className="flex items-center gap-1">
           <TypedInput className="w-28" type={t} value={editorValue(cond.value)} onChange={(value) => onChange({ ...cond, value })} />
-          <span style={{ color: "var(--muted-foreground-faint)" }}>and</span>
+          <span className="text-muted-foreground-faint">and</span>
           <TypedInput className="w-28" type={t} value={cond.value2 ?? ""} onChange={(value) => onChange({ ...cond, value2: value })} />
         </div>
       );
@@ -181,8 +179,7 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
               return (
                 <button
                   key={o}
-                  className="tag"
-                  style={on ? { color: "var(--primary)", borderColor: "var(--primary)" } : {}}
+                  className={on ? "tag border-primary text-primary" : "tag"}
                   onClick={() =>
                     onChange({
                       ...cond,
@@ -475,18 +472,14 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
       }}
     >
       <div className="flex items-center gap-2 mb-3">
-        <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-          Match
-        </span>
+        <span className="text-[12.5px] text-muted-foreground">Match</span>
         <Tabs value={set.combinator} onValueChange={(v) => setCombinator(v as Combinator)}>
           <TabsList>
             <TabsTrigger value="and">all</TabsTrigger>
             <TabsTrigger value="or">any</TabsTrigger>
           </TabsList>
         </Tabs>
-        <span className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-          of the conditions
-        </span>
+        <span className="text-[12.5px] text-muted-foreground">of the conditions</span>
         <span className="flex-1" />
         {set.conditions.length > 0 && (
           <Button variant="secondary" size="sm" onClick={clearAll}>
@@ -496,11 +489,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
       </div>
 
       <div className="space-y-2 max-h-[50vh] overflow-y-auto scrollbar-thin p-1 -m-1">
-        {set.conditions.length === 0 && (
-          <p className="text-[13px] py-2" style={{ color: "var(--muted-foreground-faint)" }}>
-            No conditions yet. Add one below.
-          </p>
-        )}
+        {set.conditions.length === 0 && <p className="text-[13px] py-2 text-muted-foreground-faint">No conditions yet. Add one below.</p>}
         {set.conditions.map((c, i) => (
           <ConditionRow
             key={i}
@@ -518,11 +507,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
         <Button variant="secondary" size="sm" onClick={addCondition}>
           ＋ Add condition
         </Button>
-        {dirty && (
-          <span className="text-[12px]" style={{ color: "var(--warning)" }}>
-            unapplied changes
-          </span>
-        )}
+        {dirty && <span className="text-[12px] text-warning">unapplied changes</span>}
         <span className="flex-1" />
         {onClose && (
           <Button

@@ -25,21 +25,17 @@ function Primitive({ value }: PrimitiveProps) {
     return <BooleanValue value={value} variant="tag" />;
   }
   if (typeof value === "number") {
-    return <span style={{ color: "var(--info)" }}>{Intl.NumberFormat("en").format(value)}</span>;
+    return <span className="text-info">{Intl.NumberFormat("en").format(value)}</span>;
   }
   const s = String(value);
   if (looksLikeUrl(s)) {
     return (
-      <a href={s} target="_blank" rel="noreferrer" style={{ color: "var(--primary)" }} className="underline break-all">
+      <a href={s} target="_blank" rel="noreferrer" className="underline break-all text-primary">
         {s}
       </a>
     );
   }
-  return (
-    <span style={{ color: "var(--foreground)" }} className="break-words">
-      {s}
-    </span>
-  );
+  return <span className="wrap-break-word text-foreground">{s}</span>;
 }
 
 const JSON_TOKEN_RE = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?)|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g;
@@ -81,11 +77,7 @@ interface KeyLabelProps {
 }
 
 function KeyLabel({ name }: KeyLabelProps) {
-  return (
-    <span className="text-[11px] font-medium uppercase tracking-wide shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-      {humanize(name)}
-    </span>
-  );
+  return <span className="text-[11px] font-medium uppercase tracking-wide shrink-0 text-muted-foreground-faint">{humanize(name)}</span>;
 }
 
 interface JsonViewProps {
@@ -97,7 +89,7 @@ export function JsonView({ value, depth = 0 }: JsonViewProps) {
   if (value === null || value === undefined) return <Primitive value={value} />;
 
   if (Array.isArray(value)) {
-    if (value.length === 0) return <span style={{ color: "var(--muted-foreground-faint)" }}>—</span>;
+    if (value.length === 0) return <span className="text-muted-foreground-faint">—</span>;
     const allPrimitive = value.every((v) => v === null || typeof v !== "object");
     if (allPrimitive) {
       return (
@@ -113,10 +105,8 @@ export function JsonView({ value, depth = 0 }: JsonViewProps) {
     return (
       <div className="space-y-1.5">
         {value.map((v, i) => (
-          <div key={i} className="rounded-md border px-2.5 py-2" style={{ borderColor: "var(--border)" }}>
-            <div className="text-[10.5px] mb-1" style={{ color: "var(--muted-foreground-faint)" }}>
-              #{i + 1}
-            </div>
+          <div key={i} className="rounded-md border px-2.5 py-2 border-border">
+            <div className="text-[10.5px] mb-1 text-muted-foreground-faint">#{i + 1}</div>
             <JsonView value={v} depth={depth + 1} />
           </div>
         ))}
@@ -126,7 +116,7 @@ export function JsonView({ value, depth = 0 }: JsonViewProps) {
 
   if (isPlainObject(value)) {
     const entries = Object.entries(value);
-    if (entries.length === 0) return <span style={{ color: "var(--muted-foreground-faint)" }}>{"{}"}</span>;
+    if (entries.length === 0) return <span className="text-muted-foreground-faint">{"{}"}</span>;
     return (
       <div className="space-y-2">
         {entries.map(([k, v], i) => {
@@ -135,7 +125,7 @@ export function JsonView({ value, depth = 0 }: JsonViewProps) {
             i > 0 ? { borderTopWidth: 1, borderTopStyle: "dashed" as const, borderTopColor: "var(--border)", paddingTop: 8 } : {};
           if (nested) {
             return (
-              <div key={k} className="pl-3 border-l" style={{ borderColor: "var(--input)", ...divider }}>
+              <div key={k} className="pl-3 border-l border-input" style={divider}>
                 <div className="mb-1">
                   <KeyLabel name={k} />
                 </div>

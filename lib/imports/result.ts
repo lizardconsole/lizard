@@ -1,4 +1,4 @@
-import { IMPORT_ERROR_DETAILS, IMPORT_MAX_ERRORS } from "@/config";
+import { IMPORT_MAX_ERROR_DETAILS, IMPORT_MAX_ERRORS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import type { AbortOptions } from "@/lib/types";
 
@@ -33,7 +33,7 @@ export class ImportTally {
 
   addError(row: number, message: string): void {
     this.errorCount++;
-    if (this.errors.length < IMPORT_ERROR_DETAILS) this.errors.push({ row, message });
+    if (this.errors.length < IMPORT_MAX_ERROR_DETAILS) this.errors.push({ row, message });
   }
 
   get overLimit(): boolean {

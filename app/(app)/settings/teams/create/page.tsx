@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAsyncSubmit } from "@/hooks/async-submit";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -88,7 +88,7 @@ export default function CreateTeamPage() {
                 Name *
               </label>
               <Input id={nameId} value={form.name} placeholder="data_platform" onChange={(e) => setName(e.target.value)} />
-              <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[11.5px] mt-1 text-muted-foreground-faint">
                 Unique identifier, e.g. for SSO group mapping. Suggested from the label.
               </p>
             </div>
@@ -107,7 +107,7 @@ export default function CreateTeamPage() {
             />
           </div>
           {config.auth.mode === "sso" ? (
-            <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="text-[12px] text-muted-foreground">
               Members come from your identity provider: give people a <code>{form.name || "<name>"}:manager</code>, <code>:editor</code> or{" "}
               <code>:reader</code> role there.
             </p>
@@ -125,11 +125,7 @@ export default function CreateTeamPage() {
               />
             </div>
           )}
-          {error && (
-            <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-              {error}
-            </p>
-          )}
+          {error && <p className="text-[12px] text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button variant="secondary" nativeButton={false} render={<Link href="/settings/teams" />}>
               Cancel

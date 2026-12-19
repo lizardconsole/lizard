@@ -2,6 +2,7 @@
 
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
+import { useDeleteUser } from "./hooks";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
@@ -19,7 +20,6 @@ import { membershipManagedBySSO } from "@/lib/auth/membership";
 import { search } from "@/lib/query-string";
 import { UserAvatar } from "./user-combobox";
 import { request } from "@/lib/request";
-import { useConfirm } from "@/hooks/alert";
 import { useDebounced } from "@/hooks/timer";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { config } from "@/config/client";
@@ -62,16 +62,12 @@ interface TeamSummaryProps {
 
 function TeamSummary({ teams }: TeamSummaryProps) {
   if (teams.length === 0) {
-    return (
-      <p className="text-[11.5px] mt-0.5" style={{ color: "var(--destructive)" }}>
-        No teams — this account can't access anything yet
-      </p>
-    );
+    return <p className="text-[11.5px] mt-0.5 text-destructive">No teams — this account can't access anything yet</p>;
   }
   return (
     <p className="text-[11.5px] mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
       {teams.map((t) => (
-        <span key={t.id} style={{ color: "var(--muted-foreground-faint)" }}>
+        <span key={t.id} className="text-muted-foreground-faint">
           {t.label} {t.name !== ADMIN_TEAM && <span style={{ color: TEAM_ROLE_COLOR[t.role] }}>({t.role})</span>}
         </span>
       ))}
@@ -108,19 +104,10 @@ interface UserCardProps {
 function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
   const qc = useQueryClient();
   const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
-  const confirmDelete = useConfirm({
-    description:
-      "This can't be undone. A user who still owns dashboards or saved views can't be deleted until those are reassigned or removed.",
-    confirmLabel: "Delete user",
-  });
+  const deleteUser = useDeleteUser(user);
 
   const patch = useMutation({
     mutationFn: (fields: Partial<UserPatch>) => request.patch(`/api/users/${user.id}`, fields),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
-  });
-
-  const del = useMutation({
-    mutationFn: () => request.del(`/api/users/${user.id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
   });
 
@@ -133,36 +120,18 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
         <UserAvatar user={user} className="mt-0.5" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="font-medium text-[14px]" style={{ color: "var(--foreground)" }}>
-              {user.name || user.email}
-            </span>
-            {user.name && (
-              <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                {user.email}
-              </span>
-            )}
+            <span className="font-medium text-[14px] text-foreground">{user.name || user.email}</span>
+            {user.name && <span className="text-[12px] text-muted-foreground-faint">{user.email}</span>}
             {user.disabled && (
-              <span
-                className="text-[11px] font-semibold px-1.5 py-0.5 rounded"
-                style={{
-                  background: "var(--destructive-soft)",
-                  color: "var(--destructive)",
-                }}
-              >
-                disabled
-              </span>
+              <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-destructive-soft text-destructive">disabled</span>
             )}
-            {isSelf && (
-              <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                (you)
-              </span>
-            )}
+            {isSelf && <span className="text-[11px] text-muted-foreground-faint">(you)</span>}
           </div>
           <TeamSummary teams={user.teams} />
         </div>
       </div>
 
-      {patch.isError && <p style={{ color: "var(--destructive)" }}>{patch.error?.message}</p>}
+      {patch.isError && <p className="text-destructive">{patch.error?.message}</p>}
 
       <div className="flex items-center gap-1.5 self-end mt-auto">
         {canAddToTeam && (
@@ -202,15 +171,7 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
         )}
 
         {canModify && (
-          <Button
-            variant="secondary"
-            size="sm"
-            style={{ color: "var(--destructive)" }}
-            onClick={async () => {
-              if (!(await confirmDelete(`Delete "${user.name || user.email}"?`))) return;
-              del.mutate();
-            }}
-          >
+          <Button variant="secondary" size="sm" className="text-destructive" onClick={deleteUser}>
             Delete
           </Button>
         )}
@@ -267,7 +228,7 @@ export function UsersTab() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">Users</h2>
-          <p className="text-[13px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] mt-0.5 text-muted-foreground">
             Manage who can access Lizard. Database access is granted by team, in the Teams tab.
           </p>
         </div>
@@ -305,13 +266,9 @@ export function UsersTab() {
       </div>
 
       {usersLoading ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          Loading…
-        </p>
+        <p className="text-[13px] text-muted-foreground">Loading…</p>
       ) : users.length === 0 ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          No users match these filters.
-        </p>
+        <p className="text-[13px] text-muted-foreground-faint">No users match these filters.</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {users.map((u) => (
@@ -321,7 +278,7 @@ export function UsersTab() {
       )}
 
       {total > 0 && (
-        <div className="flex items-center justify-between text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
           <span>
             Showing {(page - 1) * DEFAULT_PAGE_SIZE + 1}–{Math.min(page * DEFAULT_PAGE_SIZE, total)} of {total}
           </span>

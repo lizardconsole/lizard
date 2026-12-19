@@ -24,11 +24,7 @@ interface ErrorTextProps {
 
 function ErrorText({ message }: ErrorTextProps) {
   if (!message) return null;
-  return (
-    <p className="mt-3 text-[13px]" style={{ color: "var(--destructive)" }}>
-      {message}
-    </p>
-  );
+  return <p className="mt-3 text-[13px] text-destructive">{message}</p>;
 }
 
 interface SSOButtonProps {
@@ -84,7 +80,7 @@ function PasswordForm({ initialError }: PasswordFormProps) {
 
   return (
     <>
-      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[13px] mb-6 text-muted-foreground">
         {needsSetup ? "Create the first admin account to get started." : "Sign in to your data console."}
       </p>
 
@@ -144,7 +140,7 @@ interface SSOOnlyProps {
 function SSOOnly({ providerName, ssoHref, error, signedOut }: SSOOnlyProps) {
   return (
     <>
-      <p className="text-[13px] mb-6" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[13px] mb-6 text-muted-foreground">
         {signedOut && !error ? "You're signed out." : `Sign in with ${providerName} to continue.`}
       </p>
       <SSOButton href={ssoHref} providerName={providerName} variant="default" />
@@ -163,7 +159,7 @@ export interface LoginFormProps {
 
 export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: LoginFormProps) {
   return (
-    <div className="h-screen flex items-center justify-center px-4" style={{ background: "var(--background)" }}>
+    <div className="h-screen flex items-center justify-center px-4 bg-background">
       <div className="panel p-7 w-95 max-w-full">
         <div className="flex items-center gap-2 mb-1">
           <img src="/icon-64.png" alt="" width={24} height={24} />
@@ -177,7 +173,7 @@ export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: Log
             <PasswordForm initialError={error} />
             {mode === "hybrid" && (
               <>
-                <div className="my-4 flex items-center gap-3 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                <div className="my-4 flex items-center gap-3 text-[12px] text-muted-foreground-faint">
                   <span className="h-px flex-1 bg-border" />
                   or
                   <span className="h-px flex-1 bg-border" />

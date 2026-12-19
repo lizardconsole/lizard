@@ -10,8 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog } from "@/components/dialog";
 import { useAuth } from "@/components/auth-context";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
-import { useExploreViews } from "@/components/use-explore-views";
+import { useExploreViews, useTags } from "@/components/hooks";
 
 export interface SaveViewDialogProps {
   spec: BlockSpec;
@@ -99,17 +98,13 @@ export function SaveViewDialog({ spec, defaultName = "", existing, onClose, onSa
         <label className="flex items-center justify-between gap-3" htmlFor={`${id}-shared`}>
           <span>
             <span className="label mb-0.5">Share with everyone</span>
-            <span className="block text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <span className="block text-[11.5px] text-muted-foreground">
               People who can read these connections will see it. Off keeps it to you.
             </span>
           </span>
           <Switch id={`${id}-shared`} checked={shared} onCheckedChange={setShared} />
         </label>
-        {error && (
-          <p className="text-[12.5px]" style={{ color: "var(--destructive)" }}>
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12.5px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );

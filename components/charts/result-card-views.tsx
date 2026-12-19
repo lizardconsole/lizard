@@ -4,7 +4,7 @@ import type { ChildrenProps } from "@/lib/types";
 import { useMemo } from "react";
 import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
-import type { QueryResult } from "@/lib/types";
+import type { GalleryView, QueryResult } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
 import { NullValue } from "@/components/browse/null-value";
 import { formatCell } from "@/components/browse/use-table-meta";
@@ -26,7 +26,7 @@ interface TruncationNoticeProps {
 function TruncationNotice({ result }: TruncationNoticeProps) {
   if (!result.truncated) return null;
   return (
-    <p className="mb-2 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+    <p className="mb-2 text-[11.5px] text-muted-foreground-faint">
       Grouping the first {result.rowCount.toLocaleString()} rows — the query returned more. Narrow it with a WHERE clause or aggregate in
       SQL for a complete picture.
     </p>
@@ -34,11 +34,7 @@ function TruncationNotice({ result }: TruncationNoticeProps) {
 }
 
 function KanbanColumn({ children }: ChildrenProps) {
-  return (
-    <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2" style={{ background: "var(--muted)" }}>
-      {children}
-    </div>
-  );
+  return <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2 bg-muted">{children}</div>;
 }
 
 export interface KanbanResultViewProps extends ResultViewProps {
@@ -54,11 +50,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
   const groups = useMemo(() => [...Map.groupBy(result.rows, (row) => text(row[groupBy]))], [result.rows, groupBy]);
 
   if (!result.columns.some((c) => c.name === groupBy)) {
-    return (
-      <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
-        Group-by column “{groupBy}” isn’t in this result.
-      </p>
-    );
+    return <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">Group-by column “{groupBy}” isn’t in this result.</p>;
   }
 
   return (
@@ -69,9 +61,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
           <KanbanColumn key={value}>
             <div className="flex items-center gap-1.5 mb-1.5 px-0.5">
               <span className="text-[12.5px] font-medium truncate">{value || <NullValue />}</span>
-              <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                {rows.length}
-              </span>
+              <span className="text-[11px] text-muted-foreground-faint">{rows.length}</span>
             </div>
             <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
               {rows.map((row, i) => (
@@ -84,7 +74,7 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
                 >
                   <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
                   {cardFields.map((name) => (
-                    <span key={name} className="block truncate text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
+                    <span key={name} className="block truncate text-[11.5px] text-muted-foreground">
                       {text(row[name]) || <NullValue />}
                     </span>
                   ))}
@@ -106,38 +96,67 @@ export interface GalleryResultViewProps extends ResultViewProps {
 
 const DEFAULT_CARD_FIELDS = 3;
 
+export function galleryTitleField(columns: string[], titleField: string | undefined): string {
+  return titleField ?? columns[0] ?? "";
+}
+
+export function galleryCardFields(columns: string[], view: Pick<GalleryView, "titleField" | "imageField" | "fields">): string[] {
+  if (view.fields.length) return view.fields;
+  const title = galleryTitleField(columns, view.titleField);
+  return columns.filter((name) => name !== title && name !== view.imageField).slice(0, DEFAULT_CARD_FIELDS);
+}
+
+interface GalleryCardProps {
+  row: Record<string, unknown>;
+  title: string;
+  imageField: string | undefined;
+  fields: string[];
+  onRowClick: ResultViewProps["onRowClick"];
+}
+
+function GalleryCard({ row, title, imageField, fields, onRowClick }: GalleryCardProps) {
+  const image = imageField ? text(row[imageField]) : "";
+  return (
+    <button
+      type="button"
+      disabled={!onRowClick}
+      onClick={() => onRowClick?.(row)}
+      className="panel flex flex-col overflow-hidden text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
+    >
+      {imageField && (
+        <div className="h-28 w-full shrink-0 bg-muted">
+          {image && <img src={image} alt="" className="h-full w-full object-cover" loading="lazy" />}
+        </div>
+      )}
+      <div className="flex min-w-0 flex-col gap-2 p-3">
+        <div className="truncate text-[13px] font-medium">{text(row[title]) || <NullValue />}</div>
+        {fields.length > 0 && (
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[11.5px]">
+            {fields.map((name) => (
+              <div key={name} className="contents">
+                <dt className="truncate text-muted-foreground-faint">{name}</dt>
+                <dd className="truncate text-muted-foreground">{text(row[name]) || <NullValue />}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </button>
+  );
+}
+
 export function GalleryResultView({ result, height, titleField, imageField, fields, onRowClick }: GalleryResultViewProps) {
-  const title = titleField ?? result.columns[0]?.name ?? "";
-  const shown = fields.length
-    ? fields
-    : result.columns
-        .map((c) => c.name)
-        .filter((n) => n !== title && n !== imageField)
-        .slice(0, DEFAULT_CARD_FIELDS);
+  const columns = result.columns.map((c) => c.name);
+  const title = galleryTitleField(columns, titleField);
+  const shown = galleryCardFields(columns, { titleField, imageField, fields });
 
   return (
     <div className={`flex flex-col min-h-0 ${height ? "" : "h-full"}`} style={height ? { height } : undefined}>
       <TruncationNotice result={result} />
-      <div className="flex-1 min-h-0 overflow-y-auto">
-        <div className="grid gap-2.5 grid-cols-[repeat(auto-fill,minmax(11rem,1fr))]">
+      <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin pr-1 pb-1">
+        <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(15rem,1fr))]">
           {result.rows.map((row, i) => (
-            <button
-              key={i}
-              type="button"
-              disabled={!onRowClick}
-              onClick={() => onRowClick?.(row)}
-              className="panel p-2.5 text-left enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
-            >
-              {imageField && text(row[imageField]) && (
-                <img src={text(row[imageField])} alt="" className="mb-2 h-24 w-full rounded object-cover" loading="lazy" />
-              )}
-              <div className="text-[12.5px] font-medium truncate">{text(row[title]) || <NullValue />}</div>
-              {shown.map((name) => (
-                <div key={name} className="text-[11.5px] truncate" style={{ color: "var(--muted-foreground)" }}>
-                  {text(row[name])}
-                </div>
-              ))}
-            </button>
+            <GalleryCard key={i} row={row} title={title} imageField={imageField} fields={shown} onRowClick={onRowClick} />
           ))}
         </div>
       </div>
@@ -182,10 +201,7 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
   return (
     <div className={`overflow-y-auto scrollbar-thin p-3 ${height ? "" : "h-full"} space-y-5`} style={height ? { height } : undefined}>
       {hasTitle && (
-        <div
-          className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden"
-          style={{ borderColor: "var(--border)" }}
-        >
+        <div className="rounded-xl border bg-card text-card-foreground shadow-sm p-4 flex items-center gap-4 relative overflow-hidden border-border">
           <div className="absolute -right-10 -top-10 w-32 h-32 rounded-full opacity-10 bg-primary pointer-events-none blur-2xl" />
 
           {hasImage && imageVal != null && (
@@ -215,10 +231,9 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
           return (
             <div
               key={c.name}
-              className={`border-b pb-2 min-w-0 group relative flex flex-col justify-between hover:bg-muted/10 px-1.5 transition-colors ${
+              className={`border-b border-border pb-2 min-w-0 group relative flex flex-col justify-between hover:bg-muted/10 px-1.5 transition-colors ${
                 isLongText || isJson ? "sm:col-span-2" : ""
               }`}
-              style={{ borderColor: "var(--border)" }}
             >
               <div className="flex items-center justify-between mb-1 select-none">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{c.name}</span>

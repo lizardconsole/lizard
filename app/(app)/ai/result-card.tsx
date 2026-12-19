@@ -91,7 +91,7 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
         {exporting && <ExportDialog source={{ kind: "result", result, filename: "ai-result.csv" }} onClose={() => setExporting(false)} />}
         {saving && <SaveViewDialog spec={spec} defaultName={question.slice(0, 60)} onClose={() => setSaving(false)} />}
       </Card>
-      <div className="flex gap-3 mt-1.5 px-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+      <div className="flex gap-3 mt-1.5 px-1 text-[12px] text-muted-foreground-faint">
         <span>
           {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
         </span>

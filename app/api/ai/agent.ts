@@ -226,9 +226,8 @@ export async function canonicalizeAndValidateScope(plan: BasePlan, onDemandCatal
   for (const c of onDemandCatalog.catalog.connections) {
     nameToCanonical.set(c.connectionId, c.connectionName);
     nameToCanonical.set(c.connectionName, c.connectionName);
-    nameToCanonical.set(c.connectionName.toLowerCase(), c.connectionName);
   }
-  plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? nameToCanonical.get(c.toLowerCase()) ?? c);
+  plan.connections = plan.connections.map((c) => nameToCanonical.get(c) ?? c);
 
   const validConnections = new Set(await onDemandCatalog.allInScopeConnections());
   for (const conn of plan.connections) {

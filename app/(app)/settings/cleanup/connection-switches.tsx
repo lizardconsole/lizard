@@ -72,9 +72,9 @@ export function ConnectionSwitches({ params, setParams, stats }: ConnectionSwitc
       <SwitchItem
         id="clean-savedviews"
         icon={Bookmark}
-        title="Saved Table Views"
-        description="Delete named filter presets and saved views created for tables under the selected connection(s)."
-        countBadge={<CountBadge count={stats?.savedViewsCount ?? 0} label="views" />}
+        title="Saved Filters"
+        description="Delete saved filters created for tables under the selected connection(s)."
+        countBadge={<CountBadge count={stats?.savedViewsCount ?? 0} label="filters" />}
         checked={params.savedViews}
         onCheckedChange={(checked) => setParams({ savedViews: checked })}
       />

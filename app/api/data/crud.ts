@@ -1,12 +1,12 @@
 import type { PagedRows } from "@/lib/types/route";
 import type { RowCountResponse } from "@/lib/types/route";
-import { supportsSchemas, type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
+import { type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
 import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
-import { EXPORT_CHUNK_SIZE, IMPORT_BATCH_SIZE } from "@/config";
+import { EXPORT_BATCH_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
@@ -15,7 +15,7 @@ import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
-import { history, type HistoryListQuery } from "@/lib/metadata/history";
+import { history, type HistoryListQuery } from "@/lib/metadata";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -28,6 +28,7 @@ import { requestTimezone } from "@/lib/timezone";
 import { nextDay } from "@/lib/date";
 import { getPath } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
+import { parseCsvLine } from "@/lib/csv";
 import { logger } from "@/lib/logger";
 
 interface ValueRow {
@@ -91,11 +92,11 @@ async function createTable(conn: ConnectionConfig, raw: TableInfo, schema: strin
 }
 
 function stripHistoryDbPrefix(engine: DbEngine, schema: string): string {
-  return supportsSchemas(engine) ? schema.slice(schema.indexOf(".") + 1) : schema;
+  return engine === "postgres" ? schema.slice(schema.indexOf(".") + 1) : schema;
 }
 
 function historySchema(conn: ConnectionConfig, table: Table): string {
-  return supportsSchemas(conn.engine) ? `${conn.database}.${table.schema}` : table.schema;
+  return conn.engine === "postgres" ? `${conn.database}.${table.schema}` : table.schema;
 }
 
 export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
@@ -182,7 +183,8 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   const client = await getClient(conn, "read", timezone, { signal });
 
   try {
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -211,11 +213,9 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
         .join(", ")}`;
     }
 
-    const pageSize = Math.min(Math.max(params.pageSize, 1), 200);
+    const pageSize = Math.min(Math.max(params.pageSize, 1), PAGE_MAX_SIZE);
     const offset = Math.max(params.page, 0) * pageSize;
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
     const selectCols = await selectColumnsFor(
       conn,
@@ -237,6 +237,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     const hasMore = res.rows.length > pageSize;
     const rows = hasMore ? res.rows.slice(0, pageSize) : res.rows;
     normalizeTagColumns(rows, tagCols);
+    normalizeJsonColumns(rows, jsonDocCols);
 
     let total: number | null = null;
     if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
@@ -312,7 +313,8 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
   try {
     assertColumn(table, params.groupBy);
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       params.filters ?? [],
@@ -362,11 +364,9 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const groupByRef = `${table.column(params.groupBy)}`;
     const groupExpr = params.groupKind === "day" ? table.column(params.groupBy).dateTrunc() : groupByRef;
 
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
-    const perGroup = Math.min(Math.max(params.perGroup, 1), 200);
+    const perGroup = Math.min(Math.max(params.perGroup, 1), PAGE_MAX_SIZE);
     const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
@@ -407,6 +407,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       const res = await client.query(subqueries.join(" UNION ALL "), fetchParams, { signal });
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
+      normalizeJsonColumns(rows, jsonDocCols);
       return { rows, groupCounts, fkLabels: {} };
     }
 
@@ -449,6 +450,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       return rest;
     });
     normalizeTagColumns(rows, tagCols);
+    normalizeJsonColumns(rows, jsonDocCols);
 
     const countSql = `SELECT ${groupExpr} AS __group_key, count(*) AS n FROM ${fqtn} t ${scopedWhereSql} GROUP BY ${groupExpr}`;
     const countRes = await client.query(countSql, scopedValues, { signal });
@@ -511,9 +513,7 @@ export async function runExport(
     const clauses = [filterClause, searchClause].filter(Boolean);
     const whereSql = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-      : dialect.quoteIdent(table.name);
+    const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
 
     const cols = await selectColumnsFor(
       conn,
@@ -539,11 +539,11 @@ export async function runExport(
     const writer = createRowWriter(spec.format, sink, outputColumns, { signal });
 
     let rowCount = 0;
-    for (let offset = 0; ; offset += EXPORT_CHUNK_SIZE) {
+    for (let offset = 0; ; offset += EXPORT_BATCH_SIZE) {
       if (signal.aborted) throw new Error("Query cancelled");
       const remaining = rowLimit - rowCount;
       if (remaining <= 0) break;
-      const pageSize = Math.min(EXPORT_CHUNK_SIZE, remaining);
+      const pageSize = Math.min(EXPORT_BATCH_SIZE, remaining);
       const res = await client.query(
         `SELECT ${selectSql} FROM ${fqtn} ${whereSql} ${orderSql} LIMIT ${pageSize + 1} OFFSET ${offset}`,
         allValues,
@@ -606,12 +606,8 @@ export async function listLinkedRows(
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
-    const fqJunction = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(junction.schema)}.${dialect.quoteIdent(junctionTable)}`
-      : dialect.quoteIdent(junctionTable);
-    const fqOther = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(resolvedOtherSchema)}.${dialect.quoteIdent(otherTableName)}`
-      : dialect.quoteIdent(otherTableName);
+    const fqJunction = dialect.tableRef(conn.name, junction.schema, junctionTable);
+    const fqOther = dialect.tableRef(conn.name, resolvedOtherSchema, otherTableName);
 
     const selectDisplay = otherTable.column(display).toText("o");
     const selectOtherPk = otherTable.column(otherPk).toText("o");
@@ -809,9 +805,7 @@ export async function fetchFkLabels(
 
           const client = await getClient(job.targetConn, "read", timezone, { signal });
           try {
-            const fqTable = targetDialect.supportsSchemas
-              ? `${targetDialect.quoteIdent(job.schema)}.${targetDialect.quoteIdent(job.table)}`
-              : targetDialect.quoteIdent(job.table);
+            const fqTable = targetDialect.tableRef(job.targetConn.name, job.schema, job.table);
 
             const selectDisplay = targetTableSql.column(display).toText("t");
 
@@ -895,16 +889,15 @@ export async function getRow(
   const timezone = await requestTimezone();
   const client = await getClient(conn, "read", timezone, { signal });
   try {
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
     const selectSql = table.columns.map((c) => c.toSelect()).join(", ");
     const res = await client.query(`SELECT ${selectSql} FROM ${fqtn} WHERE ${where}`, values, { signal });
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     if (!row) return { row: undefined, fkLabels: {} };
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
     return { row, fkLabels };
   } finally {
@@ -945,9 +938,7 @@ export async function referenceOptions(
       matches.push(refCol.caseInsensitiveLike(dialect.placeholder(params.length)));
       where = `WHERE ${matches.join(" OR ")}`;
     }
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
     const selectId = refCol.toText();
     const selectLabel = table.column(display).toText();
@@ -1000,9 +991,7 @@ export async function columnSuggestions(
       params.push(`%${escapeLike(search, dialect.likeEscapeChar)}%`);
       where += ` AND ${colInfo.caseInsensitiveLike(dialect.placeholder(params.length))}`;
     }
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
     const res = await client.query(`SELECT DISTINCT ${colExpr} AS value FROM ${fqtn} ${where} ORDER BY 1 LIMIT ${cappedLimit}`, params, {
       signal,
@@ -1080,6 +1069,28 @@ function normalizeTagColumns(rows: Record<string, unknown>[], cols: Set<string>)
   }
 }
 
+function jsonDocumentColumns(table: TableInfo, overrideCols: Set<string>): Set<string> {
+  const cols = new Set(overrideCols);
+  for (const col of table.columns) {
+    if (col.udtName === "json" || col.udtName === "jsonb") cols.add(col.name);
+  }
+  return cols;
+}
+
+function normalizeJsonColumns(rows: Record<string, unknown>[], cols: Set<string>): void {
+  if (cols.size === 0) return;
+  for (const row of rows) {
+    for (const col of cols) {
+      const value = row[col];
+      if (typeof value !== "string") continue;
+      try {
+        const parsed: unknown = JSON.parse(value);
+        if (parsed !== null && typeof parsed === "object") row[col] = parsed;
+      } catch {}
+    }
+  }
+}
+
 function pkFromRow(table: Table, row: Record<string, unknown>): Record<string, unknown> {
   const pk: Record<string, unknown> = {};
   for (const col of effectiveKey(table)) pk[col] = row[col];
@@ -1108,9 +1119,7 @@ export async function createRow(
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const placeholders = cols.map((_, i) => dialect.placeholder(i + 1));
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `INSERT INTO ${fqtn} (${cols.map((c) => table.column(c)).join(", ")})
@@ -1163,6 +1172,7 @@ export async function createRow(
       pk: pkFromRow(table, row),
       ...(actor !== undefined && { actor }),
     });
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -1199,9 +1209,7 @@ export async function importRows(
   }
   assertNotAborted(signal);
   const dialect = getDialect(conn.engine);
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
   const columnSql = targetColumns.map((c) => table.column(c)).join(", ");
   const batchSize = Math.max(1, Math.min(IMPORT_BATCH_SIZE, Math.floor(MAX_BIND_PARAMS / targetColumns.length)));
 
@@ -1323,9 +1331,7 @@ export async function updateRow(
       "optimistic concurrency check requested but skipped — no updated_at-like column found",
     );
   }
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const returningClause = dialect.supportsReturning ? " RETURNING *" : "";
   const sql = `UPDATE ${fqtn} SET ${sets.join(", ")} WHERE ${where}${returningClause}`;
@@ -1381,6 +1387,7 @@ export async function updateRow(
       pk,
       ...(actor !== undefined && { actor }),
     });
+    normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -1409,9 +1416,7 @@ export async function deleteRow(
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const where = pkWhere(table, pk, values, dialect);
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-    : dialect.quoteIdent(tableName);
+  const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
 
   const sql = `DELETE FROM ${fqtn} WHERE ${where}`;
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
@@ -1526,9 +1531,7 @@ export async function distinctColumnValues(
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
-    const fqtn = dialect.supportsSchemas
-      ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(tableName)}`
-      : dialect.quoteIdent(tableName);
+    const fqtn = dialect.tableRef(conn.name, table.schema, tableName);
     const col = table.column(columnName).ref();
 
     const res = await client.query(`SELECT ${col} AS value FROM ${fqtn} WHERE ${col} IS NOT NULL LIMIT 500`, [], {
@@ -1536,11 +1539,13 @@ export async function distinctColumnValues(
     });
     const seen = new Set<string>();
     for (const row of res.rows as UnknownValueRow[]) {
-      let arr: unknown;
-      try {
-        arr = typeof row.value === "string" ? JSON.parse(row.value) : row.value;
-      } catch {
-        continue;
+      let arr: unknown = row.value;
+      if (typeof row.value === "string") {
+        try {
+          arr = JSON.parse(row.value);
+        } catch {
+          arr = parseCsvLine(row.value);
+        }
       }
       if (!Array.isArray(arr)) continue;
       for (const item of arr) {

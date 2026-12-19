@@ -1,7 +1,8 @@
 "use client";
 
-import { FileSpreadsheet, Link2, SlidersHorizontal } from "lucide-react";
+import { CircleCheck, FileSpreadsheet, Link2, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { Button as AsyncButton } from "@/components/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { config } from "@/config/client";
 import { UriTabFields } from "./connection-form-uri-tab";
@@ -21,14 +22,22 @@ interface StatusPillProps {
 }
 
 function StatusPill({ label, result }: StatusPillProps) {
-  return result === null ? (
-    <span className="tag" style={{ color: "var(--success)" }}>
-      {label} ok
-    </span>
-  ) : (
-    <span className="tag" style={{ color: "var(--destructive)" }} title={result}>
-      {label} failed
-    </span>
+  const ok = result === null;
+  return (
+    <Alert
+      variant={ok ? "success" : "destructive"}
+      className={
+        ok
+          ? "inline-flex h-8 w-auto max-w-xl items-center gap-1.5 rounded-full px-2.5 py-0 *:[svg]:translate-y-0"
+          : "w-auto max-w-xl py-1.5"
+      }
+    >
+      {ok ? <CircleCheck /> : <TriangleAlert />}
+      <AlertTitle>
+        {label} {ok ? "ok" : "failed"}
+      </AlertTitle>
+      {!ok && <AlertDescription>{result}</AlertDescription>}
+    </Alert>
   );
 }
 
@@ -60,7 +69,7 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           form={c.form}
           onLabelChange={c.onLabelChange}
           onNameChange={c.onNameChange}
-          onHeaderChange={c.onHeaderChange}
+          onHeaderRowChange={c.onHeaderRowChange}
           fileUpload={c.fileUpload}
           currentFile={c.currentFile}
         />
@@ -86,31 +95,23 @@ export function ConnectionFormFields({ controller }: ConnectionFormFieldsProps) 
           onLabelChange={c.onLabelChange}
           onNameChange={c.onNameChange}
           onDatabaseChange={c.onDatabaseChange}
-          setEngine={c.setEngine}
+          selectKind={c.selectKind}
           useSeparateReadWrite={c.useSeparateReadWrite}
           setUseSeparateReadWrite={c.setUseSeparateReadWrite}
           passwordPlaceholder={c.passwordPlaceholder}
           knownTags={c.knownTags}
           connectionId={c.initial?.id}
+          setStorageTarget={c.setStorageTarget}
         />
       )}
 
       {c.testResult && (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-start gap-2">
           <StatusPill label="read" result={c.testResult.read} />
           {c.willTestWrite && <StatusPill label="write" result={c.testResult.write} />}
-          {c.testResult.read && (
-            <span className="text-[12px]" style={{ color: "var(--destructive)" }}>
-              {c.testResult.read}
-            </span>
-          )}
         </div>
       )}
-      {c.error && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {c.error}
-        </p>
-      )}
+      {c.error && <p className="text-[13px] text-destructive">{c.error}</p>}
     </>
   );
 }
@@ -123,7 +124,7 @@ export interface ConnectionFormActionsProps {
 export function ConnectionFormActions({ controller: c, cancel }: ConnectionFormActionsProps) {
   const isFile = c.activeTab === "file";
   return (
-    <div className="flex items-center gap-2 mt-4">
+    <div className="flex items-center gap-2">
       <AsyncButton
         variant="secondary"
         disabled={isFile || !c.form.host}

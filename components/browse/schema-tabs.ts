@@ -1,5 +1,5 @@
 import { Columns3, LayoutGrid, Link2, Network, Settings2, ShieldCheck, type LucideIcon } from "lucide-react";
-import type { SchemaTab } from "@/components/browse/use-schema-param";
+import type { SchemaTab } from "@/components/browse/hooks";
 
 export interface SchemaTabDef {
   seg: SchemaTab;

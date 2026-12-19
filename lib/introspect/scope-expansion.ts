@@ -38,11 +38,7 @@ export class OnDemandCatalog {
 
   getConnectionCatalog(idOrName: string): ConnectionCatalog | undefined {
     const idx = catalogIndex(this.catalog);
-    return (
-      idx.byName.get(idOrName) ??
-      (idx.nameById.has(idOrName) ? idx.byName.get(idx.nameById.get(idOrName)!) : undefined) ??
-      idx.byName.get(idOrName.toLowerCase())
-    );
+    return idx.byName.get(idOrName) ?? (idx.nameById.has(idOrName) ? idx.byName.get(idx.nameById.get(idOrName)!) : undefined);
   }
 
   async findTable(connection: string, schema: string, table: string): Promise<FoundTable | null> {
@@ -58,7 +54,7 @@ export class OnDemandCatalog {
       throw new Error(`Connection "${connectionName}" is disabled or not found.`);
     }
     const idx = catalogIndex(this.catalog);
-    if (!idx.byName.has(conn.name) && !idx.nameById.has(conn.id) && !idx.byName.has(conn.name.toLowerCase())) {
+    if (!idx.byName.has(conn.name) && !idx.nameById.has(conn.id)) {
       throw new Error(`Connection "${connectionName}" is not in scope for this query.`);
     }
     return conn;

@@ -2,6 +2,10 @@ import type { AbortOptions } from "@/lib/types";
 
 export const NEVER_ABORTED: AbortSignal = new AbortController().signal;
 
+export function deadlineSignal(signal: AbortSignal, ms: number): AbortSignal {
+  return AbortSignal.any([signal, AbortSignal.timeout(ms)]);
+}
+
 export class TimeoutError extends Error {
   readonly timeoutMs: number;
   constructor(message: string, timeoutMs: number) {

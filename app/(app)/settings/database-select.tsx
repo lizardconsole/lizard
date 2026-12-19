@@ -75,12 +75,7 @@ export function DatabaseSelect({
         ) : discovering ? (
           <span className="text-[12px] text-muted-foreground animate-pulse font-medium">Scanning host databases...</span>
         ) : (
-          <button
-            type="button"
-            onClick={scan}
-            className="text-[11px] font-medium hover:underline transition-all"
-            style={{ color: "var(--primary)" }}
-          >
+          <button type="button" onClick={scan} className="text-[11px] font-medium hover:underline transition-all text-primary">
             Scan for other databases
           </button>
         )}

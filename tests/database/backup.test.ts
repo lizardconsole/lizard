@@ -13,7 +13,7 @@ const auth = await import("@/lib/auth/store");
 const { toStream: backupStream } = await import("@/lib/backup/export");
 const { restoreBackup, MAX_LINE_CHARS } = await import("@/lib/backup/restore");
 const { listBackupTables } = await import("@/lib/backup/schema");
-const { statement } = await import("@/lib/metadata/db");
+const { statement } = await import("@/lib/metadata/statement");
 const { toDashboardExport } = await import("@/lib/dashboard-export");
 const { v7 } = await import("@/lib/uuid");
 
@@ -93,9 +93,8 @@ async function seed(): Promise<void> {
       name: `Dashboard ${i}`,
       ownerId: owner.id,
       tags: ["ops", `team-${i}`],
-      teamIds: [team.id],
+      panels: [0, 1, 2].map((p) => ({ id: v7(), spec: panelSpec(`Panel ${i}.${p}`, conn.name), x: 0, y: p * 8, w: 6, h: 8 })),
     });
-    for (let p = 0; p < 3; p++) await dashboard.addPanel(v7(), dash.id, panelSpec(`Panel ${i}.${p}`, conn.name));
     const full = (await dashboard.getDashboard(dash.id))!;
     await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
     await dashboard.setDashboardPinned(member.id, dash.id, i % 2 === 0);
@@ -138,7 +137,7 @@ describe("backup", () => {
     await dashboard.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
     await statement("UPDATE dashboards SET name = ? WHERE name = ?").run("Renamed after the backup", "Dashboard 0");
     await statement("DELETE FROM dashboards WHERE name = ?").run("Dashboard 1");
-    await auth.createSession(extra.id);
+    await auth.createSession(extra.id, "password");
     expect(await dump()).not.toEqual(before);
 
     const result = await restore(backup);

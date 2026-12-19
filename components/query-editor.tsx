@@ -9,8 +9,8 @@ import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useAction } from "@/hooks/action";
 import { Button as AsyncButton } from "@/components/button";
-import { useConnectionsByName } from "@/components/connections/use-connections";
-import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { useConnectionsByName } from "@/components/connections/hooks";
+import { useSqlCompletionSchema } from "@/components/browse/hooks";
 import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
 import { Switch } from "@/components/ui/switch";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
@@ -43,11 +43,7 @@ interface HintProps {
 }
 
 function Hint({ children }: HintProps) {
-  return (
-    <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-      {children}
-    </p>
-  );
+  return <p className="text-[11px] text-muted-foreground-faint">{children}</p>;
 }
 
 function MongoHint() {
@@ -100,7 +96,7 @@ interface QueryLanguageToggleProps {
 function QueryLanguageToggle({ language, onChange }: QueryLanguageToggleProps) {
   const id = useId();
   return (
-    <label htmlFor={id} className="flex items-center gap-2 text-[12.5px] cursor-pointer" style={{ color: "var(--muted-foreground)" }}>
+    <label htmlFor={id} className="flex items-center gap-2 text-[12.5px] cursor-pointer text-muted-foreground">
       <Switch id={id} size="sm" checked={language === "sql"} onCheckedChange={(sql) => onChange(sql ? "sql" : "mongo")} />
       Use SQL (DuckDB)
     </label>

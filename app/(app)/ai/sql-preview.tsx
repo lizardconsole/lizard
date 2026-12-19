@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Loader2, Copy, Check, Play, Database } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { useSqlCompletionSchema } from "@/components/browse/use-sql-completion";
+import { useSqlCompletionSchema } from "@/components/browse/hooks";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { languageOf, useQueryTarget } from "@/components/query-editor";
 import { Button } from "@/components/ui/button";

@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EngineIcon } from "@/components/engine-icon";
 import type { ChildrenProps, IndexDoctorConnection } from "@/lib/types";
 import { IndexScript } from "./index-script";
-import { useIndexDoctor, type ConnectionAnalysis } from "./use-index-doctor";
+import { useIndexDoctor, type ConnectionAnalysis } from "./hooks";
 
 interface IndexDoctorTabProps {
   dashboardId: string;
@@ -57,24 +57,20 @@ function ConnectionTab({ connection, analysis }: ConnectionTabProps) {
     );
   }
   if (analysis.status === "error") {
-    return (
-      <p className="rounded-md border px-3 py-2.5 text-[13px]" style={{ color: "var(--destructive)" }}>
-        {analysis.message}
-      </p>
-    );
+    return <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">{analysis.message}</p>;
   }
 
   return (
     <div className="flex flex-col gap-3">
       {analysis.failedBatches > 0 && (
-        <p className="rounded-md border px-3 py-2 text-[12px]" style={{ color: "var(--warning)" }}>
+        <p className="rounded-md border px-3 py-2 text-[12px] text-warning">
           {analysis.failedBatches} of {analysis.totalBatches} batches failed, so some queries were not reviewed. Analyze again to retry
           them.
         </p>
       )}
       {analysis.suggestions.length === 0 ? (
         <div className="flex flex-col items-center gap-2 py-6 text-center">
-          <CheckCircle2 className="size-6" style={{ color: "var(--success)" }} />
+          <CheckCircle2 className="size-6 text-success" />
           <p className="text-[13px] text-muted-foreground">
             No new indexes needed — the panel queries on this connection are already covered.
           </p>
@@ -118,11 +114,7 @@ export function IndexDoctorTab({ dashboardId }: IndexDoctorTabProps) {
         </Button>
       </div>
 
-      {state.error && (
-        <p className="rounded-md border px-3 py-2.5 text-[13px]" style={{ color: "var(--destructive)" }}>
-          {state.error}
-        </p>
-      )}
+      {state.error && <p className="rounded-md border px-3 py-2.5 text-[13px] text-destructive">{state.error}</p>}
 
       {state.connections === null ? (
         (state.running || restoring) && <Skeleton className="h-40" />

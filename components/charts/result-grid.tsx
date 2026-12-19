@@ -6,6 +6,8 @@ import type { QueryResult } from "@/lib/types";
 import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/table";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/copy-button";
+import { ButtonGroup } from "@/components/ui/button-group";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { formatCell } from "@/components/browse/use-table-meta";
 import { cn } from "@/lib/utils";
@@ -75,14 +77,10 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
             ))}
           </TableBody>
         </Table>
-        {rows.length === 0 && (
-          <p className="px-4 py-6 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            No rows returned.
-          </p>
-        )}
+        {rows.length === 0 && <p className="px-4 py-6 text-center text-[13px] text-muted-foreground">No rows returned.</p>}
       </div>
       {showFooter && (
-        <div className="flex gap-3 mt-1.5 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <div className="flex gap-3 mt-1.5 text-[12px] text-muted-foreground-faint">
           <span>
             {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
           </span>
@@ -110,20 +108,22 @@ export function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
         height="min(60vh, 640px)"
         minWidth={360}
         minHeight={200}
-        className="flex flex-col gap-0 rounded-xl"
-        style={{ background: "var(--card)" }}
+        className="flex flex-col gap-0 rounded-xl bg-card"
       >
         <div className="flex items-center gap-2 mb-4 pr-6">
           <DialogTitle className="text-[16px] font-semibold">Row details</DialogTitle>
           <span className="flex-1" />
-          <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-            {raw ? "Show structured" : "Show raw JSON"}
-          </Button>
+          <ButtonGroup>
+            {row && <CopyButton text={JSON.stringify(row, null, 2)} />}
+            <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
+              {raw ? "Show structured" : "Show raw JSON"}
+            </Button>
+          </ButtonGroup>
         </div>
         <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
           {row &&
             (raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap" style={{ color: "var(--foreground)" }}>
+              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
                 <JsonSyntax text={JSON.stringify(row, null, 2)} />
               </pre>
             ) : (

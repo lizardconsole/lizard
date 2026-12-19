@@ -27,6 +27,7 @@ import {
   BookOpen,
   UserCircle,
   Tag,
+  Tags,
   Search,
 } from "lucide-react";
 
@@ -38,6 +39,7 @@ export const widgets = [
   "avatar",
   "bytea",
   "color",
+  "csv",
   "currency",
   "date",
   "datetime",
@@ -65,7 +67,19 @@ export const widgets = [
 
 export type Widget = (typeof widgets)[number];
 
-export const WIDE_WIDGETS = new Set<Widget>(["textarea", "json", "html", "markdown", "array", "tag", "image", "video", "audio", "bytea"]);
+export const WIDE_WIDGETS = new Set<Widget>([
+  "textarea",
+  "json",
+  "html",
+  "markdown",
+  "array",
+  "tag",
+  "csv",
+  "image",
+  "video",
+  "audio",
+  "bytea",
+]);
 
 export function toBoolean(value: unknown): boolean {
   return value === true || value === 1 || value === "1" || value === "true";
@@ -146,5 +160,6 @@ export const widgetIcons: Record<Widget, LucideIcon> = {
   avatar: UserCircle,
   timezone: Globe,
   tag: Tag,
+  csv: Tags,
   autocomplete: Search,
 };

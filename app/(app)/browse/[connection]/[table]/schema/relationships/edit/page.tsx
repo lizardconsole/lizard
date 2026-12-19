@@ -1,9 +1,8 @@
 "use client";
 
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
-import { useSaveScope } from "../../use-save-scope";
+import { useSaveScope, useSchemaTab } from "../../hooks";
 import { VirtualFkEditor } from "./virtual-fk-editor";
-import { useSchemaTab } from "../../use-schema-tab";
 
 export default function RelationshipsEditTab() {
   const { meta, schemaMeta, connection, invalidate } = useSchemaTab();
@@ -12,7 +11,7 @@ export default function RelationshipsEditTab() {
 
   return (
     <>
-      <p className="text-[12.5px] mb-3" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12.5px] mb-3 text-muted-foreground">
         Link this table to another — composite keys, constant filters, case-insensitive matches. Powers reference labels/pickers and tells
         the AI how to join.
       </p>

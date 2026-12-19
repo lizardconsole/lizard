@@ -22,7 +22,7 @@ const auth = await import("@/lib/auth/store");
 const { permission } = await import("@/lib/auth/permission");
 
 async function signInAs(userId: string): Promise<void> {
-  sessionCookie.token = (await auth.createSession(userId)).token;
+  sessionCookie.token = (await auth.createSession(userId, "password")).token;
 }
 
 function connection(name: string): ConnectionInput {

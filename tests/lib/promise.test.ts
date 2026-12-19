@@ -1,5 +1,58 @@
 import { describe, expect, it } from "vitest";
-import { createSingleton, once } from "@/lib/promise";
+import { createSingleton, once, shareTask } from "@/lib/promise";
+
+function pendingUntilAborted(seen: AbortSignal[]) {
+  return ({ signal }: { signal: AbortSignal }) => {
+    seen.push(signal);
+    return new Promise<string>((resolve, reject) => {
+      signal.addEventListener("abort", () => reject(new Error("stopped")));
+      setTimeout(() => resolve("done"), 50);
+    });
+  };
+}
+
+describe("shareTask", () => {
+  it("keeps running while any waiter is still there", async () => {
+    const seen: AbortSignal[] = [];
+    const task = shareTask(pendingUntilAborted(seen));
+    const first = new AbortController();
+    const leaving = task.join({ signal: first.signal });
+    const staying = task.join({ signal: new AbortController().signal });
+    first.abort(new Error("navigated away"));
+    await expect(leaving).rejects.toThrow("navigated away");
+    expect(await staying).toBe("done");
+    expect(seen[0]?.aborted).toBe(false);
+    expect(task.cancelled).toBe(false);
+  });
+
+  it("cancels the work once every waiter has left", async () => {
+    const seen: AbortSignal[] = [];
+    const task = shareTask(pendingUntilAborted(seen));
+    const a = new AbortController();
+    const b = new AbortController();
+    const first = task.join({ signal: a.signal });
+    const second = task.join({ signal: b.signal });
+    await Promise.resolve();
+    a.abort(new Error("gone"));
+    b.abort(new Error("gone"));
+    await expect(first).rejects.toThrow("gone");
+    await expect(second).rejects.toThrow("gone");
+    await expect(task.promise).rejects.toThrow("stopped");
+    expect(task.cancelled).toBe(true);
+    expect(seen[0]?.aborted).toBe(true);
+  });
+
+  it("never starts work whose waiters all left first", async () => {
+    const seen: AbortSignal[] = [];
+    const task = shareTask(pendingUntilAborted(seen));
+    const only = new AbortController();
+    const waiting = task.join({ signal: only.signal });
+    only.abort(new Error("gone"));
+    await expect(waiting).rejects.toThrow("gone");
+    await expect(task.promise).rejects.toThrow("gone");
+    expect(seen).toHaveLength(0);
+  });
+});
 
 describe("createSingleton", () => {
   it("creates once per key and keeps the value after it settles", async () => {

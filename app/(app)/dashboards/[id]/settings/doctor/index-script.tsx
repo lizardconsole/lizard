@@ -8,7 +8,7 @@ import { useCopy } from "@/hooks/copy";
 import { useConfirm } from "@/hooks/alert";
 import { buildIndexScript } from "@/lib/ai/index-coverage";
 import type { IndexDoctorConnection, IndexSuggestion } from "@/lib/types";
-import { useIndexApply, type IndexApplyStatus } from "./use-index-apply";
+import { useIndexApply, type IndexApplyStatus } from "./hooks";
 
 interface IndexScriptProps {
   connection: IndexDoctorConnection;
@@ -39,9 +39,9 @@ function ApplyStatusRow({ name, status }: ApplyStatusRowProps) {
     <li className="flex items-start gap-2 text-[12px]">
       <span className="mt-0.5 shrink-0">
         {status.status === "applying" && <Loader2 className="size-3.5 animate-spin" />}
-        {status.status === "applied" && <Check className="size-3.5" style={{ color: "var(--success)" }} />}
+        {status.status === "applied" && <Check className="size-3.5 text-success" />}
         {status.status === "skipped" && <SkipForward className="size-3.5 text-muted-foreground" />}
-        {status.status === "failed" && <CircleAlert className="size-3.5" style={{ color: "var(--destructive)" }} />}
+        {status.status === "failed" && <CircleAlert className="size-3.5 text-destructive" />}
         {status.status === "queued" && <span className="block size-3.5 rounded-full border" />}
       </span>
       <span className="code">{name}</span>

@@ -10,7 +10,7 @@ import { describeColumn, shortType } from "@/lib/introspect/column-details";
 import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import type { ChildrenProps } from "@/lib/types/children-props";
 import type { ColumnInfo, ForeignKeyInfo, SchemaDetail } from "@/lib/types";
-import { schemaHref } from "./use-schema-param";
+import { schemaHref } from "./hooks";
 import type { ColumnMeta, TableMeta } from "./use-table-meta";
 
 type InfoTab = "overview" | "constraints" | "indexes" | "references";

@@ -9,7 +9,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAsyncSubmit } from "@/hooks/async-submit";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -95,9 +95,7 @@ export default function EditTeamPage() {
         <h2 className="text-lg font-semibold">Edit team</h2>
 
         {isLoading || !seeded ? (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-            Loading…
-          </p>
+          <p className="text-[13px] text-muted-foreground">Loading…</p>
         ) : (
           <Card className="p-4 space-y-3">
             <div className="grid sm:grid-cols-2 gap-3">
@@ -130,7 +128,7 @@ export default function EditTeamPage() {
                     })
                   }
                 />
-                <p className="text-[11.5px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+                <p className="text-[11.5px] mt-1 text-muted-foreground-faint">
                   {isAdminTeam
                     ? `The "${ADMIN_TEAM}" name grants admin access and can't be changed.`
                     : "Unique identifier, e.g. for SSO role mapping."}
@@ -149,11 +147,7 @@ export default function EditTeamPage() {
                 />
               </div>
             </div>
-            {error && (
-              <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-                {error}
-              </p>
-            )}
+            {error && <p className="text-[12px] text-destructive">{error}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="secondary" nativeButton={false} render={<Link href={`/settings/teams/${id}`} />}>
                 Cancel

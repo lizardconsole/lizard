@@ -1,6 +1,6 @@
 import type { QueryResult, QueryResultColumn, TableInfo } from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
-import { recordHref } from "@/components/browse/use-schema-param";
+import { recordHref } from "@/components/browse/hooks";
 
 export interface ResultSourceTable {
   schema: string | undefined;

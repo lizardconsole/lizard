@@ -3,8 +3,8 @@
 import { useRouter } from "next/navigation";
 import { RelationshipDiagram } from "@/components/browse/relationship-diagram";
 import { buildNeighborGraph, type GraphNode } from "@/lib/relationship-graph";
-import { schemaHref } from "@/components/browse/use-schema-param";
-import { useSchemaTab } from "../use-schema-tab";
+import { schemaHref } from "@/components/browse/hooks";
+import { useSchemaTab } from "../hooks";
 
 export default function GraphTab() {
   const { meta, schemaMeta, connection } = useSchemaTab();
@@ -20,7 +20,7 @@ export default function GraphTab() {
   }
 
   return (
-    <div className="rounded-lg border" style={{ borderColor: "var(--border)" }}>
+    <div className="rounded-lg border border-border">
       <RelationshipDiagram graph={graph} focusId={focusId} height={760} onNodeClick={onNodeClick} />
     </div>
   );

@@ -26,6 +26,7 @@ import { Columns3, Eye, Pencil } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
+import { isJsonDocument, JsonHoverPreview } from "./json-hover-preview";
 import { RedactedValue } from "./redacted-value";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
@@ -42,7 +43,7 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
-import { useColumnSearch } from "./use-column-search";
+import { useColumnSearch } from "./hooks";
 
 type Row = Record<string, unknown>;
 
@@ -177,6 +178,8 @@ function DataGridImpl({
                 <ReferenceHoverPreview target={cm.ref} value={v}>
                   {rawContent}
                 </ReferenceHoverPreview>
+              ) : isJsonDocument(v) ? (
+                <JsonHoverPreview value={v}>{rawContent}</JsonHoverPreview>
               ) : (
                 rawContent
               );
@@ -421,7 +424,7 @@ function DataGridImpl({
                                 : "truncate"
                             }
                             style={{ width: w, minWidth: w, maxWidth: w }}
-                            title={typeof v === "object" && v !== null ? JSON.stringify(v) : String(v ?? "")}
+                            title={isJsonDocument(v) ? undefined : String(v ?? "")}
                             onClick={cell.column.id === "__select" ? (e) => e.stopPropagation() : undefined}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}

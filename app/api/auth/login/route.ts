@@ -16,9 +16,9 @@ export async function POST(req: Request) {
     if (!user || user.disabled || !verifyPassword(body.password, user.passwordHash)) {
       return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
     }
-    const { token } = await createSession(user.id);
+    const { token, maxAgeSeconds } = await createSession(user.id, "password");
     const res = NextResponse.json({ user: publicUser(user, await listTeamRolesForUser(user.id)) });
-    setSessionCookie(res, token);
+    setSessionCookie(res, token, maxAgeSeconds);
     return res;
   } catch (e) {
     if (e instanceof z.ZodError) return fail(new Error("Email and password are required"));

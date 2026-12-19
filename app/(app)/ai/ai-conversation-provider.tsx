@@ -5,8 +5,8 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/pref";
-import { useConnections } from "@/components/connections/use-connections";
-import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
+import { useConnections } from "@/components/connections/hooks";
+import { useAiScopePrefs } from "@/components/ai/hooks";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
@@ -18,9 +18,8 @@ import { EMPTY_ARRAY } from "@/lib/empty";
 import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
 import { HistoryDrawer } from "./history/history-drawer";
-import { useAiConversation, type Turn } from "./use-ai-conversation";
+import { useAiConversation, useRestoreScope, type Turn } from "./hooks";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { useRestoreScope } from "./use-restore-scope";
 
 interface AiConversationContextValue {
   turns: Turn[];
@@ -91,7 +90,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
       }}
     >
       <div className="h-full flex flex-col">
-        <div className="shrink-0 border-b px-4 pt-4 pb-3" style={{ borderColor: "var(--border)" }}>
+        <div className="shrink-0 border-b px-4 pt-4 pb-3 border-border">
           <Breadcrumbs className="mb-3" items={[{ label: "Home", link: "/" }, { label: "Ask AI" }]} />
           <Card>
             <CardContent className="flex flex-wrap items-center gap-2">

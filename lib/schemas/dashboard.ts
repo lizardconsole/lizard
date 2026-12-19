@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
 import { identifier, optional } from "@/lib/zod";
+import { variablesProblem } from "@/lib/dashboard-variables";
+import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
 
 const legacyDatetimeRangeSchema = z
   .object({ value: z.number().optional(), unit: z.enum(DATETIME_UNITS) })
@@ -42,43 +44,68 @@ const selectSourceSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 
+const variableBaseFields = {
+  name: variableNameSchema,
+  label: z.string(),
+};
+
+export const variableValuesSchema = z
+  .record(z.string(), z.union([z.string(), z.array(z.string()), z.object({ from: z.string(), to: z.string() })]))
+  .default({});
+
 export const dashboardVariableSchema = z.discriminatedUnion("type", [
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
     type: z.literal("text"),
     value: z.string(),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
+    type: z.literal("number"),
+    value: z.string(),
+  }),
+  z.object({
+    ...variableBaseFields,
     type: z.literal("select"),
     source: selectSourceSchema,
     value: z.string(),
-    multi: z.boolean().default(false),
-    includeAll: z.boolean().default(false),
     allowEmpty: z.boolean().default(false),
+  }),
+  z.object({
+    ...variableBaseFields,
+    type: z.literal("multiselect"),
+    source: selectSourceSchema,
     values: z.array(z.string()).default([]),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
     type: z.literal("daterange"),
     from: z.string(),
     to: z.string(),
     includeTime: z.boolean(),
   }),
   z.object({
-    name: variableNameSchema,
-    label: z.string(),
+    ...variableBaseFields,
     type: z.literal("autocomplete"),
     ...querySourceFieldsSchema,
     value: z.string(),
-    allowEmpty: z.boolean().default(false),
     limit: z.number().int().min(1).max(200).default(50),
     descriptionField: optional(z.string()),
   }),
 ]);
+
+export const panelPositionSchema = z
+  .object({
+    x: z
+      .number()
+      .int()
+      .min(0)
+      .max(DASHBOARD_GRID_COLUMNS - 1),
+    y: z.number().int().min(0).max(100_000),
+    w: z.number().int().min(1).max(DASHBOARD_GRID_COLUMNS),
+    h: z.number().int().min(1).max(MAX_PANEL_HEIGHT),
+  })
+  .refine((p) => p.x + p.w <= DASHBOARD_GRID_COLUMNS, { message: `A panel can't extend past column ${DASHBOARD_GRID_COLUMNS}` });
 
 export const dashboardRowSchema = z.object({
   id: z.string().min(1),
@@ -94,13 +121,19 @@ export const dashboardOptionsSchema = z.object({
   rows: z.array(dashboardRowSchema).optional(),
 });
 
+export const dashboardVariablesSchema = z.array(dashboardVariableSchema).superRefine((variables, ctx) => {
+  const problem = variablesProblem(variables);
+  if (problem) ctx.addIssue({ code: "custom", message: problem });
+});
+
 export const dashboardPatchSchema = z.object({
   name: z.string().min(1).optional(),
   refreshSeconds: z.number().nullable().optional(),
-  variables: z.array(dashboardVariableSchema).optional(),
+  variables: dashboardVariablesSchema.optional(),
   shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
   tags: z.array(z.string()).optional(),
-  teamIds: z.array(z.string()).optional(),
+  ownerId: z.string().min(1).optional(),
   options: dashboardOptionsSchema.optional(),
 });
 

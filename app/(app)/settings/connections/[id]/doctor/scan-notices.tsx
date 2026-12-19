@@ -24,15 +24,11 @@ function NoticeList({ heading, messages }: NoticeListProps) {
         <TriangleAlert className="size-3.5" /> {heading}
       </p>
       {messages.slice(0, 3).map((m, i) => (
-        <p key={i} className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
+        <p key={i} className="text-[12px] text-muted-foreground-faint">
           {m}
         </p>
       ))}
-      {messages.length > 3 && (
-        <p className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          …and {messages.length - 3} more
-        </p>
-      )}
+      {messages.length > 3 && <p className="text-[12px] text-muted-foreground-faint">…and {messages.length - 3} more</p>}
     </div>
   );
 }
@@ -41,8 +37,8 @@ export function ScanNotices({ error, warnings, failures, reused, onRunFresh }: S
   return (
     <>
       {reused > 0 && (
-        <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3" style={{ borderColor: "var(--border)" }}>
-          <p className="text-[12.5px] flex items-center gap-1.5" style={{ color: "var(--muted-foreground)" }}>
+        <div className="flex items-center justify-between gap-3 flex-wrap rounded-lg border p-3 border-border">
+          <p className="text-[12.5px] flex items-center gap-1.5 text-muted-foreground">
             <History className="size-3.5 shrink-0" /> {reused} {reused === 1 ? "batch was" : "batches were"} answered from an earlier run
             with the same schema and settings, so the model wasn't asked again.
           </p>
@@ -51,11 +47,7 @@ export function ScanNotices({ error, warnings, failures, reused, onRunFresh }: S
           </Button>
         </div>
       )}
-      {error && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
       <NoticeList
         heading={`${failures.length} ${failures.length === 1 ? "batch" : "batches"} failed — the rest of the scan is unaffected.`}
         messages={failures}

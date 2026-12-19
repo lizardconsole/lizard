@@ -8,7 +8,9 @@ import { testConnection } from "@/app/api/database/postgres/pool";
 import { closePools } from "@/app/api/database/pool/pools";
 import { permission } from "@/lib/auth/permission";
 import { connectionFileExtension } from "@/lib/connection-files";
-import { removeFileCaches } from "@/app/api/database/duckdb/file-cache";
+import { storageConnectionFormat } from "@/lib/storage-formats";
+import { assertStorageConnection, invalidateLakeTables } from "@/app/api/database/duckdb/storage/tables";
+import { removeFileCaches } from "@/app/api/database/duckdb/file/cache";
 import { cached } from "@/lib/cache";
 import { connectionStatusTtl, connectionStatusKey } from "@/app/api/connection-status";
 import { assertStoredFile, claimStorageKey, deleteStoredFileIfUnused } from "../file-connection";
@@ -39,13 +41,17 @@ export async function PATCH(req: Request, { params }: Params) {
     if (!isFile && body.engine === "duckdb") {
       throw new CrudError("A database connection can't be turned into a file connection — add a new file connection instead", 400);
     }
-    if (isFile) {
-      delete body.engine;
-      delete body.database;
-    }
+    const fromStorage = isFile && storageConnectionFormat(existing.host) !== null;
+    if (isFile) delete body.engine;
+    if (isFile && !fromStorage) delete body.database;
     const replacesFile = isFile && body.host !== undefined && body.host !== existing.host;
     if (isFile && !replacesFile) delete body.host;
-    if (replacesFile) {
+    if (replacesFile && fromStorage !== (storageConnectionFormat(body.host!) !== null)) {
+      throw new CrudError("A file connection and a storage connection can't be swapped — add a new connection instead", 400);
+    }
+    if (replacesFile && fromStorage) {
+      await assertStorageConnection(body.host!);
+    } else if (replacesFile) {
       await assertStoredFile(body.host!, connectionFileExtension(existing.host));
       body.host = await claimStorageKey(body.host!, id);
     }
@@ -57,6 +63,8 @@ export async function PATCH(req: Request, { params }: Params) {
     });
     invalidateCatalog(id);
     closePools(id);
+    await invalidateLakeTables(existing);
+    await invalidateLakeTables(updated!);
     if (replacesFile) await deleteStoredFileIfUnused(existing.host);
     const status = await cached.revalidate(connectionStatusKey(id), () => testConnection(updated!), {
       ttl: connectionStatusTtl,
@@ -79,6 +87,7 @@ export async function DELETE(_req: Request, { params }: Params) {
     if (existing?.engine === "duckdb") {
       await deleteStoredFileIfUnused(existing.host);
       await removeFileCaches(id);
+      await invalidateLakeTables(existing);
     }
     return ok({ deleted: true });
   } catch (e) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useOnceWhen } from "@/hooks/state";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -14,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
-import { useConnectionLookup } from "@/components/connections/use-connections";
+import { useConnectionLookup } from "@/components/connections/hooks";
 import type { ValueOption } from "@/lib/types/options";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
@@ -112,7 +113,7 @@ function GrantRow({ grant, actions }: GrantRowProps) {
   return (
     <li className="group flex min-w-0 items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
       <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
-        <Database className="size-3.5" style={{ color: "var(--muted-foreground)" }} />
+        <Database className="size-3.5 text-muted-foreground" />
       </span>
       <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{grant.connectionName}</span>
       <Tabs value={grant.access} onValueChange={(v) => changeAccess(v as Access)}>
@@ -151,7 +152,6 @@ interface AddConnectionsDialogProps {
 function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actions, onClose }: AddConnectionsDialogProps) {
   const [names, setNames] = useState<string[]>([]);
   const [access, setAccess] = useState<Access>("read");
-  const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
   const { byName, pending } = useConnectionLookup(names);
   const picked = names.flatMap((name) => {
@@ -163,15 +163,13 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
     return c && grantedIds.has(c.id);
   }).length;
 
-  if (open && createdName && seededFor !== createdName) {
-    setSeededFor(createdName);
+  useOnceWhen(open && !!createdName, createdName, () => {
     setNames((prev) => (prev.includes(createdName) ? prev : [...prev, createdName]));
-  }
+  });
 
   function close() {
     setNames([]);
     setAccess("read");
-    setSeededFor("");
     setError(null);
     onClose();
   }
@@ -204,15 +202,11 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
         <div>
           <label className="label">Connections</label>
           <ConnectionsPicker value={names} onChange={setNames} max={Number.POSITIVE_INFINITY} className="w-full" />
-          {skipped > 0 && (
-            <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Connections this team already has are skipped.
-            </p>
-          )}
+          {skipped > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground-faint">Connections this team already has are skipped.</p>}
           {createHref && (
-            <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="mt-2 text-[12px] text-muted-foreground">
               Not in the list?{" "}
-              <Link href={createHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
+              <Link href={createHref} className="font-medium hover:underline text-primary">
                 Create a new connection
               </Link>
             </p>
@@ -226,15 +220,9 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
             onChange={(o) => o && setAccess(o.value)}
             className="w-full"
           />
-          <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            Writing also needs the member to be an editor or manager.
-          </p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">Writing also needs the member to be an editor or manager.</p>
         </div>
-        {error && (
-          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );
@@ -284,7 +272,7 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
 
   return (
     <section className="flex min-w-0 flex-col">
-      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12.5px] text-muted-foreground">
         What this team can reach. Writing also needs the member to be an editor or manager.
       </p>
 

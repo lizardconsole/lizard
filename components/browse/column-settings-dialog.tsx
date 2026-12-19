@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
-import { useColumnPatch } from "@/components/browse/use-column-patch";
+import { useColumnPatch } from "@/components/browse/hooks";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { shortType } from "@/lib/introspect/column-details";
 import type { ColumnMeta, TableMeta } from "@/components/browse/use-table-meta";
@@ -140,7 +140,7 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
               className="w-full"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
             {flags.map((flag) => (
               <label key={flag.key} className="flex items-center gap-1" title={flag.title}>
                 <input
@@ -152,7 +152,7 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
               </label>
             ))}
             {isEnum && (
-              <button type="button" className="hoverable" style={{ color: "var(--primary)" }} onClick={() => setOptionsOpen(true)}>
+              <button type="button" className="hoverable text-primary" onClick={() => setOptionsOpen(true)}>
                 Options{optionCount ? ` (${optionCount})` : ""}…
               </button>
             )}

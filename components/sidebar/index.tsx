@@ -42,13 +42,12 @@ import {
   SidebarRail,
 } from "@/components/ui/sidebar";
 import { ConnectionPicker, useConnectionSearch, type ConnectionOption } from "@/components/connections/connection-picker";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
 import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
-import { useExploreViews } from "@/components/use-explore-views";
-import { supportsSchemas } from "@/lib/types";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useExploreViews } from "@/components/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
 import { SchemaSection, TableListSkeleton } from "./schema-section";
@@ -101,7 +100,7 @@ function PinnedSubmenu({ group, max, moreHref, pathname }: PinnedSubmenuProps) {
           {group.items.length > max && (
             <SidebarMenuSubItem>
               <SidebarMenuSubButton size="sm" render={<Link href={moreHref} />}>
-                <span style={{ color: "var(--muted-foreground-faint)" }}>More pinned…</span>
+                <span className="text-muted-foreground-faint">More pinned…</span>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
           )}
@@ -125,7 +124,7 @@ export function Sidebar() {
   const { user } = useAuth();
   const { isMobile, setOpenMobile } = useSidebar();
   const aiEnabled = config.features.ai;
-  const MAX_PINNED_DASHBOARDS = config.MAX_PINNED_DASHBOARDS;
+  const DASHBOARD_MAX_PINNED = config.DASHBOARD_MAX_PINNED;
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -145,7 +144,8 @@ export function Sidebar() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [router, aiEnabled]);
 
-  const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: MAX_PINNED_DASHBOARDS + 1 });
+  const { data: pinnedDashboardsPage } = useDashboards({ pinnedOnly: true, limit: DASHBOARD_MAX_PINNED + 1 });
+  const dashboardsHref = useDashboardsHref();
   const pinnedDashboards = pinnedDashboardsPage?.rows ?? [];
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
   const [viewPinsOpen, setViewPinsOpen] = usePref<boolean>(SIDEBAR_VIEW_PINS_OPEN_PREF_KEY, true);
@@ -275,12 +275,7 @@ export function Sidebar() {
                   <Compass className="size-3.5 inline" />
                 </span>
                 <span className="group-data-[collapsible=icon]:hidden">Explore</span>
-                <span
-                  className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                >
-                  ⌘E
-                </span>
+                <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘E</span>
               </SidebarMenuButton>
             </SidebarMenuItem>
             {aiEnabled && (
@@ -290,12 +285,7 @@ export function Sidebar() {
                     <Sparkles className="size-3.5 inline" />
                   </span>
                   <span className="group-data-[collapsible=icon]:hidden">Ask AI</span>
-                  <span
-                    className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                    style={{ color: "var(--muted-foreground-faint)" }}
-                  >
-                    ⌘I
-                  </span>
+                  <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘I</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             )}
@@ -306,22 +296,18 @@ export function Sidebar() {
                   : item.href === "/settings/connections"
                     ? pathname.startsWith("/settings")
                     : pathname.startsWith(item.href);
+              const linkHref = item.href === "/dashboards" ? dashboardsHref : item.href;
               return (
                 <SidebarMenuItem key={item.href}>
-                  <SidebarMenuButton isActive={active} render={<Link href={item.href} />}>
+                  <SidebarMenuButton isActive={active} render={<Link href={linkHref} />}>
                     <span className="w-4 text-center">{item.icon}</span>
                     <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
                     {item.href === "/settings/connections" && (
-                      <span
-                        className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden"
-                        style={{ color: "var(--muted-foreground-faint)" }}
-                      >
-                        ⌘,
-                      </span>
+                      <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘,</span>
                     )}
                   </SidebarMenuButton>
                   {pinnedGroups[item.href] && (
-                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={MAX_PINNED_DASHBOARDS} moreHref={item.href} pathname={pathname} />
+                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={DASHBOARD_MAX_PINNED} moreHref={linkHref} pathname={pathname} />
                   )}
                 </SidebarMenuItem>
               );
@@ -348,13 +334,13 @@ export function Sidebar() {
             className="w-full"
           />
           {schemasError && (
-            <p className="text-[11.5px] mt-1 px-2" style={{ color: "var(--destructive)" }} title={schemasError.message}>
+            <p className="text-[11.5px] mt-1 px-2 text-destructive" title={schemasError.message}>
               connection error
             </p>
           )}
         </SidebarGroup>
 
-        {conn && !schemasError && conn.engine === "postgres" && (
+        {conn && !schemasError && conn.hasSchemas && (
           <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
               <SidebarGroupLabel>Schemas</SidebarGroupLabel>
@@ -422,9 +408,8 @@ export function Sidebar() {
                         {matches.slice(0, 50).map((s) => (
                           <Button
                             variant="ghost"
-                            className="w-full justify-start rounded px-2 text-[13px] hoverable"
+                            className="w-full justify-start rounded px-2 text-[13px] hoverable text-muted-foreground"
                             key={s}
-                            style={{ color: "var(--muted-foreground)" }}
                             onClick={() => {
                               persist([...loaded, s]);
                               setAddingSchema(false);
@@ -436,15 +421,11 @@ export function Sidebar() {
                           </Button>
                         ))}
                         {matches.length > 50 && (
-                          <p className="px-2 py-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                          <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">
                             …{matches.length - 50} more — keep typing to narrow
                           </p>
                         )}
-                        {matches.length === 0 && (
-                          <p className="px-2 py-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                            No schemas match
-                          </p>
-                        )}
+                        {matches.length === 0 && <p className="px-2 py-1 text-[11.5px] text-muted-foreground-faint">No schemas match</p>}
                       </>
                     );
                   })()}
@@ -475,9 +456,7 @@ export function Sidebar() {
         <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
           {conn && !schemasError && schemasLoading && <TableListSkeleton />}
           {conn && !schemasError && !schemasLoading && allSchemas.length === 0 && (
-            <p className="px-2.5 py-2 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              No tables in this database.
-            </p>
+            <p className="px-2.5 py-2 text-[12px] text-muted-foreground-faint">No tables in this database.</p>
           )}
           {conn && !schemasError && allSchemas.length > 0 && shownSchemas.length === 0 && <TableListSkeleton />}
           {conn &&
@@ -488,7 +467,7 @@ export function Sidebar() {
                 connectionId={conn.id}
                 connectionName={conn.name}
                 schemaName={schemaName}
-                includeSchemaInUrl={supportsSchemas(conn.engine)}
+                includeSchemaInUrl={conn.hasSchemas}
                 tableQ={tableQ}
                 showHidden={showHidden}
                 onToggleHidden={setShowHidden}
@@ -499,17 +478,14 @@ export function Sidebar() {
           {showHidden && conn && !schemasError && (
             <Button
               variant="ghost"
-              className="flex items-center gap-1 mx-2.5 mt-1 mb-2 text-[12px] hoverable px-1 rounded"
-              style={{ color: "var(--muted-foreground-faint)" }}
+              className="flex items-center gap-1 mx-2.5 mt-1 mb-2 text-[12px] hoverable px-1 rounded text-muted-foreground-faint"
               onClick={() => setShowHidden(false)}
             >
               <span>⊘</span> hide hidden
             </Button>
           )}
           {conn && !schemasError && tableQ && (
-            <p className="px-2.5 pt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              filtering by "{tableSearch}"
-            </p>
+            <p className="px-2.5 pt-1 text-[11.5px] text-muted-foreground-faint">filtering by "{tableSearch}"</p>
           )}
         </SidebarGroup>
       </SidebarContent>
@@ -517,14 +493,8 @@ export function Sidebar() {
       <SidebarFooter className="border-t">
         <div className="flex items-center gap-2 px-1 py-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-stretch">
           <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
-            <p className="text-[13px] font-medium truncate" style={{ color: "var(--foreground)" }}>
-              {user?.name || user?.email}
-            </p>
-            {user?.name && (
-              <p className="text-[11px] truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-                {user.email}
-              </p>
-            )}
+            <p className="text-[13px] font-medium truncate text-foreground">{user?.name || user?.email}</p>
+            {user?.name && <p className="text-[11px] truncate text-muted-foreground-faint">{user.email}</p>}
           </div>
           <Tooltip>
             <TooltipTrigger render={<SidebarTrigger variant="secondary" size="sm" className="shrink-0" />} />

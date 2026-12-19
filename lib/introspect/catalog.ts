@@ -14,13 +14,13 @@ import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { withTimeout } from "@/lib/timeout";
+import { NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
 import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
-import { CATALOG_CACHE_TTL_MS, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT_MS } from "@/config";
+import { CATALOG_CACHE_TTL, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
 
@@ -81,7 +81,7 @@ async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetc
   const catalog = await introspectWithTimeout(conn);
   if (!catalog.error && generation === catalogGeneration(connectionId)) {
     await sharedCatalogs()
-      .set(connectionId, catalog, CATALOG_CACHE_TTL_MS)
+      .set(connectionId, catalog, CATALOG_CACHE_TTL)
       .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
   }
   return catalog;
@@ -90,7 +90,7 @@ async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetc
 const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
   maxSize: CATALOG_CACHE_MAX_COLUMNS,
   sizeCalculation: catalogSize,
-  ttl: CATALOG_CACHE_TTL_MS,
+  ttl: CATALOG_CACHE_TTL,
   allowStale: true,
   allowStaleOnFetchRejection: true,
   allowStaleOnFetchAbort: true,
@@ -100,8 +100,8 @@ const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   return withTimeout(
     introspect(conn),
-    CATALOG_INTROSPECT_TIMEOUT_MS,
-    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT_MS}ms`,
+    CATALOG_INTROSPECT_TIMEOUT,
+    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT}ms`,
   );
 }
 
@@ -213,6 +213,7 @@ function sharedSchemaNames() {
 }
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
+  if (conn.engine === "duckdb") return (await getConnectionCatalog(conn)).schemas.map((s) => s.name);
   if (conn.engine !== "postgres") return [singleSchemaName(conn)];
   const allowed = hashKey(conn.allowedSchemas ?? null);
   const namespace = sharedSchemaNames();
@@ -233,6 +234,7 @@ async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]
   const schemasRes = await pool.query<SchemaNameRow>(
     `SELECT nspname FROM pg_namespace
      WHERE nspname NOT LIKE 'pg\\_%' AND nspname <> 'information_schema'
+       AND has_schema_privilege(oid, 'USAGE')
      ORDER BY nspname`,
   );
   let schemaNames = schemasRes.rows.map((r) => r.nspname).filter((n) => !SYSTEM_SCHEMAS.includes(n));
@@ -253,7 +255,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   }
   if (conn.engine === "duckdb") {
     const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-    return introspectFile(conn);
+    return introspectFile(conn, { signal: NEVER_ABORTED });
   }
 
   const pool = getPool(conn, "read");
@@ -306,6 +308,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
      JOIN pg_namespace n ON n.oid = c.relnamespace
      LEFT JOIN sizes s ON s.root = c.oid
      WHERE c.relkind IN ('r', 'p', 'v', 'm') AND n.nspname = ANY($1)
+       AND has_any_column_privilege(c.oid, 'SELECT')
      ORDER BY n.nspname, c.relname`,
     [schemaNames],
   );
@@ -349,7 +352,8 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
      JOIN pg_namespace n ON n.oid = rel.relnamespace
      LEFT JOIN pg_class frel ON frel.oid = con.confrelid
      LEFT JOIN pg_namespace fn ON fn.oid = frel.relnamespace
-     WHERE n.nspname = ANY($1) AND con.contype IN ('p', 'f', 'u', 'c')`,
+     WHERE n.nspname = ANY($1) AND con.contype IN ('p', 'f', 'u', 'c')
+       AND (con.contype <> 'f' OR has_any_column_privilege(con.confrelid, 'SELECT'))`,
     [schemaNames],
   );
 

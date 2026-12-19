@@ -1,9 +1,10 @@
 "use client";
 
 import type { ValueOption } from "@/lib/types/options";
+import { config } from "@/config/client";
 import { useEffect, useState } from "react";
 import { useState as useImmerState } from "@/hooks/immer";
-import { Plus } from "lucide-react";
+import { Plus, TriangleAlert } from "lucide-react";
 import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 import { Button } from "@/components/ui/button";
@@ -16,8 +17,14 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import { SearchableSelect, optionsFromResult } from "@/components/charts/variable-controls";
-import { DEFAULT_AUTOCOMPLETE_LIMIT, PREVIEW_ROW_LIMIT } from "@/lib/dashboard-variables";
+import { SearchableSelect } from "@/components/charts/variable-controls";
+import {
+  DEFAULT_AUTOCOMPLETE_LIMIT,
+  hasOptionList,
+  optionsFromResult,
+  PREVIEW_ROW_LIMIT,
+  variablesProblem,
+} from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
@@ -26,7 +33,9 @@ import { slugify } from "@/lib/slug";
 
 const VAR_TYPE_OPTIONS: ValueOption<DashboardVariable["type"]>[] = [
   { value: "text", label: "Text" },
+  { value: "number", label: "Number" },
   { value: "select", label: "Select" },
+  { value: "multiselect", label: "Multi-select" },
   { value: "autocomplete", label: "Autocomplete" },
   { value: "daterange", label: "Date range" },
 ];
@@ -83,6 +92,35 @@ function OptionsEditor({ options, onChange }: OptionsEditorProps) {
   );
 }
 
+interface OptionBadgesProps {
+  options: VariableOption[];
+  selected: string[];
+  onSelect(value: string): void;
+  emptyText?: string;
+}
+
+function OptionBadges({ options, selected, onSelect, emptyText = "No options yet." }: OptionBadgesProps) {
+  const pickable = [...new Map(options.filter((o) => o.value !== "").map((o) => [o.value, o])).values()];
+  return (
+    <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
+      {pickable.length === 0 && <span className="text-[12px] text-muted-foreground-faint">{emptyText}</span>}
+      {pickable.map((o) => {
+        const on = selected.includes(o.value);
+        return (
+          <Badge
+            key={o.value}
+            variant={on ? "default" : "outline"}
+            className={on ? undefined : "bg-muted"}
+            render={<button onClick={() => onSelect(o.value)} />}
+          >
+            {o.label}
+          </Badge>
+        );
+      })}
+    </div>
+  );
+}
+
 interface QuerySourceEditorProps {
   fields: QuerySourceFields;
   onPatch(patch: Partial<QuerySourceFields>): void;
@@ -90,7 +128,7 @@ interface QuerySourceEditorProps {
   variables?: DashboardVariable[];
   preview: PreviewState | null;
   onPreview(preview: PreviewState): void;
-  value: string;
+  selected: string[];
   onSelectValue(value: string): void;
   descriptionField?: string | null;
   onDescriptionFieldChange?(name: string | null): void;
@@ -103,7 +141,7 @@ function QuerySourceEditor({
   variables,
   preview,
   onPreview,
-  value,
+  selected,
   onSelectValue,
   descriptionField,
   onDescriptionFieldChange,
@@ -138,7 +176,7 @@ function QuerySourceEditor({
           minRows={4}
           actions={
             preview?.result && (
-              <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+              <span className="text-[12px] text-muted-foreground">
                 {previewOptions.length} distinct value{previewOptions.length === 1 ? "" : "s"}
                 {previewOptions.length >= PREVIEW_ROW_LIMIT ? ` (capped at ${PREVIEW_ROW_LIMIT})` : ""}
               </span>
@@ -147,9 +185,7 @@ function QuerySourceEditor({
         />
       </Field>
       {preview?.error && (
-        <div className="rounded-md border px-3 py-2 text-[13px]" style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}>
-          {preview.error}
-        </div>
+        <div className="rounded-md border border-destructive/40 px-3 py-2 text-[13px] text-destructive">{preview.error}</div>
       )}
       {preview?.result && (
         <div className={cn("grid gap-3", onDescriptionFieldChange ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
@@ -188,54 +224,101 @@ function QuerySourceEditor({
         </div>
       )}
       {preview?.result && (
-        <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
-          {previewOptions.length === 0 && (
-            <span className="text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              No rows returned.
-            </span>
-          )}
-          {previewOptions.map((o) => (
-            <Badge
-              key={o.value}
-              variant={value === o.value ? "default" : "outline"}
-              className={value === o.value ? undefined : "bg-muted"}
-              render={<button onClick={() => onSelectValue(o.value)} />}
-            >
-              {o.label}
-            </Badge>
-          ))}
-        </div>
+        <OptionBadges options={previewOptions} selected={selected} onSelect={onSelectValue} emptyText="No rows returned." />
       )}
     </FieldGroup>
   );
 }
 
+interface SwitchRowProps {
+  checked: boolean;
+  onCheckedChange(on: boolean): void;
+  label: string;
+}
+
+function SwitchRow({ checked, onCheckedChange, label }: SwitchRowProps) {
+  return (
+    <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+      <Switch size="sm" checked={checked} onCheckedChange={onCheckedChange} />
+      {label}
+    </label>
+  );
+}
+
+function blankVariable({ name, label }: DashboardVariable, type: DashboardVariable["type"]): DashboardVariable {
+  if (type === "text") return { name, label, type, value: "" };
+  if (type === "number") return { name, label, type, value: "" };
+  if (type === "autocomplete") return { name, label, type, ...defaultQuerySourceFields(), value: "" };
+  if (type === "daterange") {
+    const range = toCalendarTimeRange(DEFAULT_RANGE);
+    return { name, label, type, from: range.from, to: range.to, includeTime: false };
+  }
+  if (type === "multiselect") return { name, label, type, source: defaultStaticSource(), values: [] };
+  return { name, label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
+}
+
+function isOptionListType(type: DashboardVariable["type"]): type is "select" | "multiselect" {
+  return type === "select" || type === "multiselect";
+}
+
+function withType(d: DashboardVariable, type: DashboardVariable["type"]): DashboardVariable {
+  if (!hasOptionList(d) || !isOptionListType(type)) return blankVariable(d, type);
+  const { name, label, source } = d;
+  if (type === "multiselect") {
+    const values = d.type === "select" ? (d.value ? [d.value] : []) : d.values;
+    return { name, label, source, type, values };
+  }
+  const value = d.type === "multiselect" ? (d.values[0] ?? "") : d.value;
+  return { name, label, source, type, value, allowEmpty: d.type === "multiselect" || !!d.allowEmpty };
+}
+
+function withSource(d: DashboardVariable, source: SelectSource): DashboardVariable {
+  if (d.type === "select") return { ...d, source, value: "" };
+  if (d.type === "multiselect") return { ...d, source, values: [] };
+  return d;
+}
+
+function selectedDefaults(d: DashboardVariable): string[] {
+  if (d.type === "multiselect") return d.values;
+  if (d.type === "daterange") return [];
+  return d.value ? [d.value] : [];
+}
+
+function withDefaultPicked(d: DashboardVariable, value: string): DashboardVariable {
+  if (d.type === "multiselect") {
+    return { ...d, values: d.values.includes(value) ? d.values.filter((v) => v !== value) : [...d.values, value] };
+  }
+  if (d.type === "daterange") return d;
+  const canClear = d.type === "autocomplete" || (d.type === "select" && d.allowEmpty);
+  return { ...d, value: canClear && d.value === value ? "" : value };
+}
+
+function withRequired(v: DashboardVariable, required: boolean): DashboardVariable {
+  if (v.type === "select") return { ...v, allowEmpty: !required };
+  return v;
+}
+
 interface VariableFormCardProps {
   initial: DashboardVariable | null;
+  variables?: DashboardVariable[];
   onCancel(): void;
   onSave(variable: DashboardVariable): void | Promise<void>;
 }
 
-export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCardProps) {
+export function VariableFormCard({ initial, variables = [], onCancel, onSave }: VariableFormCardProps) {
   const [draft, setDraft] = useImmerState<DashboardVariable>(initial ?? { name: "", label: "", type: "text", value: "" });
   const [saving, setSaving] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [nameEdited, setNameEdited] = useState(!!initial);
+  const otherVariables = variables.filter((v) => v.name !== draft.name && v.name !== initial?.name);
 
   const setType = (type: DashboardVariable["type"]) => {
-    setDraft((d): DashboardVariable => {
-      if (type === "text") return { name: d.name, label: d.label, type, value: "" };
-      if (type === "autocomplete") {
-        return { name: d.name, label: d.label, type, ...defaultQuerySourceFields(), value: "", allowEmpty: true };
-      }
-      if (type === "daterange") {
-        const range = toCalendarTimeRange(DEFAULT_RANGE);
-        return { name: d.name, label: d.label, type, from: range.from, to: range.to, includeTime: false };
-      }
-      return { name: d.name, label: d.label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
-    });
-    setPreview(null);
+    setDraft((d) => withType(d, type));
+    if (!isOptionListType(type) || !hasOptionList(draft)) setPreview(null);
   };
+
+  const sqlShapeChanged = !!initial && hasOptionList(initial) && hasOptionList(draft) && initial.type !== draft.type;
+  const problem = draft.name ? variablesProblem([...variables.filter((v) => v.name !== initial?.name), draft]) : null;
 
   const setLabel = (label: string) => setDraft((d) => ({ ...d, label, name: nameEdited ? d.name : slugify(label) }) as DashboardVariable);
 
@@ -245,29 +328,28 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
   };
 
   const setSourceKind = (kind: SelectSource["kind"]) => {
-    if (draft.type !== "select") return;
-    setDraft((d) =>
-      d.type === "select" ? { ...d, source: kind === "static" ? defaultStaticSource() : defaultQuerySource(), value: "" } : d,
-    );
+    setDraft((d) => withSource(d, kind === "static" ? defaultStaticSource() : defaultQuerySource()));
     setPreview(null);
   };
 
   const patchQueryFields = (patch: Partial<QuerySourceFields>) =>
     setDraft((d) => {
-      if (d.type === "select" && d.source.kind === "query") return { ...d, source: { ...d.source, ...patch } };
+      if (hasOptionList(d) && d.source.kind === "query") return { ...d, source: { ...d.source, ...patch } };
       if (d.type === "autocomplete") return { ...d, ...patch };
       return d;
     });
 
+  const pickDefault = (value: string) => setDraft((d) => withDefaultPicked(d, value));
+
   const activeFields: QuerySourceFields | null =
-    draft.type === "select" && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
+    hasOptionList(draft) && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
 
   const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
 
   const canSave =
+    !problem &&
     draft.label.trim().length > 0 &&
     /^\w+$/.test(draft.name) &&
-    (draft.type !== "select" || draft.source.kind === "static" || !!activeFields) &&
     (!activeFields || (activeFields.connections.length > 0 && activeFields.sql.trim().length > 0));
 
   const save = async () => {
@@ -305,14 +387,18 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
           </Field>
         </div>
 
-        {draft.type === "text" && (
+        {(draft.type === "text" || draft.type === "number") && (
           <Field>
             <FieldLabel>Default value</FieldLabel>
-            <Input value={draft.value} onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }) as DashboardVariable)} />
+            <Input
+              type={draft.type}
+              value={draft.value}
+              onChange={(e) => setDraft((d) => ({ ...d, value: e.target.value }) as DashboardVariable)}
+            />
           </Field>
         )}
 
-        {draft.type === "select" && (
+        {hasOptionList(draft) && (
           <div>
             <Tabs value={draft.source.kind} onValueChange={(v) => setSourceKind(v as SelectSource["kind"])} className="mb-3">
               <TabsList>
@@ -321,45 +407,22 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
               </TabsList>
             </Tabs>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                <Switch
-                  size="sm"
-                  checked={!!draft.multi}
-                  onCheckedChange={(on) =>
-                    setDraft((d) => (d.type === "select" ? { ...d, multi: on, includeAll: on ? d.includeAll : false } : d))
-                  }
-                />
-                Allow multiple
-              </label>
-              {draft.multi && (
-                <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                  <Switch
-                    size="sm"
-                    checked={!!draft.includeAll}
-                    onCheckedChange={(on) => setDraft((d) => (d.type === "select" ? { ...d, includeAll: on } : d))}
-                  />
-                  Offer &ldquo;All&rdquo;
-                </label>
-              )}
-              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                <Switch
-                  size="sm"
-                  checked={draft.type === "select" ? !!draft.allowEmpty : false}
-                  onCheckedChange={(on) => setDraft((d) => (d.type === "select" ? { ...d, allowEmpty: on } : d))}
-                />
-                Allow empty selection
-              </label>
-            </div>
-            {draft.multi && (
-              <p className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                A multi-select reaches SQL as a quoted list, so write{" "}
-                <span className="code">
-                  in (${"{"}
-                  {draft.name}
-                  {"}"})
-                </span>
-                . Wrap the clause in <span className="code">[[ ]]</span> to drop it entirely when nothing (or All) is selected.
+            {draft.type === "multiselect" ? (
+              <p className="text-[11.5px] text-muted-foreground-faint">
+                A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>.
+                Wrap the clause in <span className="code">[[ ]]</span> so an empty selection drops the filter; without it, an empty
+                selection matches nothing.
+              </p>
+            ) : (
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
+              </div>
+            )}
+            {sqlShapeChanged && (
+              <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                Panels using this variable need their SQL changed: a select goes in as one value ({`= '\${${draft.name}}'`}), a multi-select
+                as a list ({`in (\${${draft.name}})`}).
               </p>
             )}
 
@@ -369,18 +432,22 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
                   <FieldLabel>Options</FieldLabel>
                   <OptionsEditor
                     options={draft.source.options}
-                    onChange={(options) => setDraft((d) => (d.type === "select" ? { ...d, source: { kind: "static", options } } : d))}
+                    onChange={(options) => setDraft((d) => (hasOptionList(d) ? { ...d, source: { kind: "static", options } } : d))}
                   />
                 </Field>
                 <Field>
-                  <FieldLabel>Default value</FieldLabel>
-                  <SearchableSelect
-                    items={draft.source.options}
-                    value={draft.source.options.find((o) => o.value === draft.value) ?? null}
-                    onChange={(o) => setDraft((d) => ({ ...d, value: o?.value ?? "" }) as DashboardVariable)}
-                    className="w-full"
-                    showClear={draft.type === "select" ? !!draft.allowEmpty : false}
-                  />
+                  <FieldLabel>{draft.type === "multiselect" ? "Default values" : "Default value"}</FieldLabel>
+                  {draft.type === "multiselect" ? (
+                    <OptionBadges options={draft.source.options} selected={draft.values} onSelect={pickDefault} />
+                  ) : (
+                    <SearchableSelect
+                      items={draft.source.options}
+                      value={draft.source.options.find((o) => o.value === draft.value) ?? null}
+                      onChange={(o) => setDraft((d) => withDefaultPicked(d, o?.value ?? ""))}
+                      className="w-full"
+                      showClear={!!draft.allowEmpty}
+                    />
+                  )}
                 </Field>
               </FieldGroup>
             )}
@@ -390,10 +457,11 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
                 fields={draft.source}
                 onPatch={patchQueryFields}
                 title={draft.label}
+                variables={otherVariables}
                 preview={preview}
                 onPreview={setPreview}
-                value={draft.value}
-                onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
+                selected={selectedDefaults(draft)}
+                onSelectValue={pickDefault}
               />
             )}
           </div>
@@ -402,15 +470,7 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
         {draft.type === "autocomplete" && (
           <div>
             <div className="flex flex-wrap items-center gap-x-6 gap-y-2 mb-3">
-              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                <Switch
-                  size="sm"
-                  checked={!!draft.allowEmpty}
-                  onCheckedChange={(on) => setDraft((d) => (d.type === "autocomplete" ? { ...d, allowEmpty: on } : d))}
-                />
-                Allow empty selection
-              </label>
-              <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+              <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
                 Max suggestions
                 <Input
                   type="number"
@@ -424,7 +484,7 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
                 />
               </label>
             </div>
-            <p className="text-[11.5px] mb-3" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11.5px] mb-3 text-muted-foreground-faint">
               Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term — the typed text is
               available as <span className="code">{"${q}"}</span>, e.g.{" "}
               <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
@@ -433,11 +493,11 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
               fields={draft}
               onPatch={patchQueryFields}
               title={draft.label}
-              variables={AUTOCOMPLETE_PREVIEW_VARIABLES}
+              variables={[...AUTOCOMPLETE_PREVIEW_VARIABLES, ...otherVariables]}
               preview={preview}
               onPreview={setPreview}
-              value={draft.value}
-              onSelectValue={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
+              selected={selectedDefaults(draft)}
+              onSelectValue={pickDefault}
               descriptionField={draft.descriptionField ?? null}
               onDescriptionFieldChange={(name) => setDraft((d) => (d.type === "autocomplete" ? { ...d, descriptionField: name } : d))}
             />
@@ -446,7 +506,7 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
 
         {draft.type === "daterange" && (
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <label className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+            <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
               <Switch
                 size="sm"
                 checked={draft.includeTime}
@@ -466,11 +526,15 @@ export function VariableFormCard({ initial, onCancel, onSave }: VariableFormCard
         )}
       </FieldGroup>
 
-      <p className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-        {((draft.type === "select" && draft.source.kind === "query") || draft.type === "autocomplete") &&
-          "The value column is substituted into panel SQL; the label column is only for display. "}
+      <p className="text-[11px] text-muted-foreground-faint">
+        {activeFields && "The value column is substituted into panel SQL; the label column is only for display. "}
+        {hasOptionList(draft) &&
+          draft.source.kind === "query" &&
+          `Only the first ${config.VARIABLE_OPTIONS_MAX_ROWS} rows become options; use Autocomplete for larger lists. `}
         Use <span className="code">{`\${${draft.name || "name"}}`}</span> in panel SQL.
       </p>
+
+      {problem && <p className="text-[12px] text-destructive">{problem}</p>}
 
       <div className="flex justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>

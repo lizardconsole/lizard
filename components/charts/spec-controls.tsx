@@ -10,12 +10,12 @@ import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
+import { galleryCardFields, galleryTitleField } from "@/components/charts/result-card-views";
 import { DataSelect } from "@/components/ui/data-select";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
-import { useConnection } from "@/components/connections/use-connections";
+import { useConnection } from "@/components/connections/hooks";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
-import { supportsSchemas } from "@/lib/types";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 
@@ -26,12 +26,8 @@ interface SectionProps extends ChildrenProps {
 function Section({ title, children }: SectionProps) {
   return (
     <div className="space-y-2">
-      <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
-        {title}
-      </div>
-      <div className="panel p-3 space-y-2.5" style={{ background: "var(--background)" }}>
-        {children}
-      </div>
+      <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">{title}</div>
+      <div className="panel p-3 space-y-2.5 bg-background">{children}</div>
     </div>
   );
 }
@@ -80,6 +76,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   };
   const kanban = spec.view.kind === "kanban" ? spec.view : null;
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
+  const galleryTitle = gallery ? galleryTitleField(cols, gallery.titleField) : "";
+  const galleryFields = gallery ? galleryCardFields(cols, gallery) : [];
   const record = spec.view.kind === "record" ? spec.view : null;
 
   const groupable = useMemo(() => groupableColumns(result), [result]);
@@ -87,7 +85,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
   const { connection: linkConn } = useConnection(linkConnection || undefined);
-  const linkHasSchema = !!linkConn && supportsSchemas(linkConn.engine);
+  const linkHasSchema = !!linkConn?.hasSchemas;
   const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
   const linkSchema = link?.schema ?? "";
   const { schemaMeta: linkSchemaMeta } = useSchemaMeta(linkConnection || undefined, linkHasSchema ? linkSchema || undefined : undefined);
@@ -257,7 +255,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               placeholder="— row position —"
               className="w-full"
             />
-            <p className="text-[11px] mt-1" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-[11px] mt-1 text-muted-foreground-faint">
               Identifies a card. A query result has no primary key of its own, so pick the column that does — without one, cards are keyed
               by position, a click can&apos;t say which row it was, and dragging stays off.
             </p>
@@ -271,7 +269,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Card title</label>
             <ColumnsSelect
               items={result.columns}
-              value={(gallery.titleField ? columnsByName.get(gallery.titleField) : null) ?? null}
+              value={columnsByName.get(galleryTitle) ?? null}
               onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? undefined } })}
               placeholder="— first column —"
               className="w-full"
@@ -291,7 +289,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             <label className="label">Fields on each card</label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
-                const active = gallery.fields.includes(c);
+                const active = galleryFields.includes(c);
                 return (
                   <Badge
                     key={c}
@@ -304,7 +302,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                             ...spec,
                             view: {
                               ...gallery,
-                              fields: active ? gallery.fields.filter((f) => f !== c) : [...gallery.fields, c],
+                              fields: active ? galleryFields.filter((f) => f !== c) : [...galleryFields, c],
                             },
                           })
                         }

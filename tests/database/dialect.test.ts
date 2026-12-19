@@ -25,7 +25,6 @@ describe("postgres dialect", () => {
   it("declares its capabilities", () => {
     expect(pg.supportsReturning).toBe(true);
     expect(pg.supportsArrays).toBe(true);
-    expect(pg.supportsSchemas).toBe(true);
     expect(pg.beginReadOnly()).toEqual(["BEGIN TRANSACTION READ ONLY"]);
   });
 
@@ -65,7 +64,6 @@ describe("mysql dialect", () => {
   it("declares its capabilities", () => {
     expect(mysql.supportsReturning).toBe(false);
     expect(mysql.supportsArrays).toBe(false);
-    expect(mysql.supportsSchemas).toBe(false);
     expect(mysql.beginReadOnly()).toEqual(["START TRANSACTION READ ONLY"]);
   });
 

@@ -8,34 +8,40 @@ import { useTableMeta } from "@/components/browse/use-table-meta";
 import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
 import { TableSkeleton } from "@/components/browse/table-skeleton";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { useLiveUpdates } from "@/components/browse/use-live-updates";
+import {
+  recordEditHref,
+  recordHref,
+  recordNewHref,
+  schemaHref,
+  useColumnVisibility,
+  useColumnWidths,
+  useGroupedRows,
+  useLiveUpdates,
+  useSavedViews,
+  useSchemaParam,
+  useTablePrefs,
+} from "@/components/browse/hooks";
 import { rowsKeyPrefix } from "@/components/browse/data-queries";
-import { useConnection } from "@/components/connections/use-connections";
-import { NUL } from "@/lib/utils";
+import { useConnection } from "@/components/connections/hooks";
+import { cn, NUL } from "@/lib/utils";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DataGrid } from "@/components/browse/data-grid";
-import { useColumnVisibility } from "@/components/browse/use-column-visibility";
-import { useColumnWidths } from "@/components/browse/use-column-widths";
-import { useTablePrefs } from "@/components/browse/use-table-prefs";
 import { useGridState, type SortDirection } from "@/components/browse/use-grid-state";
 import { RefetchBar } from "@/components/browse/refetch-bar";
 import { ViewTabs } from "@/components/browse/view-tabs";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { availableViews, kanbanGroupColumns, dateColumns, selfRefColumn, type ViewType } from "@/components/browse/view-types";
-import { DocumentView } from "@/components/browse/document-view";
+import { DocumentSkeleton, DocumentView } from "@/components/browse/document-view";
 import { GalleryView, CalendarView, TreeView, currentCalendarCursor, type CalendarCursor } from "@/components/browse/table-views";
 import { KanbanView } from "@/components/browse/kanban-view";
 import { ImportDialog } from "@/components/browse/import-dialog";
 import { ExportDialog } from "@/components/export-dialog";
-import { useSchemaParam, recordHref, recordEditHref, recordNewHref, schemaHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { dataApiUrl } from "@/components/browse/data-api";
-import { useGroupedRows } from "@/components/browse/use-grouped-rows";
-import { useSavedViews } from "@/components/browse/use-saved-views";
 import { ColumnsSelect } from "@/components/browse/columns-select";
-import type { RowListResponse } from "@/lib/types";
+import type { RowListResponse, SavedView } from "@/lib/types";
 import type { RowShape } from "@/app/api/data/crud";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
@@ -52,7 +58,7 @@ import { useConfirm } from "@/hooks/alert";
 import { createQuerySchema } from "@/hooks/query-schema";
 import type { RawQueryParams } from "@/lib/query-string";
 import { request } from "@/lib/request";
-import { useConnectionTableParams } from "./use-connection-table-params";
+import { useConnectionTableParams } from "./hooks";
 
 const useCalendarQuery = createQuerySchema({
   "cal-y": z.coerce.number().default(0),
@@ -77,10 +83,10 @@ export function TableClient() {
 
   const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
 
-  const gridKey = [params.connection, schema ?? "", params.table].join(NUL);
+  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const gridKeyFor = (viewId: string | null) => [params.connection, schema ?? "", params.table, viewId ?? ""].join(NUL);
   const { page, sort, sortDir, filterSet, filterOpen, search, setPage, setSort, setSortDir, setFilterSet, setFilterOpen, setSearch } =
-    useGridState(gridKey);
-  const [viewType, setViewType] = useState<ViewType>("table");
+    useGridState(gridKeyFor(activeViewId));
   const [groupBy, setGroupBy] = useState<string | undefined>();
   const [dateField, setDateField] = useState<string | undefined>();
   const [calendarQuery, setCalendarQuery] = useCalendarQuery();
@@ -120,8 +126,10 @@ export function TableClient() {
   const activeGroupBy = groupBy ?? groupCols[0]?.col.name;
   const activeDateField = dateField ?? dateCols[0]?.col.name;
   const views = meta ? availableViews(meta, savedViews ?? []) : [];
-
-  const [activeViewId, setActiveViewId] = useState<string | null>(null);
+  const urlView = searchParams.get("view");
+  const urlSavedView = urlView ? savedViews?.find((v) => v.id === urlView && !v.config.builtIn) : undefined;
+  const requestedView = urlSavedView ? urlSavedView.config.viewType : urlView;
+  const viewType: ViewType = views.includes(requestedView as ViewType) ? (requestedView as ViewType) : "table";
 
   const viewConfig: SavedViewConfig = {
     filterSet,
@@ -133,16 +141,18 @@ export function TableClient() {
     groupBy: activeGroupBy ?? null,
     refreshMs,
   };
-  const applyView = (c: SavedViewConfig) => {
-    setFilterSet((c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] });
-    setSort(c.sort);
-    setSortDir(c.sortDir ?? "asc");
-    setSearch(c.search ?? "");
+  const openSavedFilter = (v: SavedView) => {
+    const c = v.config;
+    useGridState.seed(gridKeyFor(v.id), {
+      filterSet: (c.filterSet as FilterSet) ?? { combinator: "and", conditions: [] },
+      sort: c.sort,
+      sortDir: c.sortDir ?? "asc",
+      search: c.search ?? "",
+    });
     if (c.columnVisibility) setColumnVisibility(c.columnVisibility);
-    if (c.viewType && views.includes(c.viewType)) setViewType(c.viewType);
     if (c.groupBy) setGroupBy(c.groupBy);
     setRefreshMs(c.refreshMs ?? 0);
-    setPage(0);
+    setActiveViewId(v.id);
   };
 
   function setUrlView(value: string | null) {
@@ -155,18 +165,9 @@ export function TableClient() {
   const appliedSavedPrefs = useRef(false);
   useEffect(() => {
     if (appliedSavedPrefs.current || !meta || !tablePrefsLoaded || !savedViews) return;
-    const urlView = searchParams.get("view");
-    const urlSavedView = urlView ? savedViews.find((v) => v.id === urlView && !v.config.builtIn) : undefined;
-    if (urlView && views.includes(urlView as ViewType)) {
-      setViewType(urlView as ViewType);
-    } else if (urlSavedView) {
-      applyView(urlSavedView.config);
-      setActiveViewId(urlSavedView.id);
+    if (urlSavedView) {
+      openSavedFilter(urlSavedView);
     } else {
-      const savedViewType = tablePrefs.viewType;
-      if (typeof savedViewType === "string" && views.includes(savedViewType as ViewType)) {
-        setViewType(savedViewType as ViewType);
-      }
       const savedGroupBy = tablePrefs.groupBy;
       if (typeof savedGroupBy === "string" && kanbanGroupColumns(meta).some((c) => c.col.name === savedGroupBy)) {
         setGroupBy(savedGroupBy);
@@ -177,9 +178,9 @@ export function TableClient() {
       }
     }
     appliedSavedPrefs.current = true;
-  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.viewType, tablePrefs.groupBy, tablePrefs.dateField]);
+  }, [meta, tablePrefsLoaded, savedViews, tablePrefs.groupBy, tablePrefs.dateField]);
 
-  const pageSize = 50;
+  const pageSize = config.DEFAULT_PAGE_SIZE;
 
   const visibleColumns = useMemo(() => {
     if (!meta || viewType !== "table") return undefined;
@@ -264,7 +265,7 @@ export function TableClient() {
   useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
 
   if (catalogLoading) return <TableSkeleton />;
-  if (catalogError) return <PagePad style={{ color: "var(--destructive)" }}>Failed to load catalog.</PagePad>;
+  if (catalogError) return <PagePad className="text-destructive">Failed to load catalog.</PagePad>;
   if (!meta)
     return (
       <PagePad>
@@ -362,17 +363,9 @@ export function TableClient() {
         <div>
           <div className="flex items-center gap-2.5">
             <h1 className="text-lg font-semibold">{meta.label}</h1>
-            {meta.isView && (
-              <span className="tag" style={{ color: "var(--warning)" }}>
-                view · read-only
-              </span>
-            )}
+            {meta.isView && <span className="tag text-warning">view · read-only</span>}
           </div>
-          {meta.table.comment && (
-            <p className="text-[13px] mt-1" style={{ color: "var(--muted-foreground)" }}>
-              {meta.table.comment}
-            </p>
-          )}
+          {meta.table.comment && <p className="text-[13px] mt-1 text-muted-foreground">{meta.table.comment}</p>}
         </div>
         <div className="flex gap-1">
           <Button
@@ -396,16 +389,8 @@ export function TableClient() {
           </ButtonGroup>
           {meta.writable && (
             <Button
-              onClick={() =>
-                router.push(
-                  recordNewHref({
-                    connection: params.connection,
-                    schema: meta.schema,
-                    table: params.table,
-                    redirect,
-                  }),
-                )
-              }
+              nativeButton={false}
+              render={<Link href={recordNewHref({ connection: params.connection, schema: meta.schema, table: params.table, redirect })} />}
             >
               <Plus className="size-3.5" /> New row
             </Button>
@@ -433,11 +418,7 @@ export function TableClient() {
           isLoading={isFetching && !isLoading}
         />
       </div>
-      {error && (
-        <p className="text-[13px] mb-3" style={{ color: "var(--destructive)" }}>
-          {(error as Error).message}
-        </p>
-      )}
+      {error && <p className="text-[13px] mb-3 text-destructive">{(error as Error).message}</p>}
       <div className="flex items-center gap-1 mb-3 flex-wrap">
         <ViewTabs
           connectionId={meta.connectionId}
@@ -447,7 +428,6 @@ export function TableClient() {
           builtInTypes={views}
           viewType={viewType}
           onSelectBuiltIn={(v) => {
-            setViewType(v);
             setTablePref("viewType", v);
             setActiveViewId(null);
             setUrlView(v === "table" ? null : v);
@@ -455,8 +435,7 @@ export function TableClient() {
           currentConfig={viewConfig}
           activeViewId={activeViewId}
           onApplySavedView={(v) => {
-            applyView(v.config);
-            setActiveViewId(v.id);
+            openSavedFilter(v);
             setUrlView(v.id);
           }}
         />
@@ -477,7 +456,7 @@ export function TableClient() {
           </div>
         )}
         {viewType === "calendar" && dateCols.length > 1 && (
-          <div className="flex items-center gap-1.5 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex items-center gap-1.5 text-[12.5px] text-muted-foreground">
             By
             <ColumnsSelect
               items={dateColItems}
@@ -511,10 +490,8 @@ export function TableClient() {
         </div>
       </div>
       {viewType === "table" && canBulkDelete && selectedRows.length > 0 && (
-        <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md" style={{ background: "var(--primary-soft)" }}>
-          <span className="text-[13px]" style={{ color: "var(--primary)" }}>
-            {selectedRows.length} selected
-          </span>
+        <div className="flex items-center gap-3 mb-2 px-3 py-2 rounded-md bg-primary-soft">
+          <span className="text-[13px] text-primary">{selectedRows.length} selected</span>
           <Button variant="destructive" size="sm" disabled={bulkDeleting} onClick={bulkDelete}>
             {bulkDeleting ? "Deleting…" : "🗑 Delete selected"}
           </Button>
@@ -558,7 +535,7 @@ export function TableClient() {
         <div className="relative">
           <RefetchBar isFetching={isFetching} isLoading={isLoading} />
           {isLoading ? (
-            <TableSkeleton />
+            <DocumentSkeleton />
           ) : (
             <DocumentView meta={meta} rows={data?.rows ?? EMPTY_ARRAY} viewHref={rowKey.length > 0 ? viewHrefFor : undefined} />
           )}
@@ -609,7 +586,7 @@ export function TableClient() {
         const empty = grouped ? !groupedLoading && groupedData?.rows.length === 0 : !isLoading && data?.rows.length === 0;
         return (
           empty && (
-            <p className="px-1 py-6 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="px-1 py-6 text-[13px] text-muted-foreground">
               No {rowNoun}
               {filterSet.conditions.length ? " match the filters" : ""}.
             </p>
@@ -651,13 +628,9 @@ export function TableClient() {
 }
 
 interface PagePadProps extends ChildrenProps {
-  style?: React.CSSProperties;
+  className?: string;
 }
 
-function PagePad({ children, style }: PagePadProps) {
-  return (
-    <div className="text-[14px]" style={{ color: "var(--muted-foreground)", ...style }}>
-      {children}
-    </div>
-  );
+function PagePad({ children, className }: PagePadProps) {
+  return <div className={cn("text-[14px] text-muted-foreground", className)}>{children}</div>;
 }

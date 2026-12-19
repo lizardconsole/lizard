@@ -79,12 +79,10 @@ export default function TeamDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            {isAdminTeam && <ShieldCheck className="size-5 shrink-0" style={{ color: "var(--primary)" }} />}
+            {isAdminTeam && <ShieldCheck className="size-5 shrink-0 text-primary" />}
             <h2 className="truncate text-xl font-semibold">{team.label}</h2>
             {team.label !== team.name && (
-              <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px]" style={{ color: "var(--muted-foreground)" }}>
-                {team.name}
-              </code>
+              <code className="rounded bg-muted px-1.5 py-0.5 text-[11.5px] text-muted-foreground">{team.name}</code>
             )}
           </div>
           {team.tags.length > 0 && (
@@ -107,7 +105,7 @@ export default function TeamDetailPage() {
               <Button
                 variant="ghost"
                 size="sm"
-                style={{ color: "var(--destructive)" }}
+                className="text-destructive"
                 onClick={async () => {
                   if (!(await confirmDelete(`Delete "${team.label}"?`))) return;
                   del.mutate();

@@ -6,7 +6,7 @@ export interface CreateFromExportOverrides {
   name?: string;
   tags?: string[];
   shared?: boolean;
-  teamIds?: string[];
+  teams?: string[];
   showDatetime?: boolean;
 }
 
@@ -16,7 +16,7 @@ export async function createDashboardFromExport(parsed: DashboardExport, overrid
     refreshSeconds: parsed.refreshSeconds,
     tags: overrides?.tags,
     shared: overrides?.shared,
-    teamIds: overrides?.teamIds,
+    teams: overrides?.teams,
     showDatetime: overrides?.showDatetime ?? parsed.showDatetime,
     datetimeDefault: parsed.datetimeDefault,
     variables: parsed.variables,

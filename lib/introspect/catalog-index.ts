@@ -65,7 +65,6 @@ export function catalogIndex(catalog: Catalog): CatalogIndex {
   const nameById = new Map<string, string>();
   for (const c of catalog.connections) {
     byName.set(c.connectionName, c);
-    byName.set(c.connectionName.toLowerCase(), c);
     nameById.set(c.connectionId, c.connectionName);
     nameById.set(c.connectionName, c.connectionName);
   }

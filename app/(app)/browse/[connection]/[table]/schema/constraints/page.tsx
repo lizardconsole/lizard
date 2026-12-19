@@ -5,7 +5,7 @@ import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import type { IndexInfo, TableInfo } from "@/lib/types";
 import { humanize } from "@/lib/introspect/heuristics";
-import { useSchemaTab } from "../use-schema-tab";
+import { useSchemaTab } from "../hooks";
 
 type KeyRole = "Primary key" | "Unique" | "Indexes";
 
@@ -60,28 +60,21 @@ export default function ConstraintsTab() {
       <Card className="p-0 gap-0 overflow-hidden">
         <div className="flex items-baseline justify-between gap-3 px-4 pt-3.5 pb-2.5">
           <SectionLabel>Keys &amp; indexes</SectionLabel>
-          <span className="text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            {rowCount} total
-          </span>
+          <span className="text-[11.5px] text-muted-foreground-faint">{rowCount} total</span>
         </div>
 
         {!hasPrimaryKey && (
-          <p className="px-4 pb-2.5 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+          <p className="px-4 pb-2.5 text-[12.5px] text-muted-foreground-faint">
             No primary key{meta.tableOverride?.primaryKey?.length ? " — using a configured key, see Settings." : "."}
           </p>
         )}
 
         {groups.length === 0 ? (
-          <p className="px-4 pb-3.5 text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            No indexes known.
-          </p>
+          <p className="px-4 pb-3.5 text-[12.5px] text-muted-foreground-faint">No indexes known.</p>
         ) : (
           groups.map((group) => (
             <section key={group.role} className="border-t">
-              <div
-                className="flex items-center gap-1.5 px-4 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider bg-muted/40"
-                style={{ color: "var(--muted-foreground-faint)" }}
-              >
+              <div className="flex items-center gap-1.5 px-4 py-1.5 text-[10.5px] font-semibold uppercase tracking-wider bg-muted/40 text-muted-foreground-faint">
                 {group.role}
                 {group.rows.length > 1 && <span className="font-normal normal-case tracking-normal">· {group.rows.length}</span>}
               </div>
@@ -94,15 +87,12 @@ export default function ConstraintsTab() {
           ))
         )}
 
-        <div
-          className="flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5 text-[11.5px]"
-          style={{ color: "var(--muted-foreground)" }}
-        >
+        <div className="flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5 text-[11.5px] text-muted-foreground">
           <span title="Columns that lead a full index, so sorting or filtering on them doesn't scan the whole table">
             Fast to sort &amp; filter by
           </span>
           {table.indexedColumns.length === 0 ? (
-            <span style={{ color: "var(--muted-foreground-faint)" }}>— none</span>
+            <span className="text-muted-foreground-faint">— none</span>
           ) : (
             table.indexedColumns.map((c) => (
               <span key={c} className="tag">
@@ -114,9 +104,7 @@ export default function ConstraintsTab() {
       </Card>
 
       {table.checkConstraints.length === 0 ? (
-        <p className="text-[12px] px-1" style={{ color: "var(--muted-foreground-faint)" }}>
-          Check constraints · none
-        </p>
+        <p className="text-[12px] px-1 text-muted-foreground-faint">Check constraints · none</p>
       ) : (
         <Card className="p-4 gap-2">
           <SectionLabel>Check constraints</SectionLabel>
@@ -148,7 +136,7 @@ function KeyRowItem({ row }: KeyRowItemProps) {
       >
         {columns.map((c, i) => (
           <Fragment key={`${i}-${c}`}>
-            {i > 0 && <ChevronRight className="size-3" style={{ color: "var(--muted-foreground-faint)" }} />}
+            {i > 0 && <ChevronRight className="size-3 text-muted-foreground-faint" />}
             <span className="tag">{c}</span>
           </Fragment>
         ))}
@@ -164,11 +152,7 @@ function KeyRowItem({ row }: KeyRowItemProps) {
         )}
       </div>
       {index && (
-        <span
-          className="code ml-auto max-w-full truncate text-[11px] sm:max-w-[45%]"
-          title={index.name}
-          style={{ color: "var(--muted-foreground-faint)" }}
-        >
+        <span className="code ml-auto max-w-full truncate text-[11px] sm:max-w-[45%] text-muted-foreground-faint" title={index.name}>
           {index.name}
         </span>
       )}
@@ -216,9 +200,5 @@ interface SectionLabelProps {
 }
 
 function SectionLabel({ children }: SectionLabelProps) {
-  return (
-    <div className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted-foreground-faint)" }}>
-      {children}
-    </div>
-  );
+  return <div className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground-faint">{children}</div>;
 }

@@ -1,4 +1,5 @@
-const GRID_COLS = 12;
+export const DASHBOARD_GRID_COLUMNS = 12;
+export const MAX_PANEL_HEIGHT = 200;
 
 export interface PanelSize {
   w: number;
@@ -15,7 +16,7 @@ export function packPanels(sizes: PanelSize[]): PanelPosition[] {
   let y = 0;
   let rowHeight = 0;
   return sizes.map(({ w, h }) => {
-    if (x > 0 && x + w > GRID_COLS) {
+    if (x > 0 && x + w > DASHBOARD_GRID_COLUMNS) {
       x = 0;
       y += rowHeight;
       rowHeight = 0;

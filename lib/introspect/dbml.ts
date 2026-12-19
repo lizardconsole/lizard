@@ -1,5 +1,5 @@
 import { importer } from "@dbml/core";
-import type { Catalog, ColumnInfo, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
+import { FILE_CONNECTION_SCHEMA, type Catalog, type ColumnInfo, type ConnectionCatalog, type TableInfo, type VirtualFk } from "@/lib/types";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "./heuristics";
 
@@ -75,6 +75,10 @@ export function schema2prompt(dbml: string): string {
     return name !== undefined && SIMPLE_IDENTIFIER.test(name) ? name : match;
   });
   return `\`\`\`dbml\n${compact}\n\`\`\``;
+}
+
+export function isSingleSchemaFile(conn: ConnectionCatalog): boolean {
+  return conn.engine === "duckdb" && conn.schemas.every((s) => s.name === FILE_CONNECTION_SCHEMA);
 }
 
 export function dbmlTableKey(schema: string, table: string): string {
@@ -238,7 +242,9 @@ export function connectionToDbml(
   tableNotes?: Map<string, string>,
   columnNotes?: Map<string, string>,
 ): string {
-  const header = `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
+  const header = isSingleSchemaFile(conn)
+    ? `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"; it has one schema, so refer to its tables by bare name (orders, not main.orders)`
+    : `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
   const body = tablesToDbml(tables ?? conn.schemas.flatMap((s) => s.tables), tableNotes, columnNotes);
   return body ? `${header}\n${body}` : `${header}\n// no readable tables`;
 }

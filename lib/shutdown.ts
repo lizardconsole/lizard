@@ -1,3 +1,4 @@
+import "server-only";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createGlobal } from "@/lib/global";
 import { once } from "@/lib/promise";

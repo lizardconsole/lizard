@@ -7,7 +7,7 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
-const { statement } = await import("@/lib/metadata/db");
+const { statement } = await import("@/lib/metadata/statement");
 const { ensureEnvAdmin } = await import("@/lib/metadata/admin");
 
 async function sessionCount(userId: string): Promise<number> {
@@ -29,7 +29,7 @@ describe("admin account from LIZARD_ADMIN_PASSWORD", () => {
 
   it("does nothing, and keeps sessions, when the password already matches", async () => {
     const admin = (await auth.getUserByEmail("admin@lizard.local"))!;
-    await auth.createSession(admin.id);
+    await auth.createSession(admin.id, "password");
     expect(await ensureEnvAdmin("admin@lizard.local", "first-password")).toBe("unchanged");
     expect(await sessionCount(admin.id)).toBe(1);
   });
@@ -47,7 +47,7 @@ describe("admin account from LIZARD_ADMIN_PASSWORD", () => {
     const admin = (await auth.getUserByEmail("admin@lizard.local"))!;
     await statement("DELETE FROM team_members WHERE user_id = ?").run(admin.id);
     await statement("UPDATE users SET disabled = 1 WHERE id = ?").run(admin.id);
-    await auth.createSession(admin.id);
+    await auth.createSession(admin.id, "password");
     expect(await ensureEnvAdmin("admin@lizard.local", "new-password")).toBe("reset");
     const updated = (await auth.getUserByEmail("admin@lizard.local"))!;
     expect(updated.isAdmin).toBe(true);

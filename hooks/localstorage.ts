@@ -160,8 +160,8 @@ function useListener(key: string | undefined, onChange: () => void): void {
   }, [key]);
 }
 
-export function createLocalStorage<Schema extends z.ZodType>(
-  key: string,
+export function createLocalStorage<Schema extends z.ZodType, Args extends unknown[] = []>(
+  key: string | ((...args: Args) => string),
   inputSchema: Schema,
   options?: CreateLocalStorageOptions<z.infer<Schema>>,
 ) {
@@ -171,32 +171,42 @@ export function createLocalStorage<Schema extends z.ZodType>(
   const isObjectSchema = schema instanceof z.ZodObject;
   const defaultValue: T = computeDefault(schema, options?.default);
 
-  return function useStore() {
-    const [state, setState] = useState<T>(() => parseStored(readRaw(key), schema, defaultValue));
+  return function useStore(...args: Args) {
+    const storageKey = typeof key === "function" ? key(...args) : key;
+    const [state, setState] = useState<T>(() => parseStored(readRaw(storageKey), schema, defaultValue));
 
-    useListener(key, () => {
-      setState(parseStored(readRaw(key), schema, defaultValue));
+    useListener(storageKey, () => {
+      setState(parseStored(readRaw(storageKey), schema, defaultValue));
     });
 
-    const set = useCallback(function set(update: LocalStorageUpdate<T>) {
-      setState((prev) => {
-        const resolved = resolveNextValue(prev, update, isObjectSchema);
-        const parsed = schema.safeParse(resolved);
-        const nextValue = parsed.success ? (parsed.data as T) : resolved;
-        writeRaw(key, nextValue);
-        return nextValue;
-      });
-    }, []);
+    const set = useCallback(
+      function set(update: LocalStorageUpdate<T>) {
+        setState((prev) => {
+          const resolved = resolveNextValue(prev, update, isObjectSchema);
+          const parsed = schema.safeParse(resolved);
+          const nextValue = parsed.success ? (parsed.data as T) : resolved;
+          writeRaw(storageKey, nextValue);
+          return nextValue;
+        });
+      },
+      [storageKey],
+    );
 
-    const reset = useCallback(function reset() {
-      writeRaw(key, defaultValue);
-      setState(defaultValue);
-    }, []);
+    const reset = useCallback(
+      function reset() {
+        writeRaw(storageKey, defaultValue);
+        setState(defaultValue);
+      },
+      [storageKey],
+    );
 
-    const remove = useCallback(function remove() {
-      removeRaw(key);
-      setState(defaultValue);
-    }, []);
+    const remove = useCallback(
+      function remove() {
+        removeRaw(storageKey);
+        setState(defaultValue);
+      },
+      [storageKey],
+    );
 
     const setter = useMemo(
       function buildSetter() {

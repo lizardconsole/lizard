@@ -119,21 +119,18 @@ export function LinkedRecordsCard({ title, target, selfValue }: LinkedRecordsCar
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          Nothing linked yet.
-        </p>
+        <p className="text-[13px] text-muted-foreground-faint">Nothing linked yet.</p>
       ) : (
         <Fragment>
           <div className="flex flex-wrap gap-2">
             {rows.map((r, i) => (
-              <span key={i} className="tag" style={{ color: "var(--foreground)" }}>
+              <span key={i} className="tag text-foreground">
                 {String(r.__label ?? r.__other_id)}
                 {junctionMeta?.writable && (
                   <Button
                     variant="ghost"
                     size="icon-xs"
-                    className="ml-1.5"
-                    style={{ color: "var(--muted-foreground-faint)" }}
+                    className="ml-1.5 text-muted-foreground-faint"
                     title="Unlink"
                     onClick={() => unlink(r)}
                   >
@@ -144,7 +141,7 @@ export function LinkedRecordsCard({ title, target, selfValue }: LinkedRecordsCar
             ))}
           </div>
           {data != null && data.total > rows.length && (
-            <p className="text-xs mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="text-xs mt-1.5 text-muted-foreground-faint">
               showing {rows.length} of {data.total}
             </p>
           )}

@@ -1,7 +1,7 @@
 "use client";
 
 import { range } from "@/lib/utils";
-import type { ColumnTarget } from "./use-schema-param";
+import type { ColumnTarget } from "./hooks";
 import { config } from "@/config/client";
 import { schemaMetaKey } from "@/lib/query-keys";
 import { useMemo, type ReactNode } from "react";
@@ -17,12 +17,12 @@ import {
   guessDisplayColumn,
   resolveOptions,
   humanize,
+  isArrayColumn,
   promoteColumns,
   type Widget,
 } from "@/lib/introspect/heuristics";
 import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } from "@/lib/introspect/virtual-fk";
 import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
-import { supportsSchemas } from "@/lib/types";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
 import { splitDateAndTime } from "@/lib/date";
 import { CurrencyCell } from "./currency-cell";
@@ -31,9 +31,10 @@ import { MarkdownCell } from "./markdown-cell";
 import { AvatarCell } from "./avatar-cell";
 import { TimezoneCell } from "./timezone-cell";
 import { TagCell } from "./tag-cell";
+import { parseCsvLine } from "@/lib/csv";
 import { BooleanValue, isBooleanField } from "./boolean-value";
 import { NullValue } from "./null-value";
-import { useConnection, type ConnectionOption } from "@/components/connections/use-connections";
+import { useConnection, type ConnectionOption } from "@/components/connections/hooks";
 
 export type { SchemaDetail } from "@/lib/types";
 
@@ -86,7 +87,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
   const cOverrides = resolveColumnOverrides(schemaMeta.columnOverrides, conn.id, schema, tableName);
   const vfks = schemaMeta.virtualFks.filter((v) => vfkMatchesSource(v, conn.id, schema, tableName));
 
-  const hasSchema = supportsSchemas(conn.engine);
+  const hasSchema = conn.hasSchemas;
 
   const table = promoteColumns(rawTable, cOverrides);
 
@@ -95,6 +96,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
     const baseWidget = guessWidget(table, col);
     let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
     if (conn.engine === "mongo" && widget === "textarea") widget = "text";
+    if (conn.engine !== "mongo" && widget === "tag" && !isArrayColumn(col)) widget = "csv";
     const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
     const realFkColumn = realFk?.referencedColumns[0];
     const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
@@ -110,7 +112,7 @@ export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail,
         : vfk && vfkColumn
           ? {
               connection: vfk.toConnectionName,
-              schema: supportsSchemas(vfk.toConnectionEngine) ? resolveToSchema(vfk, schema) : undefined,
+              schema: vfk.toHasSchemas ? resolveToSchema(vfk, schema) : undefined,
               table: vfk.toTable,
               column: vfkColumn,
             }
@@ -177,7 +179,7 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
         signal,
       }),
     enabled: !!connection,
-    staleTime: config.SCHEMA_META_STALE_TIME_MS,
+    staleTime: config.SCHEMA_META_STALE_TIME,
   });
   return { schemaMeta, isLoading, error };
 }
@@ -231,8 +233,8 @@ export function formatCell(value: unknown, widget?: Widget, optionLabels?: Recor
       icon: <TimezoneCell value={value} />,
     };
   }
-  if (widget === "tag") {
-    const tags = value as string[];
+  if (widget === "tag" || widget === "csv") {
+    const tags = widget === "csv" ? parseCsvLine(String(value)) : (value as string[]);
     return {
       text: tags.join(", "),
       muted: false,

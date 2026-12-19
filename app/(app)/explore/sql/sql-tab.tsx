@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { suggestCharts } from "@/lib/charts/suggest";
-import { useResultRowClick } from "@/components/browse/use-result-row-click";
+import { useResultRowClick } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
@@ -21,6 +21,10 @@ import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 import { SaveViewDialog } from "../../save-view-dialog";
+import { useQueryClient } from "@tanstack/react-query";
+import { request } from "@/lib/request";
+import { canManage, useAuth } from "@/components/auth-context";
+import { useExploreViews } from "@/components/hooks";
 
 const QUERY_LANGUAGE_PREF_KEY = "explore.query-language";
 const DRAFT_KEY = "explore.query-draft";
@@ -111,6 +115,10 @@ export function SqlTab({ savedView }: SqlTabProps) {
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [updating, setUpdating] = useState(false);
+  const qc = useQueryClient();
+  const { user, isAdmin } = useAuth();
+  const canUpdateSaved = !!savedView && canManage(user, isAdmin, savedView.ownerId);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
   const [resultFromSaved, setResultFromSaved] = useState(false);
 
@@ -166,6 +174,22 @@ export function SqlTab({ savedView }: SqlTabProps) {
     router.push(`/views/${view.id}`);
   }
 
+  async function save() {
+    if (!savedView || !savingSpec || !canUpdateSaved) {
+      setSaving(true);
+      return;
+    }
+    setUpdating(true);
+    try {
+      const view = await request.patch<ExploreView>(`/api/explore/views/${savedView.id}`, { spec: savingSpec });
+      useExploreViews.invalidate(qc);
+      onSaved(view);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setUpdating(false);
+    }
+  }
+
   return (
     <div className="space-y-3">
       <Card>
@@ -185,19 +209,15 @@ export function SqlTab({ savedView }: SqlTabProps) {
             autoFocus
             {...(saved && { runOnMount: saved })}
             actions={
-              <Button size="sm" variant="secondary" onClick={() => setSaving(true)} disabled={!savingSpec}>
+              <Button size="sm" variant="secondary" onClick={save} disabled={!savingSpec || updating}>
                 <Star className="size-3.5" />
-                Save
+                {updating ? "Saving…" : "Save"}
               </Button>
             }
           />
         </CardContent>
       </Card>
-      {error && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {error}
-        </p>
-      )}
+      {error && <p className="text-[13px] text-destructive">{error}</p>}
       {result && activeView && (
         <Card className="mt-3">
           <CardContent className="p-4 space-y-3">

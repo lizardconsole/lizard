@@ -4,9 +4,9 @@ import { HelpCircle } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { widgets, widgetIcons } from "@/lib/data/widgets";
+import { widgets, widgetIcons, type Widget } from "@/lib/data/widgets";
 
-const WIDGET_DESCRIPTIONS: Record<string, string> = {
+const WIDGET_DESCRIPTIONS: Record<Widget, string> = {
   auto: "Automatically determine the best widget based on the database column type (default).",
   text: "Single-line text input field. Ideal for names, titles, and short descriptions.",
   textarea: "Multi-line text area. Best suited for comments, bios, and longer blocks of text.",
@@ -36,6 +36,8 @@ const WIDGET_DESCRIPTIONS: Record<string, string> = {
   avatar: "User avatar. Renders a round profile image uploader/URL, or initials badge.",
   timezone: "Timezone picker. Renders local timezone list selection with active offsets.",
   tag: "Custom Tag. Renders dynamically colored tag pills in the grid, and autocompletes with existing database values in forms.",
+  csv: "Comma-separated values in a text column (red, green, blue). Renders as tag pills in the grid and a tag input in forms, and saves back as one CSV line.",
+  autocomplete: "Free-text input that suggests values already stored in this column as you type, while still accepting new ones.",
 };
 
 export function WidgetsHelpDialog() {
@@ -67,9 +69,7 @@ export function WidgetsHelpDialog() {
                 </div>
                 <div className="min-w-0">
                   <div className="font-semibold text-sm code capitalize mb-0.5">{w}</div>
-                  <div className="text-[12px] text-muted-foreground leading-normal">
-                    {WIDGET_DESCRIPTIONS[w] || "No description available."}
-                  </div>
+                  <div className="text-[12px] text-muted-foreground leading-normal">{WIDGET_DESCRIPTIONS[w]}</div>
                 </div>
               </Card>
             );

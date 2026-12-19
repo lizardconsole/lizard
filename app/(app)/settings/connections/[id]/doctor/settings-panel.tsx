@@ -9,12 +9,10 @@ export interface SettingsPanelProps {
 
 export function SettingsPanel({ title, description, action, children }: SettingsPanelProps) {
   return (
-    <section className="rounded-lg border p-3.5 flex flex-col gap-3.5" style={{ borderColor: "var(--border)" }}>
+    <section className="rounded-lg border p-3.5 flex flex-col gap-3.5 border-border">
       <div className="min-w-0">
         <h3 className="text-[13.5px] font-semibold">{title}</h3>
-        <p className="text-[12px] mt-0.5 leading-4" style={{ color: "var(--muted-foreground)" }}>
-          {description}
-        </p>
+        <p className="text-[12px] mt-0.5 leading-4 text-muted-foreground">{description}</p>
       </div>
 
       {children}

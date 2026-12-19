@@ -1,10 +1,12 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/tags";
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
-import { LIKE, db, lockKeys, placeholders, statement, transaction, type CountRow, type Row } from "@/lib/metadata/db";
+import { LIKE, db, lockKeys, placeholders, type CountRow, type Row, statement, transaction } from "@/lib/metadata";
+import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";
 import { DEFAULT_PAGE_SIZE } from "@/config";
+import { sessionTtlDays, type SessionLoginMethod } from "@/config/auth";
 import { v7 } from "@/lib/uuid";
 import { ADMIN_TEAM } from "./admin-team";
 import { random } from "../random";
@@ -74,8 +76,6 @@ export interface ConnectionTeamGrant {
   access: Access;
 }
 
-const SESSION_TTL_DAYS = 30;
-
 interface PasswordHashRow {
   password_hash: string;
 }
@@ -88,6 +88,7 @@ interface SessionRow {
 interface NewSession {
   token: string;
   expiresAt: string;
+  maxAgeSeconds: number;
 }
 
 export interface TeamRoleSummary {
@@ -355,10 +356,56 @@ export async function updateUser(id: string, fields: UpdateUserFields): Promise<
   return getUserById(id);
 }
 
+export const PRIVATE_DASHBOARD = "shared = 0 AND NOT EXISTS (SELECT 1 FROM dashboard_teams dt WHERE dt.dashboard_id = dashboards.id)";
+
 export async function deleteUser(id: string): Promise<void> {
+  await flushPrefs();
   await transaction(async () => {
     await lockKeys("users:admins");
     await assertNotLastAdmin(id, "Cannot delete the last admin");
+    await statement(
+      `UPDATE dashboards SET owner_id = COALESCE((
+         SELECT m.user_id FROM dashboard_teams dt
+         JOIN team_members m ON m.team_id = dt.team_id AND m.role = 'manager'
+         JOIN users u ON u.id = m.user_id AND u.disabled = 0
+         WHERE dt.dashboard_id = dashboards.id AND m.user_id <> ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), (
+         SELECT u.id FROM users u
+         JOIN team_members tm ON tm.user_id = u.id JOIN teams t ON t.id = tm.team_id
+         WHERE t.name = ? AND u.disabled = 0 AND u.id <> ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), '')
+       WHERE owner_id = ? AND NOT (${PRIVATE_DASHBOARD})`,
+    ).run(id, ADMIN_TEAM, id, id);
+    await statement(
+      `UPDATE saved_views SET owner_id = COALESCE((
+         SELECT m.user_id FROM team_members d
+         JOIN team_members m ON m.team_id = d.team_id AND m.role = 'manager' AND m.user_id <> d.user_id
+         JOIN team_connections tc ON tc.team_id = d.team_id AND tc.connection_id = saved_views.connection_id
+         JOIN users u ON u.id = m.user_id AND u.disabled = 0
+         WHERE d.user_id = ?
+         ORDER BY u.created_at, u.id
+         LIMIT 1
+       ), '')
+       WHERE owner_id = ? AND shared = 1`,
+    ).run(id, id);
+    await statement("DELETE FROM saved_views WHERE owner_id = ?").run(id);
+    for (const table of ["panels", "dashboard_pins", "dashboard_versions", "dashboard_tags"]) {
+      await statement(
+        `DELETE FROM ${table} WHERE dashboard_id IN (SELECT id FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD})`,
+      ).run(id);
+    }
+    await statement(`DELETE FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD}`).run(id);
+    await statement("DELETE FROM dashboard_pins WHERE user_id = ?").run(id);
+    for (const table of ["explore_view_pins", "explore_view_tags"]) {
+      await statement(`DELETE FROM ${table} WHERE view_id IN (SELECT id FROM explore_views WHERE owner_id = ? AND shared = 0)`).run(id);
+    }
+    await statement("DELETE FROM explore_views WHERE owner_id = ? AND shared = 0").run(id);
+    await statement("UPDATE explore_views SET owner_id = '' WHERE owner_id = ?").run(id);
+    await statement("DELETE FROM explore_view_pins WHERE user_id = ?").run(id);
     await statement("DELETE FROM sessions WHERE user_id = ?").run(id);
     await statement("DELETE FROM team_members WHERE user_id = ?").run(id);
     await statement("DELETE FROM users WHERE id = ?").run(id);
@@ -441,11 +488,13 @@ export async function syncTeams(user: User, target: TeamAssignment[]): Promise<v
   });
 }
 
-export async function createSession(userId: string): Promise<NewSession> {
+export async function createSession(userId: string, method: SessionLoginMethod): Promise<NewSession> {
   const token = random(32);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400_000).toISOString();
+  const days = sessionTtlDays(method);
+  const expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
+  const maxAgeSeconds = days * 86400;
   await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
-  return { token, expiresAt };
+  return { token, expiresAt, maxAgeSeconds };
 }
 
 export async function getSessionUser(token: string | undefined): Promise<User | null> {
@@ -596,8 +645,8 @@ export async function deleteTeam(id: string): Promise<void> {
   if (await isAdminTeam(id)) throw new CrudError(`The "${ADMIN_TEAM}" team grants admin access and cannot be deleted`, 409);
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE team_id = ?").run(id);
-    await statement("DELETE FROM team_members WHERE team_id = ?").run(id);
     await statement("DELETE FROM dashboard_teams WHERE team_id = ?").run(id);
+    await statement("DELETE FROM team_members WHERE team_id = ?").run(id);
     await statement("DELETE FROM teams WHERE id = ?").run(id);
   });
 }
@@ -747,10 +796,6 @@ export function isTeamMember(teamId: string, userId: string): Promise<boolean> {
 
 export function isTeamManager(teamId: string, userId: string): Promise<boolean> {
   return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role = 'manager' LIMIT 1", teamId, userId);
-}
-
-export function isTeamEditor(teamId: string, userId: string): Promise<boolean> {
-  return exists("SELECT 1 FROM team_members WHERE team_id = ? AND user_id = ? AND role IN ('editor', 'manager') LIMIT 1", teamId, userId);
 }
 
 export async function countTeamManagers(teamId: string): Promise<number> {

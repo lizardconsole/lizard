@@ -8,11 +8,12 @@ import { CalendarRange, LayoutGrid, Plug, TriangleAlert, Upload } from "lucide-r
 import { blockViewLabel } from "@/lib/types";
 import { readDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
-import { useConnectionLookup } from "@/components/connections/use-connections";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useConnectionLookup } from "@/components/connections/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
@@ -20,6 +21,7 @@ import { DashboardSaveDialog, type DashboardSaveDialogValues } from "../dashboar
 
 export default function ImportDashboardPage() {
   const router = useRouter();
+  const dashboardsHref = useDashboardsHref();
   const qc = useQueryClient();
   const { loading: authLoading } = useAuth();
   const { canEdit } = usePermission();
@@ -47,13 +49,13 @@ export default function ImportDashboardPage() {
     <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: "Import" }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: "Import" }]}
       />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
           <Upload className="size-4.5" /> Import a dashboard
         </h1>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Paste a dashboard exported from another Lizard, or drop its JSON file below. This creates a new dashboard — it doesn&apos;t touch
           anything existing.
         </p>
@@ -106,10 +108,7 @@ export default function ImportDashboardPage() {
           </div>
 
           {error && (
-            <div
-              className="rounded-md border px-3 py-2.5 text-[12.5px] whitespace-pre-wrap"
-              style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-            >
+            <div className="rounded-md border border-destructive/40 px-3 py-2.5 text-[12.5px] whitespace-pre-wrap text-destructive">
               {error}
             </div>
           )}
@@ -117,7 +116,7 @@ export default function ImportDashboardPage() {
           {parsed && <ExportPreview dashboard={parsed} />}
         </CardContent>
         <CardFooter className="justify-end gap-2">
-          <Button variant="secondary" onClick={() => router.push("/dashboards")}>
+          <Button variant="secondary" nativeButton={false} render={<Link href={dashboardsHref} />}>
             Cancel
           </Button>
           <Button disabled={!parsed} onClick={() => setNaming(true)}>
@@ -166,11 +165,9 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
       <div className="space-y-1.5">
         {dashboard.panels.map((p, i) => (
           <div key={i} className="panel px-2.5 py-1.5 flex items-center gap-2 text-[12.5px]">
-            <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+            <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
             <span className="flex-1 min-w-0 truncate">{p.spec.title || "Untitled panel"}</span>
-            <span className="shrink-0" style={{ color: "var(--muted-foreground)" }}>
-              {blockViewLabel(p.spec.view)}
-            </span>
+            <span className="shrink-0 text-muted-foreground">{blockViewLabel(p.spec.view)}</span>
             <span className="tag shrink-0" style={{ fontSize: 10 }}>
               {p.w}×{p.h}
             </span>
@@ -186,7 +183,6 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
               <span className="flex-1 min-w-0 truncate">{v.label || v.name}</span>
               <span className="tag shrink-0" style={{ fontSize: 10 }}>
                 {v.type}
-                {v.type === "select" && v.multi ? " · multi" : ""}
               </span>
             </div>
           ))}
@@ -198,7 +194,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
           <SectionLabel>Connections used</SectionLabel>
           <div className="flex flex-wrap items-center gap-1">
             {referenced.map((name) => (
-              <span key={name} className="tag gap-1" style={missing.includes(name) ? { color: "var(--warning)" } : undefined}>
+              <span key={name} className={missing.includes(name) ? "tag gap-1 text-warning" : "tag gap-1"}>
                 <Plug className="size-2.5" /> {name}
               </span>
             ))}
@@ -207,10 +203,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
       )}
 
       {missing.length > 0 && (
-        <div
-          className="rounded-md border px-3 py-2.5 text-[12px] flex items-start gap-1.5"
-          style={{ color: "var(--warning)", borderColor: "color-mix(in srgb, var(--warning) 40%, transparent)" }}
-        >
+        <div className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] flex items-start gap-1.5 text-warning">
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />
           <span className="min-w-0">
             {missing.length === 1 ? "Connection" : "Connections"} {missing.join(", ")} {missing.length === 1 ? "is" : "are"} not configured
@@ -227,9 +220,5 @@ interface SectionLabelProps {
 }
 
 function SectionLabel({ children }: SectionLabelProps) {
-  return (
-    <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
-      {children}
-    </div>
-  );
+  return <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">{children}</div>;
 }

@@ -7,9 +7,9 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Loader2, Table2, Database, LayoutDashboard, Settings as SettingsIcon, Compass } from "lucide-react";
 import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/dialog";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useConnections } from "@/components/connections/use-connections";
-import { useDashboards } from "@/components/charts/use-dashboards";
-import { tableHref } from "@/components/browse/use-schema-param";
+import { useConnections } from "@/components/connections/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
+import { tableHref } from "@/components/browse/hooks";
 import type { TableSearchResult } from "@/lib/data/table-search";
 import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
@@ -126,6 +126,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     enabled: open,
   });
   const { data: dashboardsPage } = useDashboards({ enabled: open });
+  const dashboardsHref = useDashboardsHref();
   const dashboards = dashboardsPage?.rows;
   const connections = connectionList;
 
@@ -168,7 +169,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     () =>
       (tableData?.hits ?? []).map((h) => ({
         key: `t-${h.connection}-${h.schema ?? ""}-${h.table}`,
-        href: tableHref({ connection: h.connection, schema: h.schema, table: h.table }),
+        href: tableHref({ connection: h.connection, schema: h.schema, table: h.table, view: h.view }),
         label: h.label,
         sub: `${h.connection}${h.schema ? ` · ${h.schema}` : ""}`,
         icon: <Table2 className="size-3.5" />,
@@ -206,7 +207,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
   const pageItems = (text: string): Item[] =>
     PAGES.filter((p) => includesCI(p.label, text) || p.keywords.some((k) => k.includes(text.toLowerCase()))).map((p) => ({
       key: `p-${p.href}`,
-      href: p.href,
+      href: p.href === "/dashboards" ? dashboardsHref : p.href,
       label: p.label,
       sub: undefined,
       icon: p.icon,
@@ -257,7 +258,7 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     );
     push("Pages", pageItems(t));
     return out;
-  }, [parsed, tableItems, connections, dashboards]);
+  }, [parsed, tableItems, connections, dashboards, dashboardsHref]);
 
   const flat = useMemo(() => sections.flatMap((s) => s.items), [sections]);
 
@@ -313,24 +314,19 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
 
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
           {!hasQuery && (
-            <p className="px-2 py-6 text-center text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
+            <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground-faint">
               Search tables, connections, and dashboards. Scope with <span className="code">conn/table</span> or{" "}
               <span className="code">dash/name</span>.
             </p>
           )}
           {hasQuery && flat.length === 0 && !anyLoading && (
-            <p className="px-2 py-6 text-center text-[12.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              No matches.
-            </p>
+            <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground-faint">No matches.</p>
           )}
           {sections.map((section) => {
             const start = flat.findIndex((f) => f.key === section.items[0]?.key);
             return (
               <div key={section.title} className="mb-2">
-                <div
-                  className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider"
-                  style={{ color: "var(--muted-foreground-faint)" }}
-                >
+                <div className="px-2 pt-2 pb-1 text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground-faint">
                   {section.title}
                 </div>
                 {section.items.map((item, i) => {
@@ -345,23 +341,15 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
                       className="flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left"
                       style={{ background: isSelected ? "var(--sidebar-accent)" : undefined }}
                     >
-                      <span className="shrink-0" style={{ color: "var(--muted-foreground-faint)" }}>
-                        {item.icon}
-                      </span>
+                      <span className="shrink-0 text-muted-foreground-faint">{item.icon}</span>
                       <span className="truncate text-[13px]">{item.label}</span>
                       {item.badge && (
-                        <span
-                          className="shrink-0 rounded px-1 text-[9.5px] uppercase tracking-wide"
-                          style={{ background: "var(--muted)", color: "var(--muted-foreground-faint)" }}
-                        >
+                        <span className="shrink-0 rounded px-1 text-[9.5px] uppercase tracking-wide bg-muted text-muted-foreground-faint">
                           {item.badge}
                         </span>
                       )}
                       {item.sub && (
-                        <span
-                          className="code ml-auto shrink-0 truncate max-w-48"
-                          style={{ fontSize: 10.5, color: "var(--muted-foreground-faint)" }}
-                        >
+                        <span className="code ml-auto shrink-0 truncate max-w-48 text-[10.5px] text-muted-foreground-faint">
                           {item.sub}
                         </span>
                       )}
@@ -426,25 +414,15 @@ export function CommandPaletteTrigger({ className, style, alwaysExpanded = false
       onClick={() => setOpen(true)}
       aria-label="Search (⌘K)"
       className={cn(
-        "flex h-8 items-center gap-2 rounded-full border px-2.5 text-[13px] transition-colors hoverable",
+        "flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-[13px] text-muted-foreground-faint transition-colors hoverable",
         alwaysExpanded ? "w-full min-w-50 justify-start" : "w-8 justify-center sm:w-auto sm:min-w-50 sm:justify-start",
         className,
       )}
-      style={{
-        borderColor: "var(--border)",
-        background: "var(--card)",
-        color: "var(--muted-foreground-faint)",
-        ...style,
-      }}
+      style={style}
     >
       <Search className="size-3.5 shrink-0" />
       <span className={alwaysExpanded ? undefined : "hidden sm:inline"}>Search…</span>
-      <kbd
-        className="ml-auto hidden rounded px-1 text-[10px] sm:block"
-        style={{ background: "var(--muted)", color: "var(--muted-foreground-faint)" }}
-      >
-        ⌘K
-      </kbd>
+      <kbd className="ml-auto hidden rounded px-1 text-[10px] sm:block bg-muted text-muted-foreground-faint">⌘K</kbd>
     </button>
   );
 }

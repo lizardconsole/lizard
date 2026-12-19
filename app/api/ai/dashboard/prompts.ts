@@ -49,16 +49,16 @@ export function outlineRules(mongo: boolean, wantsDateRange: boolean): string {
 
 const SQL_PANEL_RULES = lines(
   CHART_RULES,
-  "- Quoting: non-multi substitutes bare (quote yourself: col = '${var_name}'); multi=true substitutes pre-quoted comma list (no quotes: col IN (${var_name})).",
-  '- A text/non-multi-select/autocomplete filter the user can clear: wrap that clause in [[ ... ]] — unset otherwise substitutes as the literal text "NULL", not "no filter".',
+  "- Quoting: text/select/autocomplete substitute bare (quote yourself: col = '${var_name}'); multiselect substitutes a pre-quoted comma list (no quotes: col IN (${var_name})); number substitutes an unquoted number.",
+  '- A filter the user can clear: wrap that clause in [[ ... ]] — unset otherwise substitutes as the literal text "NULL", not "no filter".',
 );
 
 const MONGO_PANEL_RULES = lines(
   '- stat: one aggregate — the command returns one document with one numeric field; chartType="stat", yFields=[that field].',
   "- xField/yFields/seriesField: top-level field names of the documents the command returns. After $group, $project the key out of _id into a named field — { $project: { _id: 0, status: '$_id', total: 1 } } — never chart _id.",
   "- pie only ≤8 categories. Bucket time with $dateTrunc to a sensible grain, then $sort by the x field.",
-  "- Quoting: non-multi substitutes bare text — quote it yourself: { status: '${var_name}' }. multi=true substitutes a comma list of JSON strings: { status: { $in: [${var_name}] } }.",
-  "- A text/non-multi-select/autocomplete filter the user can clear: wrap its whole $match stage in [[ ... ]] with the trailing comma inside — [[ { $match: { status: '${status}' } }, ]] — unset otherwise matches the literal null.",
+  "- Quoting: text/select/autocomplete substitute bare text — quote it yourself: { status: '${var_name}' }. multiselect substitutes a comma list of JSON strings: { status: { $in: [${var_name}] } }. number substitutes an unquoted number.",
+  "- A filter the user can clear: wrap its whole $match stage in [[ ... ]] with the trailing comma inside — [[ { $match: { status: '${status}' } }, ]] — unset otherwise matches the literal null.",
   "- Use aggregate(). No $out/$merge, no JavaScript ($where/$function).",
 );
 
@@ -84,8 +84,7 @@ function dateRangeUsage(mongo: boolean, wantsDateRange: boolean): string {
 }
 
 function describeVariable(v: DashboardVariable): string {
-  const multi = v.type === "select" && v.multi ? ", multi" : "";
-  return `- \${${v.name}} — ${v.label} (${v.type}${multi})`;
+  return `- \${${v.name}} — ${v.label} (${v.type})`;
 }
 
 function variablesSection(variables: DashboardVariable[]): string {

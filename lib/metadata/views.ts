@@ -2,7 +2,7 @@ import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import type { BlockSpec, ExploreView } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
-import { statement, transaction, type Row } from "./db";
+import { type Row, statement, transaction } from "@/lib/metadata";
 import { EXPLORE_VIEW_TAGS, setTags, tagsColumn } from "./tags";
 
 export interface ExploreViewInput {

@@ -117,11 +117,12 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           flavor: |
-            latest=${{ github.event_name == 'release' && 'auto' || 'false' }}
+            latest=${{ github.event_name == 'release' && !github.event.release.prerelease && 'auto' || 'false' }}
           tags: |
             type=ref,event=branch,enable=${{ github.event_name == 'workflow_dispatch' }}
             type=semver,pattern={{version}},enable=${{ github.event_name == 'release' }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
+            type=raw,value=beta,enable=${{ github.event_name == 'release' && github.event.release.prerelease }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4

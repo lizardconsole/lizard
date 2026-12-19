@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Copy, Download, Eye, EyeOff, Tag, Tags } from "lucide-react";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { schemaHref } from "@/components/browse/hooks";
 import { saveOverride } from "@/components/browse/save-override";
 import { ExportDialog } from "@/components/export-dialog";
 import { config } from "@/config/client";
@@ -19,7 +19,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { TagsInput } from "@/components/ui/tags-input";
-import { useTags } from "@/components/use-tags";
+import { useTags } from "@/components/hooks";
 import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
@@ -115,7 +115,7 @@ export function TableMenu({ connectionId, connection, schemaName, schema, table,
         <DropdownMenuGroup>
           <DropdownMenuLabel className="truncate">
             {qualified}
-            {isView && <span style={{ color: "var(--muted-foreground-faint)" }}> · view</span>}
+            {isView && <span className="text-muted-foreground-faint"> · view</span>}
           </DropdownMenuLabel>
 
           {SCHEMA_TABS.map(({ seg, label, icon: Icon }) => (

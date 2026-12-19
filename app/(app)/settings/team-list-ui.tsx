@@ -34,11 +34,7 @@ export interface EmptyStateProps {
 }
 
 export function EmptyState({ children }: EmptyStateProps) {
-  return (
-    <p className="rounded-lg border border-dashed px-3 py-8 text-center text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
-      {children}
-    </p>
-  );
+  return <p className="rounded-lg border border-dashed px-3 py-8 text-center text-[13px] text-muted-foreground-faint">{children}</p>;
 }
 
 export interface ListFooterProps {
@@ -52,7 +48,7 @@ export interface ListFooterProps {
 export function ListFooter({ page, pageSize, total, totalPages, onPage }: ListFooterProps) {
   if (totalPages <= 1) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-muted-foreground">
       <span>
         Showing {((page - 1) * pageSize + 1).toLocaleString()}–{Math.min(page * pageSize, total).toLocaleString()} of{" "}
         {total.toLocaleString()}

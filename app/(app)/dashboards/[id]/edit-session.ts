@@ -3,27 +3,27 @@ import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from
 
 function variableCurrentValue(v: DashboardVariable): unknown {
   if (v.type === "daterange") return { from: v.from, to: v.to, includeTime: v.includeTime };
-  if (v.type === "select") return { value: v.value, values: v.values };
+  if (v.type === "multiselect") return v.values;
   return v.value;
 }
 
-function withEmptyValueAllowed(v: DashboardVariable): DashboardVariable {
-  const emptiedSingleValue = (v.type === "select" && !v.multi && v.value === "") || (v.type === "autocomplete" && v.value === "");
-  return emptiedSingleValue && !v.allowEmpty ? { ...v, allowEmpty: true } : v;
+function editedVariable(dv: DashboardVariable, live: DashboardVariable[], autofilled: ReadonlySet<string>): DashboardVariable | null {
+  if (autofilled.has(dv.name)) return null;
+  const liveVar = live.find((v) => v.name === dv.name);
+  if (!liveVar || JSON.stringify(variableCurrentValue(liveVar)) === JSON.stringify(variableCurrentValue(dv))) return null;
+  return liveVar;
 }
 
-export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {
-  return saved.some((dv) => {
-    const liveVar = live.find((v) => v.name === dv.name);
-    return liveVar !== undefined && JSON.stringify(variableCurrentValue(liveVar)) !== JSON.stringify(variableCurrentValue(dv));
-  });
+export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[], autofilled: ReadonlySet<string>): boolean {
+  return saved.some((dv) => editedVariable(dv, live, autofilled) !== null);
 }
 
-export function variablesToPersist(saved: DashboardVariable[], live: DashboardVariable[]): DashboardVariable[] {
-  return saved.map((dv) => {
-    const liveVar = live.find((v) => v.name === dv.name);
-    return liveVar ? withEmptyValueAllowed(liveVar) : dv;
-  });
+export function variablesToPersist(
+  saved: DashboardVariable[],
+  live: DashboardVariable[],
+  autofilled: ReadonlySet<string>,
+): DashboardVariable[] {
+  return saved.map((dv) => editedVariable(dv, live, autofilled) ?? dv);
 }
 
 export function detectDatetimeDefaultChange(

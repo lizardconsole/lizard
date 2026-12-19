@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ForeignKeyInfo, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
 import { SAME_SCHEMA, isPattern, incomingVirtualForeignKeys } from "@/lib/introspect/virtual-fk";
 import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { schemaHref } from "@/components/browse/hooks";
 import { Button } from "@/components/ui/button";
 import { useFilterQuery, matchesFilter, FILTER_THRESHOLD, FilterInput } from "../filter-input";
 import { CardGrid, NoMatch, EmptyState } from "../card-list";
@@ -124,14 +124,12 @@ export function ForeignKeyLists({
             {table.foreignKeys.map((fk) => (
               <Row key={fk.constraintName} title={fk.constraintName}>
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
-                  <Link2 className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                  <Link2 className="size-3 shrink-0 text-muted-foreground-faint" />
                   <Col>{fk.columns.join(", ")}</Col>
                   <Arrow />
                   <span className="min-w-0">
                     {tableLink(fk.referencedSchema, fk.referencedTable)}
-                    <span className="code" style={{ color: "var(--muted-foreground-faint)" }}>
-                      .{fk.referencedColumns.join(", ")}
-                    </span>
+                    <span className="code text-muted-foreground-faint">.{fk.referencedColumns.join(", ")}</span>
                   </span>
                 </div>
               </Row>
@@ -167,16 +165,12 @@ export function ForeignKeyLists({
                 <Row key={g.fromTable}>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <Table2 className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                      <Table2 className="size-3 shrink-0 text-muted-foreground-faint" />
                       {tableLink(table.schema, g.fromTable)}
-                      {g.entries.length > 1 && (
-                        <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                          ×{g.entries.length}
-                        </span>
-                      )}
+                      {g.entries.length > 1 && <span className="text-[11px] text-muted-foreground-faint">×{g.entries.length}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1 pl-4.5">
-                      <CornerDownRight className="size-3 shrink-0 -ml-4.5" style={{ color: "var(--muted-foreground-faint)" }} />
+                      <CornerDownRight className="size-3 shrink-0 -ml-4.5 text-muted-foreground-faint" />
                       {g.entries.map((entry) =>
                         entry.kind === "real" ? (
                           <span key={entry.fk.constraintName} className="tag code" title={entry.fk.constraintName}>
@@ -191,7 +185,7 @@ export function ForeignKeyLists({
                             className="tag code inline-flex items-center gap-1"
                             title={entry.vfk.label ? `${entry.vfk.label} (virtual)` : "Virtual relationship"}
                           >
-                            <Sparkles className="size-2.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+                            <Sparkles className="size-2.5 shrink-0 text-muted-foreground-faint" />
                             {entry.vfk.pairs.map((p) => p.from).join(", ")}
                             {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0]!.to === pk) && (
                               <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
@@ -232,9 +226,7 @@ export function ForeignKeyLists({
                       )}
                       <span className="min-w-0">
                         {tableLink(v.toSchema, v.toTable, crossConnection ? targetConn : undefined)}
-                        <span className="code" style={{ color: "var(--muted-foreground-faint)" }}>
-                          .{first?.to ?? "—"}
-                        </span>
+                        <span className="code text-muted-foreground-faint">.{first?.to ?? "—"}</span>
                       </span>
                     </div>
                     {(extraPairs.length > 0 || v.constants.length > 0 || v.joinHint) && (
@@ -338,17 +330,11 @@ function SectionHeader({ icon: Icon, label, count, hint, className = "mb-1.5" }:
   return (
     <div className={className}>
       <div className="flex items-center gap-1.5">
-        <Icon className="size-3" style={{ color: "var(--muted-foreground-faint)" }} />
-        <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted-foreground-faint)" }}>
-          {label}
-        </span>
+        <Icon className="size-3 text-muted-foreground-faint" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground-faint">{label}</span>
         {count > 0 && <span className="tag">{count}</span>}
       </div>
-      {hint && (
-        <div className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground)" }}>
-          {hint}
-        </div>
-      )}
+      {hint && <div className="text-[11.5px] mt-0.5 text-muted-foreground">{hint}</div>}
     </div>
   );
 }
@@ -364,14 +350,9 @@ function Row({ children, muted = false, active = false, title }: RowProps) {
   return (
     <div
       title={title}
-      className={`rounded-md border px-2.5 py-2 flex items-start justify-between gap-2 transition-opacity ${
-        muted ? "opacity-50 pointer-events-none" : ""
-      }`}
-      style={{
-        borderColor: active ? "var(--ring)" : "var(--border)",
-        background: "var(--card)",
-        boxShadow: active ? "0 0 0 1px var(--ring)" : undefined,
-      }}
+      className={`rounded-md border bg-card px-2.5 py-2 flex items-start justify-between gap-2 transition-opacity ${
+        active ? "border-ring ring-1 ring-ring" : "border-border"
+      } ${muted ? "opacity-50 pointer-events-none" : ""}`}
     >
       {children}
     </div>
@@ -391,7 +372,7 @@ function Col({ children }: ColProps) {
 }
 
 function Arrow() {
-  return <ArrowRight className="size-3 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />;
+  return <ArrowRight className="size-3 shrink-0 text-muted-foreground-faint" />;
 }
 
 interface TableRefProps {
@@ -404,7 +385,7 @@ interface TableRefProps {
 function TableRef({ connection, schema, table, showSchema }: TableRefProps) {
   const label = (
     <>
-      {showSchema && schema !== SAME_SCHEMA && <span style={{ color: "var(--muted-foreground-faint)" }}>{schema}.</span>}
+      {showSchema && schema !== SAME_SCHEMA && <span className="text-muted-foreground-faint">{schema}.</span>}
       {table}
     </>
   );
@@ -418,8 +399,7 @@ function TableRef({ connection, schema, table, showSchema }: TableRefProps) {
   return (
     <Link
       href={schemaHref({ connection, schema, table, tab: "relationships" })}
-      className="code wrap-break-word hover:underline"
-      style={{ fontSize: 11.5, color: "var(--primary)" }}
+      className="code wrap-break-word hover:underline text-[11.5px] text-primary"
     >
       {label}
     </Link>

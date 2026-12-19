@@ -10,7 +10,7 @@ import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
 import type { DbEngine } from "@/lib/types";
-import type { TableTarget } from "@/components/browse/use-schema-param";
+import type { TableTarget } from "@/components/browse/hooks";
 
 export const useColumnDialogParams = createQuerySchema({
   add: z.coerce.boolean().optional(),
@@ -46,16 +46,8 @@ function ExpressionField({ id, engine, value, onChange, error, warning }: Expres
           autoFocus
         />
       )}
-      {error && (
-        <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
-          {error}
-        </p>
-      )}
-      {!error && warning && (
-        <p className="mt-1 text-[12px]" style={{ color: "var(--destructive)" }}>
-          {warning}
-        </p>
-      )}
+      {error && <p className="mt-1 text-[12px] text-destructive">{error}</p>}
+      {!error && warning && <p className="mt-1 text-[12px] text-destructive">{warning}</p>}
     </div>
   );
 }
@@ -160,7 +152,7 @@ export function AddColumnDialog({ engine, connection, schema, table, existingNam
               className="w-full"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
             <label className="flex items-center gap-1">
               <input type="checkbox" checked={draft.hidden} onChange={(e) => setDraft((d) => ({ ...d, hidden: e.target.checked }))} />
               hidden

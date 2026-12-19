@@ -6,7 +6,7 @@ import type { ColumnMeta } from "./use-table-meta";
 import type { FilterSet } from "@/lib/data/filters";
 import { isComplete } from "@/lib/data/filters";
 import { FilterPanel } from "./filter-builder";
-import type { TableTarget } from "./use-schema-param";
+import type { TableTarget } from "./hooks";
 import { Button } from "@/components/ui/button";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
@@ -56,18 +56,12 @@ export function TableSearchBar({
       <div className="flex items-center gap-2">
         <Button
           variant="secondary"
-          className="shrink-0"
-
-          style={activeCount ? { color: "var(--primary)", borderColor: "var(--primary)" } : {}}
+          className={activeCount ? "shrink-0 border-primary text-primary" : "shrink-0"}
           onClick={() => onFilterOpenChange(!filterOpen)}
         >
           <Filter /> Filter
-          {activeCount > 0 && (
-            <span className="ml-1 tag" style={{ fontSize: 10, color: "var(--primary)" }}>
-              {activeCount}
-            </span>
-          )}
-          <span style={{ color: "var(--muted-foreground-faint)", fontSize: 10 }}>{filterOpen ? "▲" : "▼"}</span>
+          {activeCount > 0 && <span className="ml-1 tag text-[10px] text-primary">{activeCount}</span>}
+          <span className="text-[10px] text-muted-foreground-faint">{filterOpen ? "▲" : "▼"}</span>
         </Button>
 
         <div className="flex flex-1">

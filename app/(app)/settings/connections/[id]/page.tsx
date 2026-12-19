@@ -7,7 +7,7 @@ import { usePermission } from "@/hooks/permission";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useConnection } from "../../use-connection";
+import { useConnection } from "../../hooks";
 import { ConnectionHeader } from "./connection-header";
 import { ConnectionOverviewCard } from "./connection-overview-card";
 import { ConnectionActivityCard } from "./connection-activity-card";
@@ -39,9 +39,7 @@ export default function ConnectionDetailPage() {
     return (
       <Card className="px-6 py-10 text-center">
         <p className="text-[14px] mb-1">Connection not found</p>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          It may have been removed, or you may not have access to it.
-        </p>
+        <p className="text-[13px] text-muted-foreground">It may have been removed, or you may not have access to it.</p>
       </Card>
     );
   }
@@ -50,7 +48,7 @@ export default function ConnectionDetailPage() {
     return (
       <Card className="px-6 py-10 text-center">
         <p className="text-[14px] mb-1">You don&apos;t manage this connection</p>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Connection settings are available to admins and to managers of a team that has this connection.
         </p>
       </Card>

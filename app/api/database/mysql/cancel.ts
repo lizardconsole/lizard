@@ -1,6 +1,6 @@
 import { createConnection } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
-import { DB_CANCEL_TIMEOUT_MS } from "@/config";
+import { DATABASE_CANCEL_TIMEOUT } from "@/config";
 import { roleCredentials, type Role } from "../pool/pools-helper";
 import { withTimeout } from "@/lib/timeout";
 
@@ -15,7 +15,7 @@ export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threa
         user,
         password,
         ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
-        connectTimeout: DB_CANCEL_TIMEOUT_MS,
+        connectTimeout: DATABASE_CANCEL_TIMEOUT,
       });
       try {
         await killer.query("KILL QUERY ?", [threadId]);
@@ -23,7 +23,7 @@ export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threa
         await killer.end().catch(() => {});
       }
     })(),
-    DB_CANCEL_TIMEOUT_MS,
+    DATABASE_CANCEL_TIMEOUT,
     `Timed out cancelling a query on "${conn.name}" (${role})`,
   );
 }

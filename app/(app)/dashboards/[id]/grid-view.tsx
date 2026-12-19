@@ -11,15 +11,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste } from "lucide-react";
+import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste, Undo2 } from "lucide-react";
 import type { BlockSpec, Dashboard, DashboardRow, DashboardVariable, Panel } from "@/lib/types";
 import type { TimeRange } from "@/lib/date-presets";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
+import { SavedPanel } from "./saved-panel";
+import type { DashboardPanelProps } from "./base-panel";
 import { RowHeader } from "./row-header";
-import { usePrefetchWhenIdle } from "./use-prefetch-when-idle";
+import { useDashboardDraft, usePrefetchWhenIdle } from "./hooks";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -30,16 +32,16 @@ import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
-import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { referencesVariable, referencedVariableNames, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
 import { v7 } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
 import { EMPTY_OBJECT } from "@/lib/empty";
+import { useDashboardsHref } from "@/components/charts/hooks";
 import { parsePanelExport } from "@/lib/dashboard-export";
+import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
 
-const GRID_COLUMNS = 12;
 const MIN_PANEL_HEIGHT = 3;
 
 const PRINT_PAGE_WIDTH_PX = 980;
@@ -71,8 +73,8 @@ interface DashboardOptionsPatch {
 
 function clampPanelSize(w: number, h: number): PanelSize {
   return {
-    w: Math.min(GRID_COLUMNS, Math.max(1, Math.round(w))),
-    h: Math.max(MIN_PANEL_HEIGHT, Math.round(h)),
+    w: Math.min(DASHBOARD_GRID_COLUMNS, Math.max(1, Math.round(w))),
+    h: Math.min(MAX_PANEL_HEIGHT, Math.max(MIN_PANEL_HEIGHT, Math.round(h))),
   };
 }
 
@@ -83,7 +85,9 @@ interface GridDashboardViewProps {
   sortedPanels: Panel[];
   variables: DashboardVariable[];
   datetime: DashboardVariable;
+  autofilled: ReadonlySet<string>;
   updateVar(name: string, patch: Partial<DashboardVariable>): void;
+  autofillVar(name: string, patch: Partial<DashboardVariable>): void;
   updateDatetime(patch: Partial<DashboardVariable>): void;
   onCrossFilter(field: string, value: string): void;
   onTimeRangeSelect(from: string, to: string): void;
@@ -95,14 +99,20 @@ export function GridDashboardView({
   sortedPanels,
   variables,
   datetime,
+  autofilled,
   updateVar,
+  autofillVar,
   updateDatetime,
   onCrossFilter,
   onTimeRangeSelect,
   onPatch,
 }: GridDashboardViewProps) {
   const qc = useQueryClient();
+  const dashboardsHref = useDashboardsHref();
   const { canEdit } = usePermission();
+  const canChange = dash.canEdit ?? false;
+  const lockedIds = useMemo(() => new Set(dash.lockedPanelIds ?? []), [dash.lockedPanelIds]);
+  const savedSpecs = useMemo(() => new Map(sortedPanels.map((p) => [p.id, p.spec])), [sortedPanels]);
   const [adding, setAdding] = useState(false);
 
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
@@ -115,7 +125,7 @@ export function GridDashboardView({
   });
 
   const [{ edit: editModeParam, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editMode = editModeParam && canEdit;
+  const editMode = editModeParam && canChange;
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
@@ -130,12 +140,40 @@ export function GridDashboardView({
     }
     return state.rows;
   }, [savedRows, sortedPanels, rowCollapsePrefs]);
+  const [storedDraft, setStoredDraft] = useDashboardDraft(dash.id);
+  const draftBase = useMemo(() => JSON.stringify({ panels: sortedPanels, rows: savedRows }), [sortedPanels, savedRows]);
+
+  function startFresh() {
+    setDraftPanels(sortedPanels);
+    setDraftRows(savedRows);
+  }
+
   const editSession = useRef(0);
+  const baseVersionId = useRef<number | null>(null);
   useEffect(() => {
     if (editMode && draftPanels === null) {
       editSession.current++;
-      setDraftPanels(sortedPanels);
-      setDraftRows(savedRows);
+      baseVersionId.current = dash.versionId ?? null;
+      if (storedDraft?.base === draftBase) {
+        setDraftPanels(storedDraft.panels);
+        setDraftRows(storedDraft.rows);
+        toast("Restored your unsaved changes", {
+          id: `dashboard-draft-${dash.id}`,
+          action: {
+            label: "Discard",
+            onClick: () => {
+              setStoredDraft.remove();
+              startFresh();
+            },
+          },
+        });
+      } else {
+        if (storedDraft) {
+          setStoredDraft.remove();
+          toast("Your unsaved changes were dropped: this dashboard was saved since you made them", { id: `dashboard-draft-${dash.id}` });
+        }
+        startFresh();
+      }
     }
     if (!editMode && draftPanels !== null) {
       setDraftPanels(null);
@@ -148,15 +186,21 @@ export function GridDashboardView({
   const rows = editMode ? (draftRows ?? savedRows) : viewRows;
   const usesDatetimeToken = useMemo(() => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)), [panels]);
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
-  const variablesDirty = editMode && variablesChanged(dash.variables, variables);
+  const variablesDirty = editMode && variablesChanged(dash.variables, variables, autofilled);
   const datetimeDefaultCandidate = hasDatetime ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault) : null;
-  const dirty =
-    editMode &&
-    ((draftPanels !== null &&
-      (JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels) ||
-        JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows))) ||
-      variablesDirty ||
-      datetimeDefaultCandidate !== null);
+  const layoutDirty =
+    draftPanels !== null &&
+    (JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels) || JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows));
+  const dirty = editMode && (layoutDirty || variablesDirty || datetimeDefaultCandidate !== null);
+
+  useEffect(() => {
+    if (!editMode || draftPanels === null) return;
+    if (!layoutDirty) {
+      if (storedDraft) setStoredDraft.remove();
+      return;
+    }
+    setStoredDraft({ base: draftBase, panels: draftPanels, rows: draftRows ?? savedRows });
+  }, [draftPanels, draftRows]);
 
   const toggleRow = (row: DashboardRow) => {
     if (editMode) {
@@ -182,8 +226,20 @@ export function GridDashboardView({
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty]);
 
+  async function discardDraft() {
+    if (
+      !(await confirmDiscard("Discard draft?", {
+        description: "Your unsaved panel and row changes will be lost. You'll stay in edit mode.",
+      }))
+    )
+      return;
+    setStoredDraft.remove();
+    startFresh();
+  }
+
   const exitEditMode = async (discardIfDirty: boolean) => {
     if (dirty && !discardIfDirty && !(await confirmDiscard("Discard unsaved changes?"))) return;
+    setStoredDraft.remove();
     setDraftPanels(null);
     setEditParam({ edit: null, panel: null });
   };
@@ -347,59 +403,20 @@ export function GridDashboardView({
     if (!draftPanels) return;
     setSaving(true);
     try {
-      const byId = new Map(dash.panels.map((p) => [p.id, p]));
-      const draftIds = new Set(draftPanels.map((p) => p.id));
-      const creates = draftPanels.filter((p) => !byId.has(p.id));
-      const specUpdates = draftPanels.filter((p) => {
-        const orig = byId.get(p.id);
-        return orig && JSON.stringify(orig.spec) !== JSON.stringify(p.spec);
+      const options: DashboardOptionsPatch = { rows: draftRows ?? savedRows };
+      if (datetimeDefaultCandidate) options.datetimeDefault = datetimeDefaultCandidate;
+      await request.put(`/api/dashboards/${dash.id}/content`, {
+        panels: draftPanels.map((p) => ({ id: p.id, spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
+        options,
+        baseVersionId: baseVersionId.current,
+        ...(variablesDirty && { variables: variablesToPersist(dash.variables, variables, autofilled) }),
       });
-      const layoutChanged = draftPanels.filter((p) => {
-        const orig = byId.get(p.id);
-        return orig && (orig.x !== p.x || orig.y !== p.y || orig.w !== p.w || orig.h !== p.h);
-      });
-      const deletes = dash.panels.filter((p) => !draftIds.has(p.id));
-
-      await Promise.all([
-        ...creates.map((p) =>
-          request.post(`/api/dashboards/${dash.id}/panels`, {
-            id: p.id,
-            spec: p.spec,
-            pos: { x: p.x, y: p.y, w: p.w, h: p.h },
-          }),
-        ),
-        ...specUpdates.map((p) => request.patch(`/api/panels/${p.id}`, { spec: p.spec })),
-        ...deletes.map((p) => request.del(`/api/panels/${p.id}`)),
-      ]);
-
-      if (layoutChanged.length > 0) {
-        await request.patch(`/api/dashboards/${dash.id}/layout`, {
-          panels: layoutChanged.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h })),
-        });
-      }
-
-      const rowsToSave = draftRows ?? savedRows;
-      const optionsToSave: DashboardOptionsPatch = {};
-      if (JSON.stringify(rowsToSave) !== JSON.stringify(savedRows)) optionsToSave.rows = rowsToSave;
-      if (datetimeDefaultCandidate) optionsToSave.datetimeDefault = datetimeDefaultCandidate;
-      if (Object.keys(optionsToSave).length > 0) {
-        await request.patch(`/api/dashboards/${dash.id}`, { options: optionsToSave });
-      }
-
-      if (variablesDirty) {
-        await request.patch(`/api/dashboards/${dash.id}`, { variables: variablesToPersist(dash.variables, variables) });
-      }
-
-      const versionSaved = await request
-        .post(`/api/dashboards/${dash.id}/versions`)
-        .then(() => true)
-        .catch(() => false);
-
+      setStoredDraft.remove();
       await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       setDraftPanels(null);
       setDraftRows(null);
       setEditParam({ edit: null, panel: null });
-      toast(versionSaved ? "Dashboard saved" : "Dashboard saved, but the version snapshot failed");
+      toast("Dashboard saved");
     } catch (e) {
       toast((e as Error).message || "Couldn't save changes");
       await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
@@ -408,22 +425,23 @@ export function GridDashboardView({
     }
   };
 
-  const renderCard = (p: Panel) => (
-    <ErrorBoundary>
-      <PanelCard
-        panel={p}
-        refreshSeconds={dash.refreshSeconds}
-        variables={[...variables, datetime]}
-        editable={editMode}
-        prefetch={prefetch}
-        onDelete={() => deletePanelDraft(p)}
-        onEdit={() => setEditParam({ panel: p.id })}
-        onDuplicate={() => duplicatePanelDraft(p)}
-        onCrossFilter={onCrossFilter}
-        onTimeRangeSelect={hasDatetime ? onTimeRangeSelect : undefined}
-      />
-    </ErrorBoundary>
-  );
+  const renderCard = (p: Panel) => {
+    const props: DashboardPanelProps = {
+      panel: p,
+      locked: lockedIds.has(p.id),
+      refreshSeconds: dash.refreshSeconds,
+      variables: [...variables, datetime],
+      editable: editMode,
+      prefetch,
+      onDelete: () => deletePanelDraft(p),
+      onEdit: () => setEditParam({ panel: p.id }),
+      onDuplicate: () => duplicatePanelDraft(p),
+      onCrossFilter,
+      onTimeRangeSelect: hasDatetime ? onTimeRangeSelect : undefined,
+    };
+    const saved = savedSpecs.get(p.id) === p.spec;
+    return saved ? <SavedPanel {...props} dashboardId={dash.id} /> : <PanelCard {...props} />;
+  };
 
   const renderRow = (row: DashboardRow) => (
     <RowHeader
@@ -442,7 +460,7 @@ export function GridDashboardView({
   );
 
   const items: GridItem[] = [
-    ...rows.map((r) => ({ key: rowLayoutId(r.id), x: 0, y: r.y, w: GRID_COLUMNS, node: renderRow(r), height: 1 })),
+    ...rows.map((r) => ({ key: rowLayoutId(r.id), x: 0, y: r.y, w: DASHBOARD_GRID_COLUMNS, node: renderRow(r), height: 1 })),
     ...visiblePanels.map((p) => ({ key: p.id, x: p.x, y: p.y, w: p.w, node: renderCard(p), height: p.h })),
   ].sort((a, b) => a.y - b.y || a.x - b.x);
 
@@ -486,7 +504,7 @@ export function GridDashboardView({
     <div>
       <Breadcrumbs
         className="print:hidden"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: dash.name }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: dash.name }]}
       />
       <div className="flex items-center gap-1 mb-1 flex-wrap">
         <h1 className="text-lg font-semibold">{dash.name}</h1>
@@ -497,7 +515,7 @@ export function GridDashboardView({
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
             {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
-            {canEdit && (
+            {canChange && (
               <AutoRefreshSelect
                 className="print:hidden"
                 value={(dash.refreshSeconds ?? 0) * 1000}
@@ -527,7 +545,19 @@ export function GridDashboardView({
               </ButtonGroup>
             </>
           )}
-          {canEdit && (
+          {canEdit && !canChange && (
+            <Button
+              size="sm"
+              variant="secondary"
+              className="print:hidden"
+              aria-label="Duplicate this dashboard"
+              title="Duplicate this dashboard"
+              onClick={() => setDuplicating(true)}
+            >
+              <Copy className="size-3.5" />
+            </Button>
+          )}
+          {canChange && (
             <ButtonGroup className="print:hidden">
               <Button
                 size="sm"
@@ -540,15 +570,17 @@ export function GridDashboardView({
                 <Settings2 className="size-3.5" />
               </Button>
               {editMode ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="Duplicate this dashboard"
-                  title="Duplicate this dashboard"
-                  onClick={() => setDuplicating(true)}
-                >
-                  <Copy className="size-3.5" />
-                </Button>
+                canEdit && (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    aria-label="Duplicate this dashboard"
+                    title="Duplicate this dashboard"
+                    onClick={() => setDuplicating(true)}
+                  >
+                    <Copy className="size-3.5" />
+                  </Button>
+                )
               ) : (
                 <Button
                   size="sm"
@@ -564,6 +596,16 @@ export function GridDashboardView({
           )}
           {editMode && (
             <ButtonGroup className="print:hidden">
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label="Discard draft"
+                title="Discard draft and go back to the saved dashboard"
+                disabled={saving || !layoutDirty}
+                onClick={discardDraft}
+              >
+                <Undo2 className="size-3.5" />
+              </Button>
               <Button size="sm" variant="secondary" onClick={() => exitEditMode(false)}>
                 Cancel
               </Button>
@@ -579,10 +621,14 @@ export function GridDashboardView({
         <div className="flex items-center gap-3 mb-5 flex-wrap">
           {variables.map((v) => (
             <div key={v.name} className="flex items-center gap-1.5">
-              <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                {v.label || v.name}
-              </span>
-              <VariableValueControl variable={v} onChange={(patch) => updateVar(v.name, patch)} />
+              <span className="text-[12px] text-muted-foreground">{v.label || v.name}</span>
+              <VariableValueControl
+                variable={v}
+                variables={[...variables, datetime]}
+                dashboardId={dash.id}
+                onChange={(patch) => updateVar(v.name, patch)}
+                onAutofill={(patch) => autofillVar(v.name, patch)}
+              />
             </div>
           ))}
         </div>
@@ -605,7 +651,7 @@ export function GridDashboardView({
           <GridLayout
             width={width}
             layout={layout}
-            gridConfig={{ cols: GRID_COLUMNS, rowHeight: 40, margin: [8, 8], containerPadding: [0, 0] }}
+            gridConfig={{ cols: DASHBOARD_GRID_COLUMNS, rowHeight: 40, margin: [8, 8], containerPadding: [0, 0] }}
             dragConfig={{ enabled: editMode, handle: ".drag-handle" }}
             resizeConfig={{ enabled: editMode }}
             onLayoutChange={onLayoutChange}
@@ -645,15 +691,9 @@ export function GridDashboardView({
         defaultName={`${dash.name} (copy)`}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
-        defaultTeamIds={dash.teamIds}
         submitLabel="Duplicate"
-        onSubmit={async ({ name, tags, shared, teamIds }) => {
-          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, {
-            name,
-            tags,
-            shared,
-            teamIds,
-          });
+        onSubmit={async ({ name, tags, shared, teams }) => {
+          const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, { name, tags, shared, teams });
           qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;
         }}

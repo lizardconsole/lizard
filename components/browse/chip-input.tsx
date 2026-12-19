@@ -35,7 +35,7 @@ export function ChipInput({ value, onChange, name, id }: ChipInputProps) {
           <button
             type="button"
             onClick={() => onChange(JSON.stringify(items.filter((_, j) => j !== i)))}
-            style={{ color: "var(--muted-foreground-faint)" }}
+            className="text-muted-foreground-faint"
           >
             <X className="size-3" />
           </button>

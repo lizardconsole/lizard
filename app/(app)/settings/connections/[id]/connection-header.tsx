@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, ChevronLeft, Copy, Eraser, Lock, MoreHorizontal, Pencil, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, RefreshCw, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import {
@@ -17,8 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
-import { invalidateConnections } from "@/components/connections/use-connections";
-import { useConnectionSchemas } from "@/components/browse/use-connection-schemas";
+import { invalidateConnections } from "@/components/connections/hooks";
+import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth } from "@/components/auth-context";
 import { useCurrentLocation } from "@/hooks/redirect";
@@ -27,7 +28,7 @@ import { request } from "@/lib/request";
 import { search } from "@/lib/query-string";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import type { ConnectionRow } from "../../connection-form-state";
-import { useConnections } from "../../use-connections";
+import { useConnections } from "../../hooks";
 import { ConnectionStatusBadges, ConnectionStatusFailure } from "../connections-tab";
 
 interface ConnectionHeaderProps {
@@ -56,31 +57,30 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
     },
   });
 
+  const refreshMutation = useMutation({
+    mutationFn: () => request.post(`/api/settings/connections/${connection.id}/refresh`, {}),
+    onSuccess: () => {
+      useConnectionSchemas.invalidate(qc);
+      qc.invalidateQueries({ queryKey: ["schema-meta"] });
+      qc.invalidateQueries({ queryKey: ["table-meta"] });
+      qc.invalidateQueries({ queryKey: ["connection-catalog"] });
+      toast.success("Tables refreshed");
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Refresh failed"),
+  });
+
   return (
     <div>
-      <Link
-        href="/settings/connections"
-        className="mb-2 inline-flex items-center gap-1 text-[12.5px] hover:underline"
-        style={{ color: "var(--muted-foreground)" }}
-      >
-        <ChevronLeft className="size-3.5" />
-        Connections
-      </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
-          <div
-            className="shrink-0 grid place-items-center size-11 rounded-lg border"
-            style={{ borderColor: "var(--border)", background: "var(--muted)" }}
-          >
+          <div className="shrink-0 grid place-items-center size-11 rounded-lg border border-border bg-muted">
             <EngineIcon engine={connection.engine} className="size-6" />
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h2 className="text-lg font-semibold">{connection.label}</h2>
               {connection.label !== connection.name && (
-                <span className="text-[13px] code" style={{ color: "var(--muted-foreground-faint)" }}>
-                  {connection.name}
-                </span>
+                <span className="text-[13px] code text-muted-foreground-faint">{connection.name}</span>
               )}
             </div>
             <div className="flex items-center gap-2 flex-wrap mt-1.5">
@@ -106,15 +106,11 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
               </div>
             )}
             {!connection.disabled && <ConnectionStatusFailure id={connection.id} />}
-            {connection.description && (
-              <p className="mt-2 max-w-2xl text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-                {connection.description}
-              </p>
-            )}
+            {connection.description && <p className="mt-2 max-w-2xl text-[13px] text-muted-foreground">{connection.description}</p>}
           </div>
         </div>
 
-        <ButtonGroup className="shrink-0">
+        <ButtonGroup className="shrink-0 ml-auto">
           <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
             <ArrowUpRight /> Browse data
           </Button>
@@ -149,6 +145,9 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
                 <DropdownMenuLabel>Inspect</DropdownMenuLabel>
                 <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
                   <ScrollText /> Audit log
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={refreshMutation.isPending} onClick={() => refreshMutation.mutate()}>
+                  <RefreshCw /> Refresh tables
                 </DropdownMenuItem>
               </DropdownMenuGroup>
               {isAdmin && (

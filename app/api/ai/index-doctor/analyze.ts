@@ -13,10 +13,10 @@ import type {
   TableInfo,
 } from "@/lib/types";
 import {
-  LLM_INDEX_DOCTOR_BATCH_CHARS,
-  LLM_INDEX_DOCTOR_BATCH_QUERIES,
+  LLM_INDEX_DOCTOR_BATCH_CHAR_BUDGET,
+  LLM_INDEX_DOCTOR_BATCH_SIZE,
   LLM_INDEX_DOCTOR_CONCURRENCY,
-  LLM_TEMPERATURE_DEFAULT,
+  LLM_DEFAULT_TEMPERATURE,
 } from "@/config";
 import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -193,7 +193,7 @@ async function analyzeBatch({ work, batch }: BatchJob, signal: AbortSignal): Pro
   const result = await generateText({
     model: getAiModel(),
     abortSignal: signal,
-    temperature: LLM_TEMPERATURE_DEFAULT,
+    temperature: LLM_DEFAULT_TEMPERATURE,
     system: INDEX_DOCTOR_SYSTEM,
     prompt: indexDoctorPrompt(work.conn, tablesToDbml(tables, rowNotes(tables)), batch),
     tools: {
@@ -227,7 +227,7 @@ async function prepareConnection(conn: ConnectionConfig, panels: Panel[]): Promi
     conn,
     tables: catalog.schemas.flatMap((s) => s.tables),
     groups: new Map(groups.map((g) => [g.id, g])),
-    batches: batchQueryGroups(groups, { maxQueries: LLM_INDEX_DOCTOR_BATCH_QUERIES, maxChars: LLM_INDEX_DOCTOR_BATCH_CHARS }),
+    batches: batchQueryGroups(groups, { maxQueries: LLM_INDEX_DOCTOR_BATCH_SIZE, maxChars: LLM_INDEX_DOCTOR_BATCH_CHAR_BUDGET }),
     reported: [],
     done: 0,
     failed: 0,

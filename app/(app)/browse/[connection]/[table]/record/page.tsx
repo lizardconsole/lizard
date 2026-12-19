@@ -7,9 +7,7 @@ import { Link } from "@/components/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
-import { useLiveUpdates } from "@/components/browse/use-live-updates";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
-import { supportsSchemas } from "@/lib/types";
 import { dataApiUrl } from "@/components/browse/data-api";
 import type { FkLabels } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
@@ -21,10 +19,12 @@ import { ReferenceHoverPreview } from "@/components/browse/reference-hover-previ
 import { DataGrid } from "@/components/browse/data-grid";
 import { JsonView, JsonSyntax } from "@/components/browse/json-view";
 import { DocumentTree } from "@/components/browse/document-tree";
+import { CopyButton } from "@/components/copy-button";
 import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
 import {
+  useLiveUpdates,
   useSchemaParam,
   tableHref,
   recordHref,
@@ -32,7 +32,7 @@ import {
   recordNewHref,
   type ColumnTarget,
   type TableTarget,
-} from "@/components/browse/use-schema-param";
+} from "@/components/browse/hooks";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
@@ -58,7 +58,8 @@ import { usePermission } from "@/hooks/permission";
 import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import type { ColumnOverride } from "@/lib/types";
 import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
-import { useConnectionTableParams } from "../use-connection-table-params";
+import { parseCsvLine } from "@/lib/csv";
+import { useConnectionTableParams } from "../hooks";
 
 interface RecordResponse {
   row: Record<string, unknown>;
@@ -149,13 +150,7 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
       </div>
       {children}
       <Dialog open={expanded} onOpenChange={(o) => setExpand({ expand: o ? expandKey : null })}>
-        <DialogContent
-          resizable
-          width="min(90vw, 1100px)"
-          height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl"
-          style={{ background: "var(--card)" }}
-        >
+        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{title}</DialogTitle>
             {subtitle && (
@@ -174,11 +169,11 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
 
-interface CopyButtonProps {
+interface CopyValueButtonProps {
   text: string;
 }
 
-function CopyButton({ text }: CopyButtonProps) {
+function CopyValueButton({ text }: CopyValueButtonProps) {
   const [copyState, copy] = useCopy({ resetMs: 1200 });
   return (
     <button
@@ -224,26 +219,23 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
         <Maximize2 className="size-3" />
       </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent
-          resizable
-          width="min(90vw, 1100px)"
-          height="min(60vh, 640px)"
-          className="flex flex-col gap-0 rounded-xl"
-          style={{ background: "var(--card)" }}
-        >
+        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
           <div className="flex items-center gap-2 mb-4 pr-6">
             <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
             <span className="tag code" style={{ fontSize: 10 }}>
               json
             </span>
             <span className="flex-1" />
-            <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-              {raw ? "Show structured" : "Show raw JSON"}
-            </Button>
+            <ButtonGroup>
+              <CopyButton text={pretty} />
+              <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
+                {raw ? "Show structured" : "Show raw JSON"}
+              </Button>
+            </ButtonGroup>
           </div>
           <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
             {raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap" style={{ color: "var(--foreground)" }}>
+              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
                 <JsonSyntax text={pretty} />
               </pre>
             ) : isContainer(parsed, false) ? (
@@ -312,6 +304,14 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     );
   }
 
+  if (cm.widget === "csv") {
+    return (
+      <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
+        <DocumentTree value={parseCsvLine(String(value))} expandAll={false} />
+      </div>
+    );
+  }
+
   if (isBooleanField(cm.widget, value)) {
     return <BooleanValue value={!f.muted} variant="pill" className="mt-0.5" />;
   }
@@ -327,7 +327,7 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
   if ((cm.widget === "date" || cm.widget === "datetime") && !f.icon) {
     return (
       <div className={`flex items-center gap-1.5 tabular-nums ${size}`}>
-        <CalendarDays className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+        <CalendarDays className="size-3.5 shrink-0 text-muted-foreground-faint" />
         {f.text}
       </div>
     );
@@ -406,8 +406,7 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
     <div
       data-name={cm.col.name}
       data-type={cm.col.udtName}
-      className={`group min-w-0 border-b py-2.5 ${wide ? "sm:col-span-2" : ""}`}
-      style={{ borderColor: "var(--border)" }}
+      className={`group min-w-0 border-b border-border py-2.5 ${wide ? "sm:col-span-2" : ""}`}
     >
       <div
         className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide mb-1"
@@ -423,7 +422,7 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
         {(copyText || cm.widget === "json" || onSettings) && (
           <span className="ml-auto flex items-center gap-0.5">
             {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
-            {copyText && <CopyButton text={copyText} />}
+            {copyText && <CopyValueButton text={copyText} />}
             {onSettings && (
               <button
                 type="button"
@@ -546,11 +545,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
       {editing ? (
         <>
           <Textarea className="code w-full" rows={10} value={text} onChange={(e) => setText(e.target.value)} />
-          {err && (
-            <p className="text-[12px] mt-1" style={{ color: "var(--destructive)" }}>
-              {err}
-            </p>
-          )}
+          {err && <p className="text-[12px] mt-1 text-destructive">{err}</p>}
           <Button size="sm" className="mt-2" disabled={save.isPending} onClick={() => save.mutate()}>
             {save.isPending ? "Saving…" : "Save HTML"}
           </Button>
@@ -558,9 +553,7 @@ function HtmlCard({ meta, row, pk, column }: HtmlCardProps) {
       ) : !value ? (
         <NullValue className="text-[13px]" />
       ) : raw ? (
-        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin" style={{ color: "var(--foreground)" }}>
-          {value}
-        </pre>
+        <pre className="code text-[12px] whitespace-pre-wrap max-h-96 overflow-auto scrollbar-thin text-foreground">{value}</pre>
       ) : (
         <ShadowDom html={value} className="block max-h-96 overflow-auto scrollbar-thin" />
       )}
@@ -617,11 +610,9 @@ function BelongsToCard({ title, target, value }: BelongsToCardProps) {
       {value == null ? (
         <NullValue className="text-[13px]">∅ not linked</NullValue>
       ) : error ? (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {(error as Error).message}
-        </p>
+        <p className="text-[13px] text-destructive">{(error as Error).message}</p>
       ) : !data || !targetMeta ? (
-        <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
+        <div className="h-16 rounded animate-pulse bg-border" />
       ) : (
         <FieldList meta={targetMeta} row={data.row} fkLabels={data.fkLabels} />
       )}
@@ -705,15 +696,11 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
         ]}
       >
         {error ? (
-          <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-            {(error as Error).message}
-          </p>
+          <p className="text-[13px] text-destructive">{(error as Error).message}</p>
         ) : !data ? (
-          <div className="h-16 rounded animate-pulse" style={{ background: "var(--border)" }} />
+          <div className="h-16 rounded animate-pulse bg-border" />
         ) : data.rows.length === 0 ? (
-          <p className="text-[13px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            No related rows.
-          </p>
+          <p className="text-[13px] text-muted-foreground-faint">No related rows.</p>
         ) : (
           <>
             <DataGrid
@@ -754,7 +741,7 @@ function HasManyCard({ source, fkColumn, value }: HasManyCardProps) {
               maxHeight="calc(100vh - 400px)"
             />
             {data.total != null && data.total > data.rows.length && (
-              <p className="text-[12px] mt-1.5" style={{ color: "var(--muted-foreground-faint)" }}>
+              <p className="text-[12px] mt-1.5 text-muted-foreground-faint">
                 showing {data.rows.length} of {data.total}
               </p>
             )}
@@ -824,12 +811,6 @@ function RecordView() {
       duplicateFromPk: pk,
       redirect,
     });
-  const editHere = () => {
-    if (meta) router.push(editHrefFor(meta));
-  };
-  const duplicateHere = () => {
-    if (meta) router.push(duplicateHrefFor(meta));
-  };
   const { data, error } = useQuery<RecordResponse>({
     queryKey: recordQueryKey({ connection: params.connection, schema, table: params.table, pk }),
     queryFn: async () => {
@@ -904,7 +885,7 @@ function RecordView() {
       if (!fkColumn || isPattern(fromSchema) || isPattern(v.fromTable)) continue;
       hasMany.push({
         connection: v.fromConnectionName,
-        schema: supportsSchemas(v.fromConnectionEngine) ? fromSchema : undefined,
+        schema: v.fromHasSchemas ? fromSchema : undefined,
         table: v.fromTable,
         fkColumn,
         sourceConstants: v.constants.filter((c) => c.side === "source"),
@@ -913,18 +894,8 @@ function RecordView() {
     return { belongsTo, hasMany, manyToMany };
   }, [meta, schemaMeta, params]);
 
-  if (!meta || !schemaMeta)
-    return (
-      <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-        Loading…
-      </div>
-    );
-  if (error)
-    return (
-      <div className="text-[13px]" style={{ color: "var(--destructive)" }}>
-        {(error as Error).message}
-      </div>
-    );
+  if (!meta || !schemaMeta) return <div className="text-[13px] text-muted-foreground">Loading…</div>;
+  if (error) return <div className="text-[13px] text-destructive">{(error as Error).message}</div>;
 
   const row = data?.row;
   const htmlColumns = meta.columns.filter((c) => c.widget === "html" && !c.hidden);
@@ -983,28 +954,22 @@ function RecordView() {
       {!row ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Card className="sm:col-span-2 p-4">
-            <div className="h-3.5 w-28 rounded animate-pulse mb-4" style={{ background: "var(--input)" }} />
+            <div className="h-3.5 w-28 rounded animate-pulse mb-4 bg-input" />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4">
               {[55, 40, 70, 35, 60, 45, 65, 50].map((w, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
-                  <div className="h-2.5 rounded animate-pulse" style={{ background: "var(--border)", width: "38%" }} />
-                  <div
-                    className="h-3.5 rounded animate-pulse"
-                    style={{
-                      background: "var(--input)",
-                      width: `${w}%`,
-                    }}
-                  />
+                  <div className="h-2.5 w-[38%] rounded animate-pulse bg-border" />
+                  <div className="h-3.5 rounded animate-pulse bg-input" style={{ width: `${w}%` }} />
                 </div>
               ))}
             </div>
           </Card>
           {[68, 52].map((w, i) => (
             <Card key={i} className="p-4">
-              <div className="h-3.5 rounded animate-pulse mb-3" style={{ background: "var(--input)", width: `${w}%` }} />
+              <div className="h-3.5 rounded animate-pulse mb-3 bg-input" style={{ width: `${w}%` }} />
               <div className="flex flex-col gap-2">
                 {[80, 60, 70].map((fw, fi) => (
-                  <div key={fi} className="h-3 rounded animate-pulse" style={{ background: "var(--border)", width: `${fw}%` }} />
+                  <div key={fi} className="h-3 rounded animate-pulse bg-border" style={{ width: `${fw}%` }} />
                 ))}
               </div>
             </Card>
@@ -1023,12 +988,12 @@ function RecordView() {
                       {
                         label: "Edit record",
                         icon: <Pencil className="size-3.5" />,
-                        onClick: editHere,
+                        href: editHrefFor(meta),
                       },
                       {
                         label: "Duplicate",
                         icon: <Copy />,
-                        onClick: duplicateHere,
+                        href: duplicateHrefFor(meta),
                       },
                     ]
                   : []
@@ -1086,13 +1051,7 @@ function RecordView() {
 
 export default function RecordPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          Loading…
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="text-[13px] text-muted-foreground">Loading…</div>}>
       <RecordView />
     </Suspense>
   );

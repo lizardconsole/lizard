@@ -6,7 +6,7 @@ import type { SchemaDetail, TableInfo } from "@/lib/types";
 import type { ConnectionOption } from "@/lib/metadata/connection";
 
 process.env.LIZARD_TABLE_SSR_MAX_COLUMNS = "3";
-process.env.LIZARD_TABLE_SSR_TIMEOUT_MS = "50";
+process.env.LIZARD_TABLE_SSR_TIMEOUT = "50";
 
 vi.mock("@/lib/introspect/schema-detail", () => ({ loadSchemaDetail: vi.fn() }));
 vi.mock("@/lib/auth/connection-option", () => ({ loadConnectionOption: vi.fn() }));
@@ -17,7 +17,16 @@ const { hydrateTable } = await import("@/app/(app)/browse/[connection]/[table]/h
 const { connectionByNameKey, schemaMetaKey } = await import("@/lib/query-keys");
 
 const user = { id: "u1" } as User;
-const option: ConnectionOption = { id: "c1", name: "main", label: "Main", engine: "postgres", database: "app", tags: [], canWrite: true };
+const option: ConnectionOption = {
+  id: "c1",
+  name: "main",
+  label: "Main",
+  engine: "postgres",
+  database: "app",
+  tags: [],
+  canWrite: true,
+  hasSchemas: true,
+};
 
 function detail(columnCount: number): SchemaDetail {
   const columns = range(0, columnCount).map((i) => ({ name: `c${i}` }));

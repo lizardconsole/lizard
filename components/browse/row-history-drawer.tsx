@@ -4,7 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/button";
 import { JsonView } from "@/components/browse/json-view";
-import { useRowHistory } from "./use-row-history";
+import { useRowHistory } from "./hooks";
 import type { TableMeta } from "./use-table-meta";
 
 export interface RowHistoryDrawerProps {
@@ -32,36 +32,21 @@ export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: Ro
           </SheetDescription>
         </SheetHeader>
         <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin px-4 pb-4 space-y-3">
-          {isLoading && (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              Loading…
-            </p>
-          )}
-          {!isLoading && rows.length === 0 && (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              No history yet.
-            </p>
-          )}
+          {isLoading && <p className="text-[13px] text-muted-foreground">Loading…</p>}
+          {!isLoading && rows.length === 0 && <p className="text-[13px] text-muted-foreground">No history yet.</p>}
           {rows.map((rev) => (
             <div key={rev.id} className="rounded-md border p-3 space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-[12px]">
                   <span className="tag capitalize">{rev.action}</span>
-                  <span style={{ color: "var(--muted-foreground)" }}>rev {rev.revision}</span>
+                  <span className="text-muted-foreground">rev {rev.revision}</span>
                 </div>
-                <span className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                  {rev.createdAt}
-                </span>
+                <span className="text-[11px] text-muted-foreground-faint">{rev.createdAt}</span>
               </div>
-              <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
-                {rev.actor}
-              </div>
+              <div className="text-[11px] text-muted-foreground-faint">{rev.actor}</div>
               {rev.data && (
                 <details className="group text-[12px]">
-                  <summary
-                    className="flex items-center justify-between gap-2 cursor-pointer list-none"
-                    style={{ color: "var(--muted-foreground)" }}
-                  >
+                  <summary className="flex items-center justify-between gap-2 cursor-pointer list-none text-muted-foreground">
                     <span className="flex items-center gap-1">
                       <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" />
                       Data

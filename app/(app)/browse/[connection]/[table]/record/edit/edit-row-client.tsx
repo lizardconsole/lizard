@@ -3,9 +3,8 @@
 import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTableMeta } from "@/components/browse/use-table-meta";
-import { useFreshRow } from "@/components/browse/use-fresh-row";
+import { useFreshRow, useSchemaParam, tableHref, recordNewHref } from "@/components/browse/hooks";
 import { RowEditorForm } from "@/components/browse/row-editor";
-import { useSchemaParam, tableHref, recordNewHref } from "@/components/browse/use-schema-param";
 import { useCurrentLocation, useRedirect, useRedirectTarget } from "@/hooks/redirect";
 import { Link } from "@/components/link";
 import { Copy, X } from "lucide-react";
@@ -14,7 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/button";
 import { cn } from "@/lib/utils";
-import { useConnectionTableParams } from "../../use-connection-table-params";
+import { useConnectionTableParams } from "../../hooks";
 
 function EditRowView() {
   const params = useConnectionTableParams();
@@ -93,7 +92,7 @@ function EditRowView() {
       ) : error || !pk || !row ? (
         <Card>
           <CardContent>
-            <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
+            <p className="text-[13px] text-destructive">
               {error instanceof Error ? error.message : "Couldn't load this row — it may have been deleted since you last saw it."}
             </p>
           </CardContent>
@@ -122,13 +121,7 @@ function EditRowView() {
 
 export function EditRowPageClient() {
   return (
-    <Suspense
-      fallback={
-        <div className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          Loading…
-        </div>
-      }
-    >
+    <Suspense fallback={<div className="text-[13px] text-muted-foreground">Loading…</div>}>
       <EditRowView />
     </Suspense>
   );

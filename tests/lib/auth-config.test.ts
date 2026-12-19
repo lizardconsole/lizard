@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseAuthSettings, parseSSOUrl } from "@/config/auth";
+import { DEFAULT_SESSION_TTL_DAYS, parseAuthSettings, parseSSOUrl } from "@/config/auth";
 import { env } from "@/config/env";
 import { safeReturnPath } from "@/lib/auth/oidc";
 import { parseRoleClaim } from "@/lib/auth/sso-roles";
@@ -66,6 +66,12 @@ describe("parseAuthSettings", () => {
   });
 });
 
+describe("session TTL defaults", () => {
+  it("varies by sign-in method", () => {
+    expect(DEFAULT_SESSION_TTL_DAYS).toEqual({ password: 30, sso: 1 });
+  });
+});
+
 describe("safeReturnPath", () => {
   it("keeps same-origin paths", () => {
     expect(safeReturnPath("/dashboards/1?tab=x#top")).toBe("/dashboards/1?tab=x#top");
@@ -85,20 +91,113 @@ describe("safeReturnPath", () => {
 });
 
 describe("env.oneOf", () => {
-  const MODES = ["password", "sso", "hybrid"] as const;
+  const MODES = new Set(["password", "sso", "hybrid"] as const);
 
-  it("returns the matching option case-insensitively, or the fallback when unset", () => {
-    process.env.TEST_ONE_OF = " Hybrid ";
+  it("returns the matching option, or the fallback when unset", () => {
+    process.env.TEST_ONE_OF = "hybrid";
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBe("hybrid");
+    process.env.TEST_ONE_OF = " hybrid";
+    expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('(got " hybrid")');
     delete process.env.TEST_ONE_OF;
     expect(env.oneOf("TEST_ONE_OF", MODES)).toBeUndefined();
     expect(env.oneOf("TEST_ONE_OF", MODES, "password")).toBe("password");
   });
 
-  it("throws on a value outside the options", () => {
+  it("throws on a value outside the options, including a different case", () => {
     process.env.TEST_ONE_OF = "saml";
     expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('TEST_ONE_OF must be one of password, sso, hybrid (got "saml")');
+    process.env.TEST_ONE_OF = "Hybrid";
+    expect(() => env.oneOf("TEST_ONE_OF", MODES)).toThrow('(got "Hybrid")');
     delete process.env.TEST_ONE_OF;
+  });
+});
+
+describe("env", () => {
+  it("uses the fallback only when the setting is missing, and returns the value as written", () => {
+    delete process.env.TEST_EMPTY;
+    expect(env("TEST_EMPTY", "fallback")).toBe("fallback");
+    process.env.TEST_EMPTY = "  value  ";
+    expect(env("TEST_EMPTY", "fallback")).toBe("  value  ");
+    process.env.TEST_EMPTY = "";
+    expect(env("TEST_EMPTY", "fallback")).toBe("");
+    delete process.env.TEST_EMPTY;
+  });
+
+  it("rejects an empty value where a number, switch or choice is expected", () => {
+    process.env.TEST_EMPTY = "";
+    expect(() => env.int("TEST_EMPTY", 5)).toThrow('TEST_EMPTY must be a whole number (got "")');
+    expect(() => env.number("TEST_EMPTY", 5)).toThrow('TEST_EMPTY must be a number (got "")');
+    expect(() => env.bool("TEST_EMPTY")).toThrow('TEST_EMPTY must be true, false, 1 or 0 (got "")');
+    expect(() => env.oneOf("TEST_EMPTY", new Set(["a", "b"]))).toThrow('(got "")');
+    delete process.env.TEST_EMPTY;
+  });
+
+  it("accepts numbers only as plainly written, without spaces", () => {
+    process.env.TEST_NUM = "1500";
+    expect(env.int("TEST_NUM", 0)).toBe(1500);
+    process.env.TEST_NUM = "0.2";
+    expect(env.number("TEST_NUM", 0)).toBe(0.2);
+    for (const bad of [" 1500", "1500 ", "01500", "1e3", "+5"]) {
+      process.env.TEST_NUM = bad;
+      expect(() => env.int("TEST_NUM", 0)).toThrow(`TEST_NUM must be a whole number (got "${bad}")`);
+    }
+    delete process.env.TEST_NUM;
+  });
+});
+
+describe("env.array", () => {
+  it("splits on commas exactly as written", () => {
+    process.env.TEST_LIST = "import,export";
+    expect(env.array("TEST_LIST", [])).toEqual(["import", "export"]);
+    process.env.TEST_LIST = "import, export";
+    expect(env.array("TEST_LIST", [])).toEqual(["import", " export"]);
+    delete process.env.TEST_LIST;
+    expect(env.array("TEST_LIST", ["x"])).toEqual(["x"]);
+  });
+
+  it("keeps empty items as written", () => {
+    process.env.TEST_LIST = "import,,export";
+    expect(env.array("TEST_LIST", [])).toEqual(["import", "", "export"]);
+    process.env.TEST_LIST = "";
+    expect(env.array("TEST_LIST", ["x"])).toEqual([""]);
+    expect(() => env.array.oneOf("TEST_LIST", new Set(["import"]), [])).toThrow('(got "")');
+    delete process.env.TEST_LIST;
+  });
+
+  it("checks items against the choices with array.oneOf", () => {
+    process.env.TEST_LIST = "import, export";
+    expect(() => env.array.oneOf("TEST_LIST", new Set(["import", "export"]), [])).toThrow(
+      'TEST_LIST may only list import, export (got " export")',
+    );
+    delete process.env.TEST_LIST;
+  });
+});
+
+describe("env.str.lower", () => {
+  it("returns a lowercase value, or the fallback when unset", () => {
+    process.env.TEST_LOWER = "lizard_tz";
+    expect(env.str.lower("TEST_LOWER", "x")).toBe("lizard_tz");
+    delete process.env.TEST_LOWER;
+    expect(env.str.lower("TEST_LOWER", "x")).toBe("x");
+  });
+
+  it("throws when the value has uppercase letters", () => {
+    process.env.TEST_LOWER = "Admin@Lizard.local";
+    expect(() => env.str.lower("TEST_LOWER", "x")).toThrow('TEST_LOWER must be lowercase (got "Admin@Lizard.local")');
+    delete process.env.TEST_LOWER;
+  });
+});
+
+describe("env.bool", () => {
+  it("reads true, false, 1 and 0, and throws on anything else", () => {
+    process.env.TEST_BOOL = "true";
+    expect(env.bool("TEST_BOOL")).toBe(true);
+    process.env.TEST_BOOL = "0";
+    expect(env.bool("TEST_BOOL", true)).toBe(false);
+    process.env.TEST_BOOL = "yes";
+    expect(() => env.bool("TEST_BOOL")).toThrow('TEST_BOOL must be true, false, 1 or 0 (got "yes")');
+    delete process.env.TEST_BOOL;
+    expect(env.bool("TEST_BOOL", true)).toBe(true);
   });
 });
 

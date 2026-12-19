@@ -6,6 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ColumnOverride, ConnectionConfig } from "@/lib/types";
 import { formatFileOptions } from "@/lib/connection-files";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 const metadata = vi.hoisted(() => ({
   overrides: [] as ColumnOverride[],
@@ -82,7 +83,7 @@ async function changeOverrides(connectionId: string, overrides: ColumnOverride[]
   metadata.overrides = overrides;
   for (const listener of metadata.overrideListeners) listener(connectionId);
   await vi.waitFor(async () => {
-    const catalog = await introspectFile(fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx"));
+    const catalog = await introspectFile(fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx"), { signal: NEVER_ABORTED });
     const sheet = catalog.schemas[0]!.tables.find((t) => t.name === "Sheet 1");
     expect(sheet?.columns.find((c) => c.name === "joined")?.udtName).toBe(overrides.length > 0 ? "date" : "text");
   });
@@ -99,6 +100,7 @@ beforeAll(async () => {
   await mkdir(path.join(root, "csv"));
   await writeFile(path.join(root, "csv", "people.csv"), "id,name,joined\n1,Ann,2024-01-02\n2,Bob,2024-03-04\n");
   await writeFile(path.join(root, "csv", "raw.csv"), "Ann,Delhi\nBob,Pune\n");
+  await writeFile(path.join(root, "csv", "titled.csv"), "Q3 report\nid,name\n1,Ann\n2,Bob\n");
 
   const db = await DuckDBInstance.create(":memory:");
   const session = await db.connect();
@@ -109,6 +111,9 @@ beforeAll(async () => {
   );
   await session.run(
     `COPY (SELECT 'ER00363' AS "Entity", 'INR' AS "Currency Code" UNION ALL SELECT 'ER00301', 'USD') TO '${path.join(root, "xlsx", "text.xlsx")}' (FORMAT xlsx, HEADER true, SHEET 'Expense Report')`,
+  );
+  await session.run(
+    `COPY (SELECT * FROM (VALUES ('Q3 report', NULL, NULL), ('id', 'name', 'city'), ('1', 'Ann', 'Delhi'), ('2', 'Bob', NULL)) t(a, b, c)) TO '${path.join(root, "xlsx", "titled.xlsx")}' (FORMAT xlsx, HEADER false, SHEET 'Report')`,
   );
   session.disconnectSync();
   db.closeSync();
@@ -124,7 +129,7 @@ afterAll(async () => {
 describe("duckdb file connections", () => {
   it("introspects every xlsx sheet as a table with varchar columns", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
-    const catalog = await introspectFile(conn);
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     expect(catalog.schemas).toHaveLength(1);
     expect(catalog.schemas[0]!.name).toBe("main");
     const sheet = catalog.schemas[0]!.tables.find((t) => t.name === "Sheet 1");
@@ -148,17 +153,39 @@ describe("duckdb file connections", () => {
   });
 
   it("keeps the first row as data when the file is marked as having no header", async () => {
-    const csv = fileConnection("raw", "csv/raw.csv", "raw.csv", formatFileOptions({ filename: "raw.csv", header: false }));
+    const csv = fileConnection("raw", "csv/raw.csv", "raw.csv", formatFileOptions({ filename: "raw.csv", headerRow: 0 }));
     const csvRows = await query(csv, "select * from raw");
     expect(csvRows.rows).toHaveLength(2);
     expect(Object.values(csvRows.rows[0]!)).toEqual(["Ann", "Delhi"]);
     closePools("raw");
 
-    const xlsx = fileConnection("text-raw", "xlsx/text.xlsx", "text.xlsx", formatFileOptions({ filename: "text.xlsx", header: false }));
+    const xlsx = fileConnection("text-raw", "xlsx/text.xlsx", "text.xlsx", formatFileOptions({ filename: "text.xlsx", headerRow: 0 }));
     const sheet = await query(xlsx, `select * from "Expense Report"`);
     expect(sheet.rows).toHaveLength(3);
     expect(Object.values(sheet.rows[0]!)).toEqual(["Entity", "Currency Code"]);
     closePools("text-raw");
+  });
+
+  it("takes column names from a later row and skips the rows above it", async () => {
+    const csv = fileConnection("titled-csv", "csv/titled.csv", "titled.csv", formatFileOptions({ filename: "titled.csv", headerRow: 2 }));
+    const csvRows = await query(csv, "select * from titled");
+    expect(csvRows.fields.map((f) => f.name)).toEqual(["id", "name"]);
+    expect(csvRows.rows).toHaveLength(2);
+    closePools("titled-csv");
+
+    const xlsx = fileConnection(
+      "titled-xlsx",
+      "xlsx/titled.xlsx",
+      "titled.xlsx",
+      formatFileOptions({ filename: "titled.xlsx", headerRow: 2 }),
+    );
+    const sheet = await query(xlsx, `select * from "Report"`);
+    expect(sheet.fields.map((f) => f.name)).toEqual(["id", "name", "city"]);
+    expect(sheet.rows).toEqual([
+      { id: "1", name: "Ann", city: "Delhi" },
+      { id: "2", name: "Bob", city: null },
+    ]);
+    closePools("titled-xlsx");
   });
 
   it("selects a sheet by its quoted name", async () => {
@@ -180,7 +207,7 @@ describe("duckdb file connections", () => {
     const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     const sql = `SELECT s.name FROM file_xlsx."Sheet 1" s JOIN file_csv.people p ON p.name = s.name ORDER BY s.name`;
-    const res = await runFederated([xlsx, csv], sql, sql, new AbortController().signal);
+    const res = await runFederated([xlsx, csv], sql, sql, { signal: NEVER_ABORTED });
     expect(res.rows).toEqual([{ name: "Ann" }, { name: "Bob" }]);
   });
 
@@ -188,7 +215,7 @@ describe("duckdb file connections", () => {
     const { runFederated } = await import("@/lib/federation/duckdb");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     for (const sql of ["SELECT count(*) AS n FROM people", "SELECT count(*) AS n FROM file_csv.people"]) {
-      const res = await runFederated([csv], sql, sql, new AbortController().signal);
+      const res = await runFederated([csv], sql, sql, { signal: NEVER_ABORTED });
       expect(res.rows).toEqual([{ n: "2" }]);
     }
   });
@@ -212,14 +239,14 @@ describe("duckdb file connections", () => {
 
   it("introspects a csv as a single table named after the file, which survives a connection rename", async () => {
     const conn = fileConnection("csv", "csv/people.csv", "people.csv");
-    const catalog = await introspectFile(conn);
+    const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
     const [table] = catalog.schemas[0]!.tables;
     expect(table?.name).toBe("people");
     expect(table?.columns.find((c) => c.name === "joined")?.udtName).toBe("date");
 
     closePools("csv");
     const renamed = { ...conn, name: "renamed_people" };
-    const after = await introspectFile(renamed);
+    const after = await introspectFile(renamed, { signal: NEVER_ABORTED });
     expect(after.schemas[0]!.tables.map((t) => t.name)).toEqual(["people"]);
     closePools("csv");
   });

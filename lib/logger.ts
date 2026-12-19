@@ -1,18 +1,11 @@
 import pino from "pino";
 import { APICallError } from "ai";
-
-function envFlag(name: string, fallback = false): boolean {
-  const v = process.env[name];
-  if (v === undefined) return fallback;
-  return v === "1" || v.toLowerCase() === "true";
-}
-
-const pretty = envFlag("LIZARD_LOG_PRETTY", process.env.NODE_ENV !== "production");
+import { LOG_AI_CALLS, LOG_LEVEL, LOG_PRETTY, LOG_QUERIES, LOG_QUERY_PARAMS, SLOW_QUERY_THRESHOLD } from "@/config/logging";
 
 export const logger = pino({
-  level: process.env.LIZARD_LOG_LEVEL ?? "info",
+  level: LOG_LEVEL,
   base: null,
-  ...(pretty
+  ...(LOG_PRETTY
     ? {
         transport: {
           target: "pino-pretty",
@@ -21,10 +14,6 @@ export const logger = pino({
       }
     : {}),
 });
-
-export const logQueries = envFlag("LIZARD_LOG_QUERIES");
-export const logQueryParams = envFlag("LIZARD_LOG_QUERY_PARAMS");
-export const slowQueryMs = Number(process.env.LIZARD_SLOW_QUERY_MS ?? 500);
 
 const dbLog = logger.child({ component: "db" });
 
@@ -66,8 +55,8 @@ export function logQuery(
 ): void {
   const failed = "error" in result;
   const cancelled = failed && isCancellation((result as QueryLogFailure).error);
-  const slow = durationMs >= slowQueryMs;
-  if (!logQueries) {
+  const slow = durationMs >= SLOW_QUERY_THRESHOLD;
+  if (!LOG_QUERIES) {
     if (cancelled) return;
     if (!failed && !slow) return;
   }
@@ -77,7 +66,7 @@ export function logQuery(
     sql: oneLine(sql),
     durationMs: Math.round(durationMs),
   };
-  if (logQueryParams && params?.length) fields.params = params;
+  if (LOG_QUERY_PARAMS && params?.length) fields.params = params;
   if (!failed) fields.rowCount = (result as QueryLogSuccess).rowCount;
 
   if (cancelled) {
@@ -86,15 +75,15 @@ export function logQuery(
     const e = (result as QueryLogFailure).error;
     dbLog.error({ ...fields, err: e instanceof Error ? e.message : String(e) }, "query failed");
   } else if (slow) {
-    dbLog.warn({ ...fields, slowQueryMs }, "slow query");
+    dbLog.warn({ ...fields, slowQueryThreshold: SLOW_QUERY_THRESHOLD }, "slow query");
   } else {
     dbLog.debug(fields, "query");
   }
 }
 
 export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unknown): void {
-  const slow = durationMs >= slowQueryMs;
-  if (!error && !slow && !logQueries) return;
+  const slow = durationMs >= SLOW_QUERY_THRESHOLD;
+  if (!error && !slow && !LOG_QUERIES) return;
   const fields = { ...ctx, durationMs: Math.round(durationMs) };
   if (error) {
     dbLog.error({ ...fields, err: error instanceof Error ? error.message : String(error) }, "connection acquire failed");
@@ -120,8 +109,8 @@ export interface BatchLogFields {
 }
 
 export function logBatch(fields: BatchLogFields): void {
-  const slow = fields.durationMs >= slowQueryMs;
-  if (!logQueries && !slow) return;
+  const slow = fields.durationMs >= SLOW_QUERY_THRESHOLD;
+  if (!LOG_QUERIES && !slow) return;
   const rounded = { ...fields, durationMs: Math.round(fields.durationMs) };
   if (slow) dbLog.warn(rounded, "slow query batch");
   else dbLog.debug(rounded, "query batch");
@@ -147,15 +136,13 @@ export function logAiUsage(ctx: AiUsageContext, usage: AiUsage): void {
   aiLog.info({ ...ctx, ...usage }, "ai usage");
 }
 
-export const logAiCalls = envFlag("LIZARD_LOG_AI_CALLS");
-
 export interface AiCallContext {
   tool: string;
   step: number;
 }
 
 export function logAiCall(ctx: AiCallContext, input: unknown, output: unknown): void {
-  if (!logAiCalls) return;
+  if (!LOG_AI_CALLS) return;
   aiLog.debug({ ...ctx, input, output }, "ai call");
 }
 

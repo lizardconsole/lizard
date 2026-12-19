@@ -240,11 +240,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                       <ColumnFacts col={nativeCol} isUnique={isUnique} reference={nativeMeta?.ref} showComment={false} />
                     </div>
                     {c.virtual && (
-                      <span
-                        className="tag mt-1.5"
-                        style={{ color: "var(--foreground)" }}
-                        title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}
-                      >
+                      <span className="tag mt-1.5 text-foreground" title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}>
                         {meta.engine === "mongo" ? "virtual" : "computed"}
                       </span>
                     )}
@@ -257,7 +253,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
-                      <span className="tag" style={{ color: "var(--foreground)" }} title="Nested Mongo path">
+                      <span className="tag text-foreground" title="Nested Mongo path">
                         virtual
                       </span>
                       {editAction}
@@ -286,7 +282,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                           className="w-full"
                         />
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
                         <label
                           className="flex items-center gap-1"
                           title="Hidden everywhere — grid, kanban/gallery, and the record view/edit pages"
@@ -341,8 +337,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                         {isEnum && (
                           <button
                             type="button"
-                            className="hoverable"
-                            style={{ color: "var(--primary)" }}
+                            className="hoverable text-primary"
                             onClick={() => setDialogParam({ options: c.id || v7() })}
                           >
                             Options{options.length ? ` (${options.length})` : ""}…

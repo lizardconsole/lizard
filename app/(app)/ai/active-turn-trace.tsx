@@ -1,7 +1,7 @@
 "use client";
 
 import { AgentTrace } from "@/components/ai/agent-trace";
-import type { Turn } from "./use-ai-conversation";
+import type { Turn } from "./hooks";
 
 export interface ActiveTurnTraceProps {
   turn?: Turn | undefined;

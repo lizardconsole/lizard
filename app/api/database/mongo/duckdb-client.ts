@@ -1,7 +1,7 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
-import { FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { getDriver } from "@/app/api/database/registry";
 import { quoteIdentifier } from "@/lib/utils";
@@ -22,7 +22,7 @@ export class MongoDuckdbClient implements DBClient {
     if (DUCKDB_TARGET.kind === "server") {
       using server = await openServerSession(DUCKDB_TARGET, opts.signal);
       const label = `mongo connection "${this.conn.name}"`;
-      await server.bounded(attachConnections(server.conn, [this.conn], true), opts.signal, `Timed out attaching ${label}`);
+      await server.bounded(attachConnections(server.conn, [this.conn], true, opts), opts.signal, `Timed out attaching ${label}`);
       await server.bounded(assertAllowedOnServer(server.conn, wrappedSql, [this.conn.name]), opts.signal, `Timed out checking the query`);
       return await server.bounded(
         this.run(server.conn, server.interrupt, wrappedSql, params, opts.signal, true),
@@ -33,7 +33,7 @@ export class MongoDuckdbClient implements DBClient {
 
     const instance = await withTimeout(
       getPooledMongoDuckDBInstance(this.conn),
-      FEDERATED_QUERY_TIMEOUT_MS,
+      FEDERATED_QUERY_TIMEOUT,
       `Timed out attaching mongo connection "${this.conn.name}"`,
       { signal: opts.signal },
     );
@@ -54,7 +54,7 @@ export class MongoDuckdbClient implements DBClient {
     remote: boolean,
   ) {
     const schema = getDriver(this.conn.engine).defaultSchema(this.conn);
-    const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS)]);
+    const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT)]);
     const detach = bindAbort(signal, () => {
       try {
         interrupt();

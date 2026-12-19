@@ -194,10 +194,18 @@ export function todayInZone(timezone: string, at: Date = new Date()): string {
   return format(new TZDate(at, timezone), "yyyy-MM-dd");
 }
 
-export function formatUtcInZone(utc: string, timezone: string): string {
+function parseUtc(utc: string): Date | null {
   const at = new Date(`${utc.replace(" ", "T")}Z`);
-  if (Number.isNaN(at.getTime())) return utc;
-  return format(new TZDate(at, timezone), "yyyy-MM-dd HH:mm:ss");
+  return Number.isNaN(at.getTime()) ? null : at;
+}
+
+export function formatUtcInZone(utc: string, timezone: string): string {
+  const at = parseUtc(utc);
+  return at ? format(new TZDate(at, timezone), "yyyy-MM-dd HH:mm:ss") : utc;
+}
+
+export function utcToIso(utc: string): string {
+  return parseUtc(utc)?.toISOString() ?? utc;
 }
 
 export async function requestTimezone(): Promise<string> {

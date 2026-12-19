@@ -3,14 +3,14 @@ import * as client from "openid-client";
 import { z } from "zod";
 import type { NextResponse } from "next/server";
 import { authSettings, type SSOSettings } from "@/config/auth";
-import { secure } from "./cookie";
+import { COOKIE_SECURE } from "@/config/security";
 import { once } from "@/lib/promise";
 
 export const SSO_FLOW_COOKIE = "lizard_sso_flow";
 
 const SSO_FLOW_PATH = "/api/auth/sso";
 
-const SSO_FLOW_MAX_AGE_S = 600;
+const SSO_FLOW_MAX_AGE_SECONDS = 600;
 
 export const SSO_CALLBACK_PATH = `${SSO_FLOW_PATH}/callback`;
 
@@ -72,14 +72,14 @@ export function setFlowCookie(res: NextResponse, flow: SSOFlow): void {
   res.cookies.set(SSO_FLOW_COOKIE, Buffer.from(JSON.stringify(flow)).toString("base64url"), {
     httpOnly: true,
     sameSite: "lax",
-    secure,
+    secure: COOKIE_SECURE,
     path: SSO_FLOW_PATH,
-    maxAge: SSO_FLOW_MAX_AGE_S,
+    maxAge: SSO_FLOW_MAX_AGE_SECONDS,
   });
 }
 
 export function clearFlowCookie(res: NextResponse): void {
-  res.cookies.set(SSO_FLOW_COOKIE, "", { httpOnly: true, sameSite: "lax", secure, path: SSO_FLOW_PATH, maxAge: 0 });
+  res.cookies.set(SSO_FLOW_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: COOKIE_SECURE, path: SSO_FLOW_PATH, maxAge: 0 });
 }
 
 export function readFlowCookie(value: string | undefined): SSOFlow | null {

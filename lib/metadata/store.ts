@@ -18,8 +18,11 @@ import type {
 import { runMigrations } from "@/migrations";
 import { encrypt, decrypt } from "@/lib/crypto";
 import { memo, invalidateAllMemos, startCacheSync } from "./cache";
-import { lockKeys, placeholders, statement, transaction, type Param, type Row } from "./db";
+import { prefsWrites, flushPrefs } from "./prefs-writes";
+import { transaction, afterCommit, lockKeys, placeholders, type Param, type Row, statement } from "@/lib/metadata";
+import { bus } from "@/lib/bus";
 import { logger } from "@/lib/logger";
+import { PRIVATE_DASHBOARD } from "@/lib/auth/store";
 import {
   CONNECTION_TAGS,
   listTagsInUse,
@@ -32,7 +35,9 @@ import {
   tagsColumn,
 } from "./tags";
 
-export { statement, transaction } from "./db";
+export { statement } from "./statement";
+export { transaction } from "./transaction";
+export { flushPrefs };
 
 interface CountRow {
   n: number;
@@ -46,8 +51,18 @@ interface PrefsRow {
   prefs: string;
 }
 
+interface TablePrefsRow extends PrefsRow {
+  connection_id: string;
+  schema_name: string;
+  table_name: string;
+}
+
 interface ValueRow {
   value: string;
+}
+
+interface PrefRow extends ValueRow {
+  key: string;
 }
 
 interface ConfigRow {
@@ -63,8 +78,10 @@ interface ConnectionIdRow {
 }
 
 export interface OwnedResourceCounts {
-  dashboards: number;
-  savedViews: number;
+  sharedDashboards: number;
+  privateDashboards: number;
+  privateViews: number;
+  privateFilters: number;
 }
 
 interface ColumnHiddenPref {
@@ -118,72 +135,66 @@ function rowToConnection(r: Row): ConnectionConfig {
   };
 }
 
-type ConnectionChangeListener = (connectionId: string) => void;
+const CONNECTION_CHANGE_CHANNEL = "connection-change";
 
-interface ConnectionWatch {
-  fingerprints: Map<string, string> | null;
-  listeners: Set<ConnectionChangeListener>;
-}
-
-const connectionWatch = createGlobal<ConnectionWatch>("metadata.connection.watch", () => ({
-  fingerprints: null,
-  listeners: new Set(),
-}));
-
-export function onConnectionChange(listener: ConnectionChangeListener): void {
-  connectionWatch.listeners.add(listener);
-}
-
-function noticeConnectionChanges(conns: ConnectionConfig[]): void {
-  const next = new Map(conns.map((c) => [c.id, JSON.stringify(c)]));
-  const prev = connectionWatch.fingerprints;
-  connectionWatch.fingerprints = next;
-  if (!prev) return;
-  for (const [id, fingerprint] of prev) {
-    if (next.get(id) === fingerprint) continue;
-    for (const listener of connectionWatch.listeners) {
-      try {
-        listener(id);
-      } catch (err) {
-        logger.warn({ err, connectionId: id }, "connection change listener failed");
-      }
+export function onConnectionChange(listener: (connectionId: string) => void): void {
+  bus.addEventListener(CONNECTION_CHANGE_CHANNEL, (e) => {
+    const connectionId = (e as CustomEvent<string>).detail;
+    try {
+      listener(connectionId);
+    } catch (err) {
+      logger.warn({ err, connectionId }, "connection change listener failed");
     }
-  }
+  });
 }
+
+function emitConnectionChange(connectionId: string): void {
+  afterCommit(() => bus.dispatchEvent(new CustomEvent(CONNECTION_CHANGE_CHANNEL, { detail: connectionId })));
+}
+
+function connectionChanged(connectionId: string): void {
+  invalidateConnections();
+  emitConnectionChange(connectionId);
+}
+
+const CONNECTION_COLUMNS = `c.*, ${tagsColumn(CONNECTION_TAGS, "c")}`;
 
 const allConnections = memo<Promise<ConnectionConfig[]>>(async () => {
-  const rows = await statement(`SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c ORDER BY c.created_at`).all();
-  const conns = rows.map(rowToConnection);
-  noticeConnectionChanges(conns);
-  return conns;
+  const rows = await statement(`SELECT ${CONNECTION_COLUMNS} FROM connections c ORDER BY c.created_at`).all();
+  return rows.map(rowToConnection);
 });
 
-const connectionsByKey = memo<Promise<Map<string, ConnectionConfig>>>(async () => {
-  const all = await allConnections();
-  const byKey = new Map<string, ConnectionConfig>();
-  for (const c of all) byKey.set(c.name.toLowerCase(), c);
-  for (const c of all) byKey.set(c.name, c);
-  for (const c of all) byKey.set(c.id, c);
-  return byKey;
+export const getConnection = memo<Promise<ConnectionConfig | null>, [string]>(async (idOrName) => {
+  const row = await statement(
+    `SELECT ${CONNECTION_COLUMNS} FROM connections c WHERE c.id = ? OR c.name = ? ORDER BY CASE WHEN c.id = ? THEN 0 ELSE 1 END LIMIT 1`,
+  ).get<Row>(idOrName, idOrName, idOrName);
+  return row ? rowToConnection(row) : null;
+});
+
+export const getConnections = memo<Promise<(ConnectionConfig | null)[]>, [string[]]>(async (keys) => {
+  if (keys.length === 0) return [];
+  const list = placeholders(keys.length);
+  const rows = await statement(`SELECT ${CONNECTION_COLUMNS} FROM connections c WHERE c.id IN (${list}) OR c.name IN (${list})`).all(
+    ...keys,
+    ...keys,
+  );
+  const conns = rows.map(rowToConnection);
+  return keys.map((key) => conns.find((c) => c.id === key) ?? conns.find((c) => c.name === key) ?? null);
 });
 
 function invalidateConnections(): void {
   allConnections.invalidate();
-  connectionsByKey.invalidate();
+  getConnection.invalidate();
+  getConnections.invalidate();
 }
 
 export async function listConnections(names?: string[]): Promise<ConnectionConfig[]> {
   const all = await allConnections();
   if (names && names.length > 0) {
     const wanted = new Set(names);
-    const wantedLower = new Set(names.map((n) => n.toLowerCase()));
-    return all.filter((c) => wanted.has(c.name) || wanted.has(c.id) || wantedLower.has(c.name.toLowerCase()));
+    return all.filter((c) => wanted.has(c.name) || wanted.has(c.id));
   }
   return all;
-}
-
-export async function getConnection(idOrName: string): Promise<ConnectionConfig | null> {
-  return (await connectionsByKey()).get(idOrName) ?? null;
 }
 
 export function listConnectionTags(): Promise<string[]> {
@@ -193,9 +204,7 @@ export function listConnectionTags(): Promise<string[]> {
 export async function listConnectionsByTags(tags: string[]): Promise<ConnectionConfig[]> {
   if (tags.length === 0) return allConnections();
   const where = tags.map(() => tagFilterClause(CONNECTION_TAGS, "c")).join(" AND ");
-  const rows = await statement(
-    `SELECT c.*, ${tagsColumn(CONNECTION_TAGS, "c")} FROM connections c WHERE ${where} ORDER BY c.created_at`,
-  ).all(...tags);
+  const rows = await statement(`SELECT ${CONNECTION_COLUMNS} FROM connections c WHERE ${where} ORDER BY c.created_at`).all(...tags);
   return rows.map(rowToConnection);
 }
 
@@ -265,16 +274,17 @@ export async function updateConnection(id: string, input: ConnectionPatch): Prom
     );
     if (provided.tags !== undefined) await setTags(CONNECTION_TAGS, id, merged.tags);
   });
-  invalidateConnections();
+  connectionChanged(id);
   return getConnection(id);
 }
 
 export async function deleteConnection(id: string): Promise<void> {
+  await flushPrefs();
   await transaction(async () => {
     await statement("DELETE FROM team_connections WHERE connection_id = ?").run(id);
     await statement("DELETE FROM connections WHERE id = ?").run(id);
   });
-  invalidateConnections();
+  connectionChanged(id);
 }
 
 function mapVirtualFkRow(r: Row): VirtualFk {
@@ -594,7 +604,9 @@ export async function setUserColumnPref(
   column: string,
   hidden: boolean,
 ): Promise<void> {
-  await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+  await prefsWrites(async () => {
+    await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+  });
 }
 
 export async function setUserColumnPrefs(
@@ -604,7 +616,7 @@ export async function setUserColumnPrefs(
   table: string,
   columns: ColumnHiddenPref[],
 ): Promise<void> {
-  await transaction(async () => {
+  await prefsWrites(async () => {
     for (const c of columns) {
       await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, c.column, c.hidden ? 1 : 0);
     }
@@ -629,6 +641,39 @@ export async function getUserTablePrefs(
   }
 }
 
+export interface UserTableView {
+  connectionId: string;
+  schema: string;
+  table: string;
+  view: string;
+}
+
+export interface TableViewScope {
+  connectionId: string;
+  schema: string;
+}
+
+export async function listUserTableViews(userId: string, scope?: TableViewScope): Promise<UserTableView[]> {
+  const rows = scope
+    ? await statement(
+        `SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs
+           WHERE user_id=? AND connection_id=? AND schema_name=?`,
+      ).all<TablePrefsRow>(userId, scope.connectionId, scope.schema)
+    : await statement(`SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs WHERE user_id=?`).all<TablePrefsRow>(
+        userId,
+      );
+  const views: UserTableView[] = [];
+  for (const row of rows) {
+    try {
+      const view = JSON.parse(row.prefs).viewType;
+      if (typeof view === "string" && view !== "table") {
+        views.push({ connectionId: row.connection_id, schema: row.schema_name, table: row.table_name, view });
+      }
+    } catch {}
+  }
+  return views;
+}
+
 export async function setUserTablePref(
   userId: string,
   connectionId: string,
@@ -637,8 +682,9 @@ export async function setUserTablePref(
   key: string,
   value: unknown,
 ): Promise<void> {
-  await transaction(async () => {
-    await lockKeys(`user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`);
+  const lock = `user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`;
+  await prefsWrites(async () => {
+    await lockKeys(lock);
     const current = await getUserTablePrefs(userId, connectionId, schema, table);
     current[key] = value;
     await statement(
@@ -647,7 +693,7 @@ export async function setUserTablePref(
          ON CONFLICT (user_id, connection_id, schema_name, table_name)
          DO UPDATE SET prefs=excluded.prefs`,
     ).run(userId, connectionId, schema, table, JSON.stringify(current));
-  });
+  }, [lock]);
 }
 
 function parsePrefValue(row: ValueRow | undefined): unknown {
@@ -663,13 +709,25 @@ export async function getUserPref(userId: string, key: string): Promise<unknown>
   return parsePrefValue(await statement("SELECT value FROM user_prefs WHERE user_id=? AND key=?").get<ValueRow>(userId, key));
 }
 
+export async function getUserPrefs(userId: string, keys: readonly string[]): Promise<unknown[]> {
+  if (keys.length === 0) return [];
+  const rows = await statement(`SELECT key, value FROM user_prefs WHERE user_id=? AND key IN (${placeholders(keys.length)})`).all<PrefRow>(
+    userId,
+    ...keys,
+  );
+  const byKey = new Map(rows.map((r) => [r.key, r]));
+  return keys.map((key) => parsePrefValue(byKey.get(key)));
+}
+
 export async function setUserPref(userId: string, key: string, value: unknown): Promise<void> {
-  await statement(
-    `INSERT INTO user_prefs (user_id, key, value)
-       VALUES (?, ?, ?)
-       ON CONFLICT (user_id, key)
-       DO UPDATE SET value=excluded.value`,
-  ).run(userId, key, JSON.stringify(value));
+  await prefsWrites(async () => {
+    await statement(
+      `INSERT INTO user_prefs (user_id, key, value)
+         VALUES (?, ?, ?)
+         ON CONFLICT (user_id, key)
+         DO UPDATE SET value=excluded.value`,
+    ).run(userId, key, JSON.stringify(value));
+  });
 }
 
 export async function getUserConnPref(userId: string, connectionId: string, key: string): Promise<unknown> {
@@ -683,12 +741,14 @@ export async function getUserConnPref(userId: string, connectionId: string, key:
 }
 
 export async function setUserConnPref(userId: string, connectionId: string, key: string, value: unknown): Promise<void> {
-  await statement(
-    `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
-       VALUES (?, ?, ?, ?)
-       ON CONFLICT (user_id, connection_id, key)
-       DO UPDATE SET value=excluded.value`,
-  ).run(userId, connectionId, key, JSON.stringify(value));
+  await prefsWrites(async () => {
+    await statement(
+      `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT (user_id, connection_id, key)
+         DO UPDATE SET value=excluded.value`,
+    ).run(userId, connectionId, key, JSON.stringify(value));
+  });
 }
 
 function rowToComment(r: Row): RecordComment {
@@ -791,11 +851,13 @@ export async function deleteSavedView(id: string): Promise<void> {
 }
 
 export async function countOwnedResources(userId: string): Promise<OwnedResourceCounts> {
-  const [dashboards, savedViews] = await Promise.all([
-    count("SELECT count(*) AS n FROM dashboards WHERE owner_id = ?", userId),
-    count("SELECT count(*) AS n FROM saved_views WHERE owner_id = ?", userId),
+  const [sharedDashboards, privateDashboards, privateViews, privateFilters] = await Promise.all([
+    count(`SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND NOT (${PRIVATE_DASHBOARD})`, userId),
+    count(`SELECT count(*) AS n FROM dashboards WHERE owner_id = ? AND ${PRIVATE_DASHBOARD}`, userId),
+    count("SELECT count(*) AS n FROM explore_views WHERE owner_id = ? AND shared = 0", userId),
+    count("SELECT count(*) AS n FROM saved_views WHERE owner_id = ? AND shared = 0", userId),
   ]);
-  return { dashboards, savedViews };
+  return { sharedDashboards, privateDashboards, privateViews, privateFilters };
 }
 
 export interface CleanupStats {
@@ -987,6 +1049,7 @@ export async function cleanMetadata(opts: CleanupExecutionOptions): Promise<Clea
   const targetIds = connectionIds?.length ? connectionIds : connectionId ? [connectionId] : [];
   const forUser = target === "currentUser" && userId ? userId : null;
 
+  await flushPrefs();
   return transaction(async () => {
     const cleaned: CleanupResult["cleaned"] = {};
     let totalCount = 0;
@@ -1000,6 +1063,7 @@ export async function cleanMetadata(opts: CleanupExecutionOptions): Promise<Clea
           let n = 0;
           if (conn.label || conn.description) {
             await statement("UPDATE connections SET label = NULL, description = NULL WHERE id = ?").run(conn.id);
+            emitConnectionChange(conn.id);
             n += (conn.label ? 1 : 0) + (conn.description ? 1 : 0);
           }
           n += await changes(

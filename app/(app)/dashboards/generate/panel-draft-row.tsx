@@ -17,10 +17,10 @@ export function PanelDraftRow({ draft, onRetry }: PanelDraftRowProps) {
   return (
     <div className="panel px-2.5 py-1.5">
       <div className="flex items-center gap-2 text-[12.5px]">
-        <LayoutGrid className="size-3.5 shrink-0" style={{ color: "var(--muted-foreground-faint)" }} />
+        <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
         <span className="flex-1 min-w-0 truncate">{spec?.title ?? brief.title}</span>
         <PanelProgress status={status} />
-        <span style={{ color: "var(--muted-foreground)" }}>{spec ? blockViewLabel(spec.view) : brief.chartType}</span>
+        <span className="text-muted-foreground">{spec ? blockViewLabel(spec.view) : brief.chartType}</span>
         <span className="tag" style={{ fontSize: 10 }}>
           {brief.w}×{brief.h}
         </span>
@@ -30,11 +30,7 @@ export function PanelDraftRow({ draft, onRetry }: PanelDraftRowProps) {
           </Button>
         )}
       </div>
-      {status === "generating" && activity && (
-        <div className="text-[11.5px] mt-1 truncate" style={{ color: "var(--muted-foreground-faint)" }}>
-          {activity}
-        </div>
-      )}
+      {status === "generating" && activity && <div className="text-[11.5px] mt-1 truncate text-muted-foreground-faint">{activity}</div>}
       {message && (
         <div className="flex items-start gap-1.5 text-[11.5px] mt-1" style={{ color: failed ? "var(--destructive)" : "var(--warning)" }}>
           <TriangleAlert className="size-3.5 shrink-0 mt-px" />

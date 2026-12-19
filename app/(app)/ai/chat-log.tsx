@@ -7,8 +7,7 @@ import { Button } from "@/components/ui/button";
 import { UserMessage } from "./user-message";
 import { AiMessage } from "./ai-message";
 import { ResultCard } from "./result-card";
-import { useScrollToLatest } from "./use-scroll-to-latest";
-import type { Turn } from "./use-ai-conversation";
+import { useScrollToLatest, type Turn } from "./hooks";
 
 export interface ChatLogProps {
   turns: Turn[];
@@ -52,7 +51,7 @@ export function ChatLog({ turns, rerun, updateTurnPlan, onStop }: ChatLogProps) 
                 onStop={onStop}
               />
               {resultOpen && turn.queryRunning && (
-                <div className="flex items-center gap-2 py-2 pl-1 text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+                <div className="flex items-center gap-2 py-2 pl-1 text-[13px] text-muted-foreground">
                   <Loader2 className="size-4 animate-spin" />
                   Running query…
                   <Button variant="ghost" size="sm" onClick={onStop}>

@@ -119,12 +119,7 @@ function ScalarText({ scalar }: ScalarTextProps) {
     <span title={BSON_KIND_LABELS[scalar.kind]} style={{ color: KIND_COLORS[scalar.kind] ?? "var(--foreground)" }}>
       {scalar.kind === "string" ? `"${text}"` : text}
       {long && (
-        <button
-          type="button"
-          className="ml-1.5 font-sans text-[11.5px] hover:underline"
-          style={{ color: "var(--primary)" }}
-          onClick={() => setFull(!full)}
-        >
+        <button type="button" className="ml-1.5 font-sans text-[11.5px] hover:underline text-primary" onClick={() => setFull(!full)}>
           {full ? "show less" : `show all ${scalar.text.length.toLocaleString()} chars`}
         </button>
       )}

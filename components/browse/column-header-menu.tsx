@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Info, Settings } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, ChevronDown, Info, KeyRound, Settings } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -16,6 +17,7 @@ import type { ColumnOverride, SchemaDetail } from "@/lib/types";
 import type { SortDirection } from "./use-grid-state";
 import { ColumnInfoDialog } from "./column-info-dialog";
 import { ColumnSettingsDialog } from "./column-settings-dialog";
+import { useTableKey } from "./table-key";
 import type { ColumnMeta, TableMeta } from "./use-table-meta";
 
 interface ColumnHeaderMenuProps {
@@ -31,6 +33,17 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, sortDirec
   const permission = usePermission();
   const [infoOpen, setInfoOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const tableKey = useTableKey(meta);
+  const name = column.col.name;
+  const key = meta.table.primaryKey;
+  const isKey = key.includes(name);
+
+  async function toggleKey() {
+    const next = isKey ? key.filter((c) => c !== name) : [...key, name];
+    const error = next.length === 0 ? await tableKey.clearKey() : await tableKey.setKey(next);
+    if (error) toast.error(error);
+    else toast.success(next.length === 0 ? "Key removed" : `Key: ${next.join(", ")}`);
+  }
 
   return (
     <>
@@ -62,6 +75,11 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, sortDirec
           {permission.canManage && (
             <>
               <DropdownMenuSeparator />
+              {!meta.hasRealKey && (
+                <DropdownMenuItem disabled={tableKey.saving} onClick={toggleKey}>
+                  <KeyRound /> {isKey ? "Remove from key" : key.length > 0 ? "Add to key" : "Use as key"}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setSettingsOpen(true)}>
                 <Settings /> Settings
               </DropdownMenuItem>

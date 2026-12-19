@@ -3,6 +3,7 @@
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
 import { memo, useState } from "react";
+import { useOnceWhen } from "@/hooks/state";
 import Link from "next/link";
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryFunctionContext } from "@tanstack/react-query";
 import { Pencil, Search, UserPlus, X } from "lucide-react";
@@ -58,7 +59,7 @@ interface RoleBadgeProps {
 
 function RoleBadge({ role }: RoleBadgeProps) {
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+    <span className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground">
       <RoleDot role={role} />
       {ROLE_NAME[role]}
     </span>
@@ -91,8 +92,7 @@ function membershipLocked(member: Pick<TeamMember, "sso">): boolean {
 function SSOBadge() {
   return (
     <span
-      className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] font-medium"
-      style={{ color: "var(--muted-foreground)" }}
+      className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10.5px] font-medium text-muted-foreground"
       title="Signs in with single sign-on; teams and roles come from the identity provider"
     >
       SSO
@@ -117,19 +117,9 @@ const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: Member
           <span className="truncate">{display}</span>
           {member.sso && config.auth.mode === "hybrid" && <SSOBadge />}
         </p>
-        {member.name && (
-          <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-            {member.email}
-          </p>
-        )}
+        {member.name && <p className="truncate text-[12px] text-muted-foreground">{member.email}</p>}
       </div>
-      {fullAccess ? (
-        <span className="shrink-0 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-          Full access
-        </span>
-      ) : (
-        <RoleBadge role={member.teamRole} />
-      )}
+      {fullAccess ? <span className="shrink-0 text-[12px] text-muted-foreground">Full access</span> : <RoleBadge role={member.teamRole} />}
       {locked ? (
         <span className="size-6 shrink-0" />
       ) : (
@@ -192,7 +182,6 @@ interface AddMembersDialogProps {
 function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, onClose }: AddMembersDialogProps) {
   const [users, setUsers] = useState<UserOption[]>([]);
   const [role, setRole] = useState<TeamMemberRole>("reader");
-  const [seededFor, setSeededFor] = useState("");
   const { busy, error, setError, run } = useAsyncSubmit();
 
   const seedUsers = useQueries({
@@ -202,17 +191,14 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
       enabled: open,
     })),
   });
-  const seedKey = seedUserIds.join(",");
-  if (open && seedKey && seededFor !== seedKey && seedUsers.every((s) => !s.isPending)) {
+  useOnceWhen(open && seedUserIds.length > 0 && seedUsers.every((s) => !s.isPending), seedUserIds, () => {
     const loaded = seedUsers.flatMap((s) => (s.data ? [s.data] : []));
-    setSeededFor(seedKey);
     setUsers((prev) => [...prev, ...loaded.filter((u) => !prev.some((p) => p.id === u.id))]);
-  }
+  });
 
   const close = () => {
     setUsers([]);
     setRole("reader");
-    setSeededFor("");
     setError(null);
     onClose();
   };
@@ -248,13 +234,11 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
         <div>
           <label className="label">People</label>
           <UsersCombobox value={users} onChange={setUsers} placeholder="Search by name or email…" className="w-full" />
-          <p className="mt-1 text-[11.5px]" style={{ color: "var(--muted-foreground-faint)" }}>
-            People already on this team keep their current role.
-          </p>
+          <p className="mt-1 text-[11.5px] text-muted-foreground-faint">People already on this team keep their current role.</p>
           {inviteHref && (
-            <p className="mt-2 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+            <p className="mt-2 text-[12px] text-muted-foreground">
               Not in the list?{" "}
-              <Link href={inviteHref} className="font-medium hover:underline" style={{ color: "var(--primary)" }}>
+              <Link href={inviteHref} className="font-medium hover:underline text-primary">
                 Create a new user
               </Link>
             </p>
@@ -271,11 +255,7 @@ function AddMembersDialog({ open, fullAccess, seedUserIds, inviteHref, actions, 
             />
           </div>
         )}
-        {error && (
-          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );
@@ -315,7 +295,7 @@ function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDi
       size="md"
       footer={
         <>
-          <Button variant="ghost" className="mr-auto" style={{ color: "var(--destructive)" }} disabled={busy} onClick={remove}>
+          <Button variant="ghost" className="mr-auto text-destructive" disabled={busy} onClick={remove}>
             Remove from team
           </Button>
           <Button variant="secondary" onClick={onClose}>
@@ -334,17 +314,11 @@ function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDi
           <UserAvatar user={member} />
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium">{display}</p>
-            {member.name && (
-              <p className="truncate text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-                {member.email}
-              </p>
-            )}
+            {member.name && <p className="truncate text-[12px] text-muted-foreground">{member.email}</p>}
           </div>
         </div>
         {fullAccess ? (
-          <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-            Admins have full access. Remove them from this team to take it away.
-          </p>
+          <p className="text-[12.5px] text-muted-foreground">Admins have full access. Remove them from this team to take it away.</p>
         ) : (
           <div>
             <label className="label">Role</label>
@@ -356,11 +330,7 @@ function EditMemberDialog({ member, fullAccess, actions, onClose }: EditMemberDi
             />
           </div>
         )}
-        {error && (
-          <p className="text-[12px]" style={{ color: "var(--destructive)" }}>
-            {error}
-          </p>
-        )}
+        {error && <p className="text-[12px] text-destructive">{error}</p>}
       </div>
     </Dialog>
   );
@@ -433,13 +403,13 @@ export function TeamMembersEditor({ teamId, fullAccess = false, invalidateQueryK
 
   return (
     <section className="flex min-w-0 flex-col">
-      <p className="text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[12.5px] text-muted-foreground">
         {fullAccess
           ? "Everyone here is an admin with full access to every connection."
           : "Managers edit this team, editors can write where the team has write access, readers can only read."}
       </p>
       {ssoOnly && (
-        <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="mt-2 rounded-lg bg-muted px-3 py-2 text-[12.5px] text-muted-foreground">
           Membership is managed by your identity provider. Assign the <code>roles</code> value{" "}
           <code>{fullAccess ? "admin" : "<team name>:<reader|editor|manager>"}</code> there; changes apply at each person&apos;s next
           sign-in.

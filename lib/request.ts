@@ -190,6 +190,15 @@ export namespace request {
     });
   }
 
+  export function put<T = unknown>(url: string, body?: unknown, init?: Omit<RequestOptions, "method" | "body">) {
+    return request<T>(url, {
+      ...init,
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...init?.headers },
+      body: body === undefined ? null : JSON.stringify(body),
+    });
+  }
+
   export async function* sse<T>(url: string, init?: SseInit): AsyncGenerator<T> {
     const { params, signal } = init ?? {};
     const es = new EventSource(withParams(url, params));

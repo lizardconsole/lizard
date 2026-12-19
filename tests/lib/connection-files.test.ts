@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatFileOptions, hasHeaderRow, parseFileOptions } from "@/lib/connection-files";
+import { formatFileOptions, hasHeaderRow, parseFileOptions, supportsSchemas } from "@/lib/connection-files";
 import { singleSchemaName } from "@/lib/types";
 
 describe("singleSchemaName", () => {
@@ -14,14 +14,38 @@ describe("singleSchemaName", () => {
 });
 
 describe("file connection options", () => {
-  it("round-trips the file name and header flag", () => {
-    const options = formatFileOptions({ filename: "Expense Report.xlsx", header: false });
-    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", header: false });
+  it("round-trips the file name and header row", () => {
+    const options = formatFileOptions({ filename: "Expense Report.xlsx", headerRow: 3 });
+    expect(parseFileOptions(options)).toEqual({ filename: "Expense Report.xlsx", headerRow: 3, layout: "flat" });
   });
 
-  it("defaults to a header row when nothing is set", () => {
-    expect(parseFileOptions(null)).toEqual({ filename: null, header: true });
-    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, header: true });
+  it("defaults to the first row when nothing is set", () => {
+    expect(parseFileOptions(null)).toEqual({ filename: null, headerRow: 1, layout: "flat" });
+    expect(parseFileOptions("Expense Report.xlsx")).toEqual({ filename: null, headerRow: 1, layout: "flat" });
+  });
+
+  it("reads the lake layout option", () => {
+    expect(parseFileOptions("layout=flat").layout).toBe("flat");
+    expect(parseFileOptions("layout=recursive").layout).toBe("recursive");
+    expect(parseFileOptions("layout=hive").layout).toBe("hive");
+    expect(parseFileOptions("layout=HIVE").layout).toBe("hive");
+    expect(parseFileOptions("layout=other").layout).toBe("flat");
+  });
+
+  it("gives schemas only to Postgres and Hive-layout Delta connections", () => {
+    expect(supportsSchemas({ engine: "postgres", host: "db", options: null })).toBe(true);
+    expect(supportsSchemas({ engine: "mysql", host: "db", options: null })).toBe(false);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: "layout=hive" })).toBe(true);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: "layout=recursive" })).toBe(false);
+    expect(supportsSchemas({ engine: "duckdb", host: "delta://lake/", options: null })).toBe(false);
+    expect(supportsSchemas({ engine: "duckdb", host: "iceberg://lake/", options: "layout=hive" })).toBe(true);
+    expect(supportsSchemas({ engine: "duckdb", host: "duckdb://files/app.duckdb", options: "layout=hive" })).toBe(false);
+  });
+
+  it("reads the older true/false header setting", () => {
+    expect(parseFileOptions("header=false").headerRow).toBe(0);
+    expect(parseFileOptions("header=true").headerRow).toBe(1);
+    expect(parseFileOptions("header=-2").headerRow).toBe(1);
   });
 
   it("offers the header option only for formats that have a header row", () => {

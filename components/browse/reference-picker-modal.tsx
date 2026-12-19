@@ -5,7 +5,7 @@ import { useQuery, keepPreviousData } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { useTableMeta } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
-import type { ColumnTarget } from "./use-schema-param";
+import type { ColumnTarget } from "./hooks";
 import type { RawQueryParams } from "@/lib/query-string";
 import { DataGrid } from "./data-grid";
 import { TableSearchBar } from "./table-search-bar";
@@ -134,15 +134,9 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
               maxHeight="calc(88vh - 220px)"
             />
           ) : (
-            <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-              Loading…
-            </p>
+            <p className="text-[13px] text-muted-foreground">Loading…</p>
           )}
-          {isLoading && (
-            <p className="px-1 py-2 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              Loading…
-            </p>
-          )}
+          {isLoading && <p className="px-1 py-2 text-[12px] text-muted-foreground-faint">Loading…</p>}
         </div>
 
         <Pagination.Simple
@@ -153,7 +147,7 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
           suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
           className="mt-3"
         >
-          <span style={{ color: "var(--muted-foreground-faint)" }}>Click a row to select it</span>
+          <span className="text-muted-foreground-faint">Click a row to select it</span>
         </Pagination.Simple>
       </DialogContent>
     </Dialog>

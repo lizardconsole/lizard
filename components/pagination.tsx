@@ -110,7 +110,7 @@ export namespace Pagination {
     const pageCount = total != null && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : null;
 
     return (
-      <div className={cn("flex items-center gap-3 text-[13px]", className)} style={{ color: "var(--muted-foreground)" }}>
+      <div className={cn("flex items-center gap-3 text-[13px] text-muted-foreground", className)}>
         {pageCount && pageCount > 1 ? (
           <Pagination page={page + 1} total={pageCount} onChange={(p) => onChange(p - 1)} className="mx-0 w-fit" />
         ) : (

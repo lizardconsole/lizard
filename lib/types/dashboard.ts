@@ -148,21 +148,19 @@ interface VariableBase {
 
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
+  | (VariableBase & { type: "number"; value: string })
   | (VariableBase & {
       type: "select";
       source: SelectSource;
       value: string;
-      multi?: boolean;
-      includeAll?: boolean;
       allowEmpty?: boolean;
-      values?: string[];
     })
+  | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[] })
   | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
   | (VariableBase &
       QuerySourceFields & {
         type: "autocomplete";
         value: string;
-        allowEmpty?: boolean;
         limit?: number;
         descriptionField?: string | undefined;
       });
@@ -185,13 +183,46 @@ export interface Dashboard {
   ownerId: string;
   options: DashboardOptions;
   shared: boolean;
-  teamIds: string[];
+  teams: string[];
   tags: string[];
   pinned?: boolean;
+  canEdit?: boolean;
+  canManage?: boolean;
+  versionId?: number | null;
+  lockedPanelIds?: string[];
+  ownerName?: string | null;
+  ownerEmail?: string | null;
+}
+
+export type DashboardVisibility = "private" | "team" | "public";
+
+export function dashboardVisibility(dashboard: Pick<Dashboard, "shared" | "teams">): DashboardVisibility {
+  if (dashboard.shared) return "public";
+  return dashboard.teams.length > 0 ? "team" : "private";
 }
 
 export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
   panelCount: number;
+}
+
+export interface DashboardOwner {
+  id: string;
+  name: string | null;
+  email: string;
+}
+
+export const DASHBOARD_AUDIENCE_PUBLIC = "public";
+
+export const DASHBOARD_AUDIENCE_PRIVATE = "private";
+
+export interface DashboardListFilter {
+  owner?: string;
+  audience?: string;
+}
+
+export interface DashboardTeamOption {
+  id: string;
+  label: string;
 }
 
 export interface RefreshSecondsPatch {

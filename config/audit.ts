@@ -9,6 +9,6 @@ export const AUDIT_PRUNE_EVERY_N_WRITES = env.int("LIZARD_AUDIT_PRUNE_EVERY_N_WR
 
 export const AUDIT_BATCH_SIZE = env.int("LIZARD_AUDIT_BATCH_SIZE", 50, { min: 1 });
 
-export const AUDIT_FLUSH_MS = env.int("LIZARD_AUDIT_FLUSH_MS", 1000, { min: 1 });
+export const AUDIT_FLUSH_INTERVAL = env.int("LIZARD_AUDIT_FLUSH_INTERVAL", 1000, { min: 1 });
 
 export const AUDIT_VACUUM_THRESHOLD = env.number("LIZARD_AUDIT_VACUUM_THRESHOLD", 0.2, { min: 0, max: 1 });

@@ -43,9 +43,9 @@ export function GlobalSwitches({ params, setParams, stats }: GlobalSwitchesProps
       <SwitchItem
         id="global-savedviews"
         icon={Bookmark}
-        title="Saved Table Views"
-        description="Delete all saved table views and filter presets across the workspace."
-        countBadge={<CountBadge count={stats?.savedViewsCount ?? 0} label="views" />}
+        title="Saved Filters"
+        description="Delete all saved table filters across the workspace."
+        countBadge={<CountBadge count={stats?.savedViewsCount ?? 0} label="filters" />}
         checked={params.savedViews}
         onCheckedChange={(checked) => setParams({ savedViews: checked })}
       />

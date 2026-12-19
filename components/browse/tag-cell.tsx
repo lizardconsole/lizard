@@ -1,9 +1,12 @@
 import { Badge } from "@/components/ui/badge";
 import { NullValue } from "@/components/browse/null-value";
 
+const TAG_CELL_LIMIT = 6;
+
 export interface TagCellProps {
   value: string[];
   className?: string;
+  limit?: number;
 }
 
 function getTagStyles(str: string) {
@@ -27,16 +30,27 @@ function getTagStyles(str: string) {
   return palettes[index]!;
 }
 
-export function TagCell({ value, className }: TagCellProps) {
+export function TagCell({ value, className, limit = TAG_CELL_LIMIT }: TagCellProps) {
   if (value.length === 0) return <NullValue />;
+  const shown = value.slice(0, limit);
+  const hidden = value.slice(limit);
 
   return (
     <div className="flex flex-wrap gap-1">
-      {value.map((tag) => {
+      {hidden.length > 0 && (
+        <Badge
+          variant="outline"
+          title={hidden.join(", ")}
+          className="order-last font-semibold px-2 py-0.5 rounded-full text-[10px] select-none shrink-0 border text-muted-foreground"
+        >
+          +{hidden.length}
+        </Badge>
+      )}
+      {shown.map((tag, i) => {
         const styles = getTagStyles(tag);
         return (
           <Badge
-            key={tag}
+            key={`${i}-${tag}`}
             variant="outline"
             className={`${styles.bg} font-semibold px-2 py-0.5 rounded-full text-[10px] uppercase tracking-wider select-none shrink-0 border ${className || ""}`}
           >

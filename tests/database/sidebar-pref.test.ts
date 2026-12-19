@@ -1,3 +1,4 @@
+process.env.LIZARD_PREFS_FLUSH_INTERVAL = "1";
 import { describe, it, expect, beforeAll } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { testMetadataUrl } from "../support/metadata-url";

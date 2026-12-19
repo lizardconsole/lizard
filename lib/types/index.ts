@@ -1,4 +1,5 @@
 export * from "./connection";
+export * from "./storage";
 export * from "./table";
 export * from "./overrides";
 export * from "./views";

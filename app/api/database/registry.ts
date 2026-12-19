@@ -4,6 +4,7 @@ import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
 import { introspectMongo } from "@/app/api/database/mongo/introspect";
 import { duckdbDialect } from "@/app/api/database/duckdb/dialect";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 const DIALECTS: Partial<Record<DbEngine, Dialect>> = {
   postgres: postgresDialect,
@@ -43,7 +44,7 @@ const DRIVERS: Partial<Record<DbEngine, Driver>> = {
     dialect: duckdbDialect,
     introspect: async (conn) => {
       const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-      return introspectFile(conn);
+      return introspectFile(conn, { signal: NEVER_ABORTED });
     },
     defaultSchema: singleSchemaName,
   },

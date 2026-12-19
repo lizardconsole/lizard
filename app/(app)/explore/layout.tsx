@@ -18,11 +18,7 @@ interface HistoryListProps {
 
 function HistoryList({ history, onSelect }: HistoryListProps) {
   if (history.length === 0) {
-    return (
-      <p className="text-[12.5px] py-6 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
-        Nothing run yet.
-      </p>
-    );
+    return <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">Nothing run yet.</p>;
   }
   return (
     <div className="space-y-0.5">
@@ -33,10 +29,7 @@ function HistoryList({ history, onSelect }: HistoryListProps) {
           className="w-full text-left rounded-md px-2 py-1.5 hoverable"
         >
           <div className="flex items-center gap-1.5 mb-0.5">
-            <span
-              className="text-[10.5px] font-semibold uppercase tracking-wider truncate"
-              style={{ color: "var(--muted-foreground-faint)" }}
-            >
+            <span className="text-[10.5px] font-semibold uppercase tracking-wider truncate text-muted-foreground-faint">
               {entry.type === "search"
                 ? entry.connFilter === ALL_CONNECTIONS
                   ? "all connections"
@@ -78,9 +71,7 @@ function ExploreChrome({ children }: ChildrenProps) {
           <Button variant="secondary" size="sm" className="gap-1.5 shrink-0" onClick={() => setDrawerOpen(true)}>
             <HistoryIcon className="size-3.5" />
             History
-            <span className="text-[10px]" style={{ color: "var(--muted-foreground-faint)" }}>
-              ⌘H
-            </span>
+            <span className="text-[10px] text-muted-foreground-faint">⌘H</span>
           </Button>
         </div>
       </Tabs>

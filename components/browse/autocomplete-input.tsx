@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { dataApiUrl } from "./data-api";
-import type { ColumnTarget } from "./use-schema-param";
+import type { ColumnTarget } from "./hooks";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { InputGroupAddon } from "@/components/ui/input-group";
 

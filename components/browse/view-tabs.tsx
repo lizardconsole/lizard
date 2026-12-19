@@ -19,9 +19,8 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { schemaHref } from "@/components/browse/use-schema-param";
+import { customSavedViews, maxInlineViews, schemaHref, useSavedViews } from "@/components/browse/hooks";
 import { VIEW_LABELS, VIEW_ICONS, type ViewType } from "@/components/browse/view-types";
-import { customSavedViews, maxInlineViews, useSavedViews } from "@/components/browse/use-saved-views";
 
 type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; view: SavedView };
 
@@ -164,7 +163,7 @@ export function ViewTabs({
             {overflow.length > 0 && <DropdownMenuSeparator />}
             {canEdit && (
               <DropdownMenuItem onClick={() => setSaveOpen(true)}>
-                <Plus className="size-3.5" /> Add new view
+                <Plus className="size-3.5" /> Save filter
               </DropdownMenuItem>
             )}
             <DropdownMenuItem render={<Link href={schemaHref({ connection: connectionName, schema, table, tab: "views" })} />}>
@@ -183,11 +182,11 @@ export function ViewTabs({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Save current view</DialogTitle>
+            <DialogTitle>Save filter</DialogTitle>
           </DialogHeader>
           <Input
             autoFocus
-            placeholder="View name"
+            placeholder="Filter name"
             value={newViewName}
             onChange={(e) => setNewViewName(e.target.value)}
             onKeyDown={(e) => {

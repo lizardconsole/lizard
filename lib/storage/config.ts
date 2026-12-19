@@ -51,7 +51,7 @@ export function parseStorageUrl(url: URL): StorageConfig {
 }
 
 function storageUrl(): URL | undefined {
-  return env.url("LIZARD_STORAGE_URL") ?? env.url("LIZARD_STORAGE");
+  return env.url("LIZARD_STORAGE_URL");
 }
 
 export function isStorageConfigured(): boolean {

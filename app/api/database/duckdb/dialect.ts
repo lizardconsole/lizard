@@ -7,6 +7,10 @@ export const duckdbDialect: Dialect = {
     return `"${name.replaceAll('"', '""')}"`;
   },
 
+  tableRef(catalog, schema, table) {
+    return `${this.quoteIdent(catalog)}.${this.quoteIdent(schema)}.${this.quoteIdent(table)}`;
+  },
+
   placeholder(i) {
     return `$${i}`;
   },
@@ -35,7 +39,6 @@ export const duckdbDialect: Dialect = {
 
   supportsReturning: false,
   supportsArrays: false,
-  supportsSchemas: false,
   supportsSavepoints: false,
 
   beginReadOnly() {

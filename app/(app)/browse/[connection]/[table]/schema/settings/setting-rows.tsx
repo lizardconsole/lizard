@@ -12,7 +12,7 @@ const DEFS: Record<SettingId, { label: string; icon: LucideIcon }> = {
   sidebar: { label: "Sidebar", icon: PanelLeft },
   search: { label: "Global search", icon: Search },
   defaultSort: { label: "Default sort", icon: ArrowDownUp },
-  configuredKey: { label: "Configured key", icon: KeyRound },
+  configuredKey: { label: "Primary key", icon: KeyRound },
   tags: { label: "Tags", icon: Tags },
 };
 
@@ -41,15 +41,11 @@ export function SettingsList({ rows }: SettingsListProps) {
             style={i > 0 ? { borderTop: "1px solid var(--border)" } : undefined}
           >
             <div>
-              <span className="flex items-center gap-2 text-[12.5px]" style={{ color: "var(--muted-foreground)" }}>
-                <Icon className="size-3.5" style={{ color: "var(--muted-foreground-faint)" }} />
+              <span className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
+                <Icon className="size-3.5 text-muted-foreground-faint" />
                 {label}
               </span>
-              {row.hint && (
-                <p className="text-[11px] mt-0.5 pl-5.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                  {row.hint}
-                </p>
-              )}
+              {row.hint && <p className="text-[11px] mt-0.5 pl-5.5 text-muted-foreground-faint">{row.hint}</p>}
             </div>
             <div className="min-w-0">{row.content}</div>
           </div>

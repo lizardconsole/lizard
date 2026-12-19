@@ -10,7 +10,8 @@ import { Rows3, Sparkles, TriangleAlert } from "lucide-react";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { dashboardExport, readyPanels } from "./draft-export";
 import { PanelDraftRow } from "./panel-draft-row";
-import { useDashboardGeneration } from "./use-dashboard-generation";
+import { useDashboardGeneration } from "./hooks";
+import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
@@ -20,8 +21,8 @@ import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { useAiScopePrefs } from "@/components/ai/use-ai-scope-prefs";
-import { useDashboards } from "@/components/charts/use-dashboards";
+import { useAiScopePrefs } from "@/components/ai/hooks";
+import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
@@ -43,6 +44,7 @@ const TRANSIENT_OVERLAY = [
 
 export default function GenerateDashboardPage() {
   const router = useRouter();
+  const dashboardsHref = useDashboardsHref();
   const qc = useQueryClient();
   const { loading: authLoading } = useAuth();
   const { canEdit } = usePermission();
@@ -102,13 +104,13 @@ export default function GenerateDashboardPage() {
     <div className="container mx-auto">
       <Breadcrumbs
         className="mb-4"
-        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: "/dashboards" }, { label: "Generate with AI" }]}
+        items={[{ label: "Home", link: "/" }, { label: "Dashboards", link: dashboardsHref }, { label: "Generate with AI" }]}
       />
       <div className="mb-6">
         <h1 className="text-xl font-semibold mb-1 flex items-center gap-1.5">
           <Sparkles className="size-4.5" /> Generate a dashboard with AI
         </h1>
-        <p className="text-[13px]" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] text-muted-foreground">
           Describe what you want — the panels are outlined first, then each one is built and checked on its own.
         </p>
       </div>
@@ -155,19 +157,14 @@ export default function GenerateDashboardPage() {
           )}
           <AgentTrace steps={generation.trace} dbml={generation.dbml} running={generation.planning} />
           {generation.error && (
-            <div
-              className="rounded-md border px-3 py-2.5 text-[13px]"
-              style={{ color: "var(--destructive)", borderColor: "rgba(229,83,75,.4)" }}
-            >
-              {generation.error}
-            </div>
+            <div className="rounded-md border border-destructive/40 px-3 py-2.5 text-[13px] text-destructive">{generation.error}</div>
           )}
 
           {outline && (
             <div className="border-t border-border pt-3 mt-1 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="text-[13px] font-medium flex-1 min-w-0 truncate">{outline.name}</div>
-                <span className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <span className="text-[12px] text-muted-foreground">
                   {ready} of {drafts.length} panels ready
                 </span>
               </div>
@@ -178,28 +175,19 @@ export default function GenerateDashboardPage() {
               </div>
               {outline.variables.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
-                    Variables
-                  </div>
+                  <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">Variables</div>
                   {outline.variables.map((v) => (
                     <div key={v.name} className="flex items-center gap-2 text-[12.5px] panel px-2.5 py-1.5">
                       <span className="flex-1 min-w-0 truncate">{v.label}</span>
                       <span className="tag" style={{ fontSize: 10 }}>
                         {v.type}
-                        {v.type === "select" && v.multi ? " · multi" : ""}
                       </span>
                     </div>
                   ))}
                 </div>
               )}
               {outline.warnings.length > 0 && (
-                <div
-                  className="rounded-md border px-3 py-2.5 text-[12px] space-y-1"
-                  style={{
-                    color: "var(--warning)",
-                    borderColor: "color-mix(in srgb, var(--warning) 40%, transparent)",
-                  }}
-                >
+                <div className="rounded-md border border-warning/40 px-3 py-2.5 text-[12px] space-y-1 text-warning">
                   {outline.warnings.map((w, i) => (
                     <div key={i} className="flex items-start gap-1.5">
                       <TriangleAlert className="size-3.5 shrink-0 mt-px" />
@@ -209,7 +197,7 @@ export default function GenerateDashboardPage() {
                 </div>
               )}
               {outline.wantsDateRange && (
-                <div className="flex items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                   <Rows3 className="size-3.5" /> Date-range picker enabled
                 </div>
               )}
@@ -217,7 +205,7 @@ export default function GenerateDashboardPage() {
           )}
         </CardContent>
         <CardFooter className="justify-end gap-2">
-          <Button variant="secondary" onClick={() => router.push("/dashboards")}>
+          <Button variant="secondary" nativeButton={false} render={<Link href={dashboardsHref} />}>
             Cancel
           </Button>
           <AsyncButton disabled={busy || ready === 0} onClick={create}>

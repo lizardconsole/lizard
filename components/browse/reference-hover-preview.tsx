@@ -10,10 +10,9 @@ import { PreviewCard, PreviewCardTrigger, PreviewCardPortal, PreviewCardPosition
 import { Button } from "@/components/ui/button";
 import { useTableMeta, formatCell } from "./use-table-meta";
 import { dataApiUrl } from "./data-api";
-import { recordHref } from "./use-schema-param";
+import { recordHref, type ColumnTarget } from "./hooks";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { PreviewSkeleton } from "./preview-skeleton";
-import type { ColumnTarget } from "./use-schema-param";
 
 const PREVIEW_FIELD_LIMIT = 5;
 

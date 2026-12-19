@@ -9,7 +9,7 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { useQueryClient } from "@tanstack/react-query";
 import { connectionByNameKey } from "@/lib/query-keys";
 import { useConnectionSearch, type ConnectionOption } from "./connection-picker";
-import { useConnectionLookup } from "@/components/connections/use-connections";
+import { useConnectionLookup } from "@/components/connections/hooks";
 import { EngineIcon } from "@/components/engine-icon";
 import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
@@ -180,7 +180,7 @@ export function ConnectionsPicker({
         />
       ))}
       {value.length < max && (
-        <span className="inline-flex h-6 items-center rounded-full border border-dashed" style={{ borderColor: "var(--border)" }}>
+        <span className="inline-flex h-6 items-center rounded-full border border-dashed border-border">
           <ConnectionMenu
             value={null}
             exclude={value}

@@ -2,8 +2,8 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { useSchemaParam, schemaHref } from "@/components/browse/use-schema-param";
-import { useConnectionTableParams } from "../use-connection-table-params";
+import { useSchemaParam, schemaHref } from "@/components/browse/hooks";
+import { useConnectionTableParams } from "../hooks";
 
 export default function SchemaIndex() {
   const { connection, table } = useConnectionTableParams();

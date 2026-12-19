@@ -5,6 +5,7 @@ import { createSearchParams } from "@/lib/handler";
 import { listRows, listGroupedRows, createRow, type ListParams, type GroupedListParams } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { permission } from "@/lib/auth/permission";
+import { DEFAULT_PAGE_SIZE } from "@/config";
 
 type Params = ParamsProps<ConnectionTableParams>;
 
@@ -19,10 +20,10 @@ const getQuery = createSearchParams({
   shape: z.enum(["rows", "documents"]).catch("rows"),
   groupBy: z.string().optional(),
   groupKind: z.string().optional(),
-  perGroup: z.coerce.number().catch(50),
+  perGroup: z.coerce.number().catch(DEFAULT_PAGE_SIZE),
   maxGroups: z.coerce.number().catch(50),
   page: z.coerce.number().catch(0),
-  pageSize: z.coerce.number().catch(50),
+  pageSize: z.coerce.number().catch(DEFAULT_PAGE_SIZE),
   dateRangeColumn: z.string().optional(),
   dateRangeGte: z.string().optional(),
   dateRangeLt: z.string().optional(),

@@ -1,6 +1,6 @@
 import type { Generated } from "kysely";
 import type { Access, TeamRole } from "@/lib/auth/store";
-import type { DbEngine } from "@/lib/types";
+import type { DbEngine, StorageProvider } from "@/lib/types";
 
 export interface TeamsTable {
   id: string;
@@ -88,6 +88,17 @@ export interface ConnectionsTable {
   created_at: Generated<string>;
 }
 
+export interface StoragesTable {
+  id: string;
+  name: string;
+  label: string | null;
+  provider: StorageProvider;
+  location: string;
+  options: string | null;
+  secret: string | null;
+  created_at: Generated<string>;
+}
+
 export interface DashboardsTable {
   id: string;
   name: string;
@@ -138,6 +149,7 @@ export interface UserIdentitiesTable {
 export interface Database {
   user_identities: UserIdentitiesTable;
   connections: ConnectionsTable;
+  storages: StoragesTable;
   dashboards: DashboardsTable;
   panels: PanelsTable;
   dashboard_teams: DashboardTeamsTable;

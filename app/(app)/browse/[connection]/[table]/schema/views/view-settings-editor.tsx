@@ -15,7 +15,7 @@ import {
   viewSettingsRow,
   maxInlineViews,
   DEFAULT_MAX_INLINE_VIEWS,
-} from "@/components/browse/use-saved-views";
+} from "@/components/browse/hooks";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -106,7 +106,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
       <div className="grid md:grid-cols-3 gap-3 mb-6 items-start">
         <Card className="p-4 gap-0 md:col-span-2">
           <label className="label">Built-in views</label>
-          <p className="text-[12px] mb-3" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[12px] mb-3 text-muted-foreground">
             Table is always available. A greyed-out view doesn't apply to this table's schema (e.g. Tree needs a self-referencing foreign
             key).
           </p>
@@ -147,8 +147,8 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
           <label className="label" htmlFor={`${id}-inline-count`}>
             Views shown inline
           </label>
-          <p className="text-[12px] mb-2" style={{ color: "var(--muted-foreground)" }}>
-            Built-in + saved views combined — the rest overflow into the switcher's dropdown.
+          <p className="text-[12px] mb-2 text-muted-foreground">
+            Built-in views and saved filters combined — the rest overflow into the switcher's dropdown.
           </p>
           <Input
             id={`${id}-inline-count`}
@@ -168,11 +168,11 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
         </Card>
       </div>
 
-      <label className="label">Saved views</label>
+      <label className="label">Saved filters</label>
       {isLoading && <Skeleton className="h-32 w-full mt-1" />}
       {!isLoading && savedViews.length === 0 && (
-        <Card className="px-6 py-10 mt-1 text-center text-[13px]" style={{ color: "var(--muted-foreground)" }}>
-          No saved views yet. Save one from the view switcher's dropdown in {meta.label}.
+        <Card className="px-6 py-10 mt-1 text-center text-[13px] text-muted-foreground">
+          No saved filters yet. Use Save filter in the view switcher's dropdown in {meta.label}.
         </Card>
       )}
       {!isLoading && savedViews.length > 0 && (
@@ -184,17 +184,13 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
             const hidden = !!v.config.hidden;
             return (
               <Card key={v.id} className="p-3 flex-row flex-wrap items-center gap-x-3 gap-y-2">
-                <Icon className="size-4 shrink-0" style={{ color: "var(--muted-foreground)" }} />
+                <Icon className="size-4 shrink-0 text-muted-foreground" />
                 <div className="min-w-0 flex-1 basis-40">
                   <div className="text-[13px] font-medium truncate">
                     {v.name}
-                    {hidden && (
-                      <span className="ml-1.5 text-[11px] font-normal" style={{ color: "var(--muted-foreground-faint)" }}>
-                        (hidden)
-                      </span>
-                    )}
+                    {hidden && <span className="ml-1.5 text-[11px] font-normal text-muted-foreground-faint">(hidden)</span>}
                   </div>
-                  <div className="text-[11px]" style={{ color: "var(--muted-foreground-faint)" }}>
+                  <div className="text-[11px] text-muted-foreground-faint">
                     {VIEW_LABELS[type]}
                     {v.config.search ? ` · search: "${v.config.search}"` : ""}
                     {v.config.sort ? ` · sort: ${v.config.sort} ${v.config.sortDir ?? "asc"}` : ""}
@@ -202,7 +198,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
                 </div>
                 {canManageView && (
                   <>
-                    <label className="flex items-center gap-1.5 text-[12px]" style={{ color: "var(--muted-foreground)" }}>
+                    <label className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
                       Shown
                       <Switch
                         size="sm"

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { LRUCache } from "lru-cache";
-import { supportsSchemas, type AbortOptions, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
+import { supportsSchemas } from "@/lib/connection-files";
+import { type AbortOptions, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
@@ -62,7 +63,7 @@ async function resolveSearchTargets(connections: ConnectionCatalog[]): Promise<S
     const conn = await getConnection(cc.connectionId);
     if (!conn) continue;
     const overrides = await listTableOverridesForConnection(cc.connectionId);
-    const hasSchemas = supportsSchemas(cc.engine);
+    const hasSchemas = supportsSchemas(conn);
     for (const schema of cc.schemas) {
       for (const table of schema.tables) {
         const ov = resolveTableOverride(overrides, cc.connectionId, schema.name, table.name);
@@ -104,9 +105,7 @@ async function searchOneTable(
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
   const whereSql = buildMatchClause(target, term, values, dialect);
-  const fqtn = dialect.supportsSchemas
-    ? `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`
-    : dialect.quoteIdent(table.name);
+  const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
   const selectCols = [...new Set([...key, ...target.columns.map((c) => c.col.name)])];
   const sql = `SELECT ${selectCols.map((c) => dialect.quoteIdent(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
 

@@ -1,7 +1,7 @@
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { tagChipStyle } from "@/lib/data/tag-colors";
-import type { ConnectionOption } from "@/components/connections/use-connections";
+import type { ConnectionOption } from "@/components/connections/hooks";
 
 interface SelectedConnectionsProps {
   connections: ConnectionOption[];

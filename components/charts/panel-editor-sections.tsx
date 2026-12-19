@@ -10,9 +10,5 @@ export function SectionDivider({ className }: SectionDividerProps) {
 }
 
 export function SectionLabel({ children }: ChildrenProps) {
-  return (
-    <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: "var(--muted-foreground-faint)" }}>
-      {children}
-    </div>
-  );
+  return <div className="text-[11px] font-semibold tracking-wide uppercase text-muted-foreground-faint">{children}</div>;
 }

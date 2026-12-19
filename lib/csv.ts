@@ -9,6 +9,14 @@ export function resultToCsv(result: QueryResult, columns?: string[]): string {
   return Papa.unparse({ fields, data });
 }
 
+export function parseCsvLine(line: string): string[] {
+  return Papa.parse<string[]>(line, { skipEmptyLines: true }).data[0] ?? [];
+}
+
+export function toCsvLine(values: string[]): string {
+  return Papa.unparse([values]);
+}
+
 export function resultToJson(result: QueryResult, columns?: string[]): string {
   const cols = columns ? result.columns.filter((c) => columns.includes(c.name)) : result.columns;
   const rows = result.rows.map((row) => {

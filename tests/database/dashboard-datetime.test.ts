@@ -64,15 +64,23 @@ describe("date-range substitution", () => {
 });
 
 describe("date-range URL params", () => {
+  const defaultRange = range("now-7d", "now");
+
   it("keeps a bare date bare in the URL", () => {
-    const params = withDatetimeInSearchParams(new URLSearchParams(), range("2026-08-02", "2026-08-04"));
+    const params = withDatetimeInSearchParams(new URLSearchParams(), range("2026-08-02", "2026-08-04"), defaultRange);
     expect(params.get("from")).toBe("2026-08-02");
     expect(params.get("to")).toBe("2026-08-04");
   });
 
   it("keeps a time when one was chosen", () => {
-    const params = withDatetimeInSearchParams(new URLSearchParams(), range("2026-08-02 09:15", "2026-08-04 17:45"));
+    const params = withDatetimeInSearchParams(new URLSearchParams(), range("2026-08-02 09:15", "2026-08-04 17:45"), defaultRange);
     expect(params.get("from")).toBe("2026-08-02 09:15");
     expect(params.get("to")).toBe("2026-08-04 17:45");
+  });
+
+  it("drops the range from the URL when it's back to the dashboard default", () => {
+    const params = withDatetimeInSearchParams(new URLSearchParams("from=2026-08-02&to=2026-08-04"), range("now-7d", "now"), defaultRange);
+    expect(params.has("from")).toBe(false);
+    expect(params.has("to")).toBe(false);
   });
 });

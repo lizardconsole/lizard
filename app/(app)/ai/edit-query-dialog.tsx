@@ -8,7 +8,7 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { SqlCode } from "@/components/ui/sql-editor";
 import { SqlPreview } from "./sql-preview";
-import type { Turn } from "./use-ai-conversation";
+import type { Turn } from "./hooks";
 
 export interface EditQueryDialogProps {
   turn: Turn;

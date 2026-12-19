@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
-import { recordHref } from "@/components/browse/use-schema-param";
+import { recordHref } from "@/components/browse/hooks";
 import { useTheme, type ThemeName } from "@/components/theme";
 
 const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
@@ -353,8 +353,8 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   if (emptyReason) {
     return (
       <div
-        className="flex items-center justify-center h-full text-[13px]"
-        style={{ minHeight: typeof height === "number" ? height / 2 : undefined, color: "var(--muted-foreground)" }}
+        className="flex items-center justify-center h-full text-[13px] text-muted-foreground"
+        style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
       >
         {emptyReason}
       </div>
@@ -416,9 +416,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
             </span>
           )}
         </div>
-        <div className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-          {y}
-        </div>
+        <div className="text-[12px] text-muted-foreground">{y}</div>
         {sparklineOption && (
           <ReactECharts option={sparklineOption} style={{ height: 32, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
         )}

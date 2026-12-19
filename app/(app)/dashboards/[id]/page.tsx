@@ -1,31 +1,20 @@
 "use client";
 
 import type { DashboardNamePatch, IdParams } from "@/lib/types";
-import { useEffect, useMemo, useState } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useMemo } from "react";
+import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Dashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDashboards } from "@/components/charts/use-dashboards";
-import {
-  applySearchParamsToVariables,
-  withVariablesInSearchParams,
-  applySearchParamsToDatetime,
-  withDatetimeInSearchParams,
-  defaultDatetimeVariable,
-} from "@/lib/dashboard-variables";
+import { useDashboards } from "@/components/charts/hooks";
 
 import { GridDashboardView } from "./grid-view";
+import { useDashboardVariables } from "./hooks";
 
 export default function DashboardPage() {
   const { id } = useParams<IdParams>();
-  const router = useRouter();
   const qc = useQueryClient();
-  const searchParams = useSearchParams();
-
-  const [varValues, setVarValues] = useState<any[]>([]);
-  const [datetime, setDatetime] = useState(defaultDatetimeVariable());
 
   const { data: dash, error } = useQuery<Dashboard>({
     queryKey: ["dashboard", id],
@@ -37,26 +26,12 @@ export default function DashboardPage() {
     return dash.panels.toSorted((a, b) => a.y - b.y || a.x - b.x);
   }, [dash]);
 
-  useEffect(() => {
-    if (!dash) return;
-    setVarValues(applySearchParamsToVariables(dash.variables, searchParams));
-    setDatetime(applySearchParamsToDatetime(defaultDatetimeVariable(dash.options.datetimeDefault), searchParams));
-  }, [dash, searchParams]);
-
-  const updateVar = (name: string, patch: any) => {
-    const next = varValues.map((v) => (v.name === name ? { ...v, ...patch } : v));
-    setVarValues(next);
-    router.replace(`?${withVariablesInSearchParams(new URLSearchParams(searchParams), next)}`, { scroll: false });
-  };
-
-  const updateDatetime = (patch: any) => {
-    const next = { ...datetime, ...patch } as typeof datetime;
-    setDatetime(next);
-    router.replace(`?${withDatetimeInSearchParams(new URLSearchParams(searchParams), next)}`, { scroll: false });
-  };
+  const { variables: varValues, datetime, autofilled, updateVar, autofillVar, updateDatetime } = useDashboardVariables(dash);
 
   const crossFilter = (field: string, value: string) => {
-    if (varValues.some((v) => v.name === field)) updateVar(field, { value });
+    const variable = varValues.find((v) => v.name === field);
+    if (!variable || variable.type === "daterange") return;
+    updateVar(field, variable.type === "multiselect" ? { values: [value] } : { value });
   };
 
   const handleTimeRangeSelect = (from: string, to: string) => updateDatetime({ from, to });
@@ -67,7 +42,7 @@ export default function DashboardPage() {
     useDashboards.invalidate(qc);
   };
 
-  if (error) return <div style={{ color: "var(--destructive)" }}>{(error as Error).message}</div>;
+  if (error) return <div className="text-destructive">{(error as Error).message}</div>;
   if (!dash)
     return (
       <div className="space-y-3">
@@ -86,7 +61,9 @@ export default function DashboardPage() {
       sortedPanels={sortedPanels}
       variables={varValues}
       datetime={datetime}
+      autofilled={autofilled}
       updateVar={updateVar}
+      autofillVar={autofillVar}
       updateDatetime={updateDatetime}
       onCrossFilter={crossFilter}
       onTimeRangeSelect={handleTimeRangeSelect}

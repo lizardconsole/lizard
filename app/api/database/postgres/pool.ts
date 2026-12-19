@@ -3,15 +3,14 @@ import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
 import { onConnectionChange, getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
-  POSTGRES_READ_STATEMENT_TIMEOUT_MS,
-  POSTGRES_WRITE_STATEMENT_TIMEOUT_MS,
-  POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS,
-  POSTGRES_CONNECT_TIMEOUT_MS,
-  DB_ACQUIRE_TIMEOUT_MS,
-  POOL_IDLE_TTL_MS,
+  POSTGRES_READ_STATEMENT_TIMEOUT,
+  POSTGRES_WRITE_STATEMENT_TIMEOUT,
+  POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT,
+  POSTGRES_CONNECT_TIMEOUT,
+  DATABASE_ACQUIRE_TIMEOUT,
+  POOL_IDLE_TTL,
 } from "@/config";
 import {
-  poolKey,
   roleCredentials,
   type Role,
   type DBClient,
@@ -26,6 +25,7 @@ import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
+import { NEVER_ABORTED } from "@/lib/timeout";
 
 export type { DBClient } from "../pool/pools-helper";
 
@@ -33,8 +33,10 @@ types.setTypeParser(1114, (v) => v);
 types.setTypeParser(1184, (v) => v);
 types.setTypeParser(1082, (v) => v);
 
-const pools = new PoolRegistry<Pool>({
-  idleMs: POOL_IDLE_TTL_MS,
+const pools = new PoolRegistry({
+  idleMs: POOL_IDLE_TTL,
+  key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
+  create: createPostgresPool,
   dispose: (pool) => void pool.end().catch(() => {}),
 });
 
@@ -60,35 +62,34 @@ interface InFlightQuery {
   active: boolean;
 }
 
+function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
+  const { user, password } = roleCredentials(conn, role);
+  const pool = new Pool({
+    host: conn.host,
+    port: conn.port,
+    database: conn.database,
+    user,
+    password,
+    ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
+    max: role === "read" ? 12 : 5,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT,
+    options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT : POSTGRES_WRITE_STATEMENT_TIMEOUT} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT}`,
+  });
+  pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
+  return pool;
+}
+
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
   if (role === "write" && conn.readOnly) {
     throw new Error(`Connection "${conn.name}" is read-only`);
   }
-  const key = poolKey(conn.id, role);
-  let pool = pools.get(key);
-  if (!pool) {
-    const { user, password } = roleCredentials(conn, role);
-    pool = new Pool({
-      host: conn.host,
-      port: conn.port,
-      database: conn.database,
-      user,
-      password,
-      ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
-      max: role === "read" ? 12 : 5,
-      idleTimeoutMillis: 30_000,
-      connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT_MS,
-      options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT_MS : POSTGRES_WRITE_STATEMENT_TIMEOUT_MS} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT_MS}`,
-    });
-    pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    pools.set(key, pool);
-  }
-  return pool;
+  return pools.acquire(conn, role);
 }
 
 export function closePools(connectionId: string): void {
   for (const role of ["read", "write"] as const) {
-    pools.delete(poolKey(connectionId, role));
+    pools.delete([connectionId, role]);
   }
 }
 
@@ -124,8 +125,8 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
   try {
     client = await acquireWithTimeout(
       pool.connect(),
-      DB_ACQUIRE_TIMEOUT_MS,
-      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DB_ACQUIRE_TIMEOUT_MS}ms`,
+      DATABASE_ACQUIRE_TIMEOUT,
+      `Timed out acquiring a connection from "${conn.name}" (${role}) after ${DATABASE_ACQUIRE_TIMEOUT}ms`,
       opts,
     );
   } catch (e) {
@@ -343,7 +344,7 @@ export async function testConnection(conn: ConnectionConfig, signal?: AbortSigna
   if (signal?.aborted) throw signal.reason ?? new AbortError();
   if (conn.engine === "duckdb") {
     const { probeFileConnection } = await import("@/app/api/database/duckdb/pool");
-    return { read: await probeFileConnection(conn), write: null };
+    return { read: await probeFileConnection(conn, { signal: signal ?? NEVER_ABORTED }), write: null };
   }
   const base = {
     engine: conn.engine,

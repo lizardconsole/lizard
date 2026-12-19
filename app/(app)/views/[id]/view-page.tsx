@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Download, Lock, Pencil, RefreshCw, Users } from "lucide-react";
+import { Download, Lock, Pencil, RefreshCw, Settings2, Users } from "lucide-react";
 import type { QueryResult } from "@/lib/types";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { FilterSet } from "@/lib/data/filters";
@@ -11,7 +11,7 @@ import type { ViewSort } from "@/lib/data/view-query";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { useAuth, canManage } from "@/components/auth-context";
-import { useExploreView } from "@/components/use-explore-views";
+import { useExploreView } from "@/components/hooks";
 import { useGridState } from "@/components/browse/use-grid-state";
 import { TableSearchBar } from "@/components/browse/table-search-bar";
 import { DataGrid } from "@/components/browse/data-grid";
@@ -91,12 +91,7 @@ export function ViewPage({ id }: ViewPageProps) {
   const columnMeta = useMemo(() => resultColumnMeta(columns), [columns]);
   const pageRows = useMemo(() => result?.rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) ?? [], [result, page]);
 
-  if (error)
-    return (
-      <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-        {error.message}
-      </p>
-    );
+  if (error) return <p className="text-[13px] text-destructive">{error.message}</p>;
   if (!view) return <Skeleton className="h-40 rounded-lg" />;
 
   const Visibility = view.shared ? Users : Lock;
@@ -109,11 +104,7 @@ export function ViewPage({ id }: ViewPageProps) {
       <Breadcrumbs items={[{ label: "Home", link: "/" }, { label: "Views", link: "/views" }, { label: view.name }]} />
       <div className="flex items-center gap-1.5 flex-wrap">
         <h1 className="text-lg font-semibold truncate">{view.name}</h1>
-        <Visibility
-          className="size-3.5 shrink-0"
-          style={{ color: "var(--muted-foreground-faint)" }}
-          aria-label={view.shared ? "Shared" : "Private"}
-        />
+        <Visibility className="size-3.5 shrink-0 text-muted-foreground-faint" aria-label={view.shared ? "Shared" : "Private"} />
         <ViewPinButton view={view} />
         <span className="flex-1" />
         <ButtonGroup className="print:hidden">
@@ -130,13 +121,21 @@ export function ViewPage({ id }: ViewPageProps) {
               <Pencil className="size-3.5" /> Edit query
             </Button>
           )}
+          {owner && (
+            <Button
+              size="sm"
+              variant="secondary"
+              title="View settings"
+              aria-label="View settings"
+              nativeButton={false}
+              render={<Link href={`/views/${view.id}/settings`} />}
+            >
+              <Settings2 className="size-3.5" />
+            </Button>
+          )}
         </ButtonGroup>
       </div>
-      {view.tags.length > 0 && (
-        <p className="text-[12px]" style={{ color: "var(--muted-foreground)" }}>
-          {view.tags.join(" · ")}
-        </p>
-      )}
+      {view.tags.length > 0 && <p className="text-[12px] text-muted-foreground">{view.tags.join(" · ")}</p>}
 
       <div className="print:hidden">
         <TableSearchBar
@@ -154,11 +153,7 @@ export function ViewPage({ id }: ViewPageProps) {
         />
       </div>
 
-      {rowsError && (
-        <p className="text-[13px]" style={{ color: "var(--destructive)" }}>
-          {rowsError.message}
-        </p>
-      )}
+      {rowsError && <p className="text-[13px] text-destructive">{rowsError.message}</p>}
 
       {isTable ? (
         <>

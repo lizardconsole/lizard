@@ -6,8 +6,9 @@ import { z } from "zod";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, Search, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
-import { useConnections, type ConnectionOption } from "@/components/connections/use-connections";
-import { useConnectionTags } from "./settings/use-connection-tags";
+import { useConnections, type ConnectionOption } from "@/components/connections/hooks";
+import { useConnectionTags } from "./settings/hooks";
+import { useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { Card } from "@/components/ui/card";
@@ -70,6 +71,7 @@ export function HomeContent() {
   const truncated = search === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/ai");
+  const dashboardsHref = useDashboardsHref();
 
   const handleTagClick = (tag: string) => {
     const next = tagFilter.includes(tag) ? tagFilter.filter((t) => t !== tag) : [...tagFilter, tag];
@@ -86,20 +88,18 @@ export function HomeContent() {
           {user?.name ? `, ${user.name.split(" ")[0]}` : ""}
         </h1>
       </div>
-      <p className="text-[14.5px] mb-8" style={{ color: "var(--muted-foreground)" }}>
+      <p className="text-[14.5px] mb-8 text-muted-foreground">
         Your Postgres, MySQL, and MongoDB fleet, browsable, editable, and queryable — without writing a line of SQL.
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-10">
         {quickLinks.map((q) => (
-          <Link key={q.href} href={q.href} className="block h-full">
+          <Link key={q.href} href={q.href === "/dashboards" ? dashboardsHref : q.href} className="block h-full">
             <Card className="p-0 h-full hover:bg-accent/40 transition-colors">
               <div className="px-4 py-4">
-                <q.icon className="size-5" style={{ color: "var(--muted-foreground)" }} />
+                <q.icon className="size-5 text-muted-foreground" />
                 <div className="text-[13px] font-medium mt-2">{q.label}</div>
-                <div className="text-[11.5px] mt-0.5" style={{ color: "var(--muted-foreground-faint)" }}>
-                  {q.desc}
-                </div>
+                <div className="text-[11.5px] mt-0.5 text-muted-foreground-faint">{q.desc}</div>
               </div>
             </Card>
           </Link>
@@ -107,9 +107,7 @@ export function HomeContent() {
       </div>
 
       <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wider" style={{ color: "var(--muted-foreground-faint)" }}>
-          Your databases
-        </h2>
+        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground-faint">Your databases</h2>
         <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
           Manage connections
         </Button>
@@ -144,7 +142,7 @@ export function HomeContent() {
       {!isLoading && tagFilter.length === 0 && !search && visible.length === 0 && (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>
-          <p className="text-[13px] mb-4" style={{ color: "var(--muted-foreground)" }}>
+          <p className="text-[13px] mb-4 text-muted-foreground">
             Add your first database in Settings to get a browsable console in seconds.
           </p>
           <Button nativeButton={false} render={<Link href="/settings/connections" />}>
@@ -159,13 +157,13 @@ export function HomeContent() {
         ))}
       </div>
       {visible.length === 0 && (tagFilter.length > 0 || search) && (
-        <p className="text-[13px] py-6 text-center" style={{ color: "var(--muted-foreground)" }}>
+        <p className="text-[13px] py-6 text-center text-muted-foreground">
           No connections match
           {tagFilter.length > 0 ? ` ${tagFilter.map((t) => `"${t}"`).join(" and ")}` : " your search"}.
         </p>
       )}
       {truncated && (
-        <p className="text-[12px] pt-3 text-center" style={{ color: "var(--muted-foreground-faint)" }}>
+        <p className="text-[12px] pt-3 text-center text-muted-foreground-faint">
           Showing the first {config.DEFAULT_PAGE_SIZE} — search to find more.
         </p>
       )}
@@ -195,10 +193,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
         }
       >
         <div className="px-5 py-4 flex items-start gap-3">
-          <div
-            className="shrink-0 grid place-items-center size-10 rounded-lg border"
-            style={{ borderColor: "var(--border)", background: "var(--muted)" }}
-          >
+          <div className="shrink-0 grid place-items-center size-10 rounded-lg border border-border bg-muted">
             <EngineIcon engine={c.engine} className="size-6" />
           </div>
 
@@ -210,9 +205,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
               </Badge>
             </div>
 
-            <div className="text-[12.5px] mt-1 code truncate" style={{ color: "var(--muted-foreground)" }}>
-              {c.database}
-            </div>
+            <div className="text-[12.5px] mt-1 code truncate text-muted-foreground">{c.database}</div>
             {c.tags?.length > 0 && (
               <div className="flex items-center gap-1 flex-wrap mt-1.5">
                 {c.tags.map((tag) => (
@@ -233,10 +226,7 @@ function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
               </div>
             )}
           </div>
-          <ChevronRight
-            className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0"
-            style={{ color: "var(--muted-foreground-faint)" }}
-          />
+          <ChevronRight className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0 text-muted-foreground-faint" />
         </div>
       </Card>
     </Link>

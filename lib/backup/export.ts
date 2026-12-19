@@ -6,9 +6,10 @@ import { join } from "node:path";
 import { PassThrough, Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { createGzip, type Gzip } from "node:zlib";
-import { EXPORT_CHUNK_SIZE } from "@/config";
-import { DIALECT, snapshot, statement, type Row } from "@/lib/metadata/db";
-import { flushAudit } from "@/lib/metadata/audit";
+import { EXPORT_BATCH_SIZE } from "@/config";
+import { DIALECT, history, snapshot, type Row, statement } from "@/lib/metadata";
+import { logAudit } from "@/lib/metadata/audit";
+import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
 import { MANIFEST_TABLE, listBackupTables, quoteIdentifier } from "./schema";
@@ -30,12 +31,12 @@ async function* pages(table: string, signal: AbortSignal): AsyncGenerator<Row[]>
     if (signal.aborted) throw new AbortError();
     const rows =
       cursor === undefined
-        ? await statement(pageSql(table, false)).all(EXPORT_CHUNK_SIZE)
-        : await statement(pageSql(table, true)).all(cursor, EXPORT_CHUNK_SIZE);
+        ? await statement(pageSql(table, false)).all(EXPORT_BATCH_SIZE)
+        : await statement(pageSql(table, true)).all(cursor, EXPORT_BATCH_SIZE);
     if (rows.length === 0) return;
     cursor = rows[rows.length - 1]?.[POSITION] as string | number;
     yield rows.map(({ [POSITION]: _position, ...row }) => row);
-    if (rows.length < EXPORT_CHUNK_SIZE) return;
+    if (rows.length < EXPORT_BATCH_SIZE) return;
   }
 }
 
@@ -83,7 +84,9 @@ async function produceBackup(out: PassThrough, signal: AbortSignal): Promise<voi
   const dir = await mkdtemp(join(tmpdir(), "lizard-export-"));
   const file = join(dir, "backup.gzip");
   try {
-    await flushAudit();
+    await logAudit.flush();
+    await flushPrefs();
+    await history.flush();
     await snapshot(() => writeBackupFile(file, signal));
     await pipeline(createReadStream(file), out, { signal });
   } finally {

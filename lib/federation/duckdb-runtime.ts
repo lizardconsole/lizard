@@ -1,13 +1,13 @@
 import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT_MS } from "@/config";
+import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { createSingleton, type Singleton } from "@/lib/promise";
 import { logger } from "@/lib/logger";
 import { onConnectionChange } from "@/lib/metadata/store";
 import { withTimeout } from "@/lib/timeout";
 import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
-import { v7 } from "@/lib/uuid";
+import { uniqueSqlName } from "@/lib/uuid";
 import { assertServerQueryAllowed, collectReferences } from "./duckdb-guard";
 import { toDuckDBLiteral } from "./duckdb-literal";
 import { parseDuckDBTarget, redactDuckDBUrl, type ServerTarget } from "./duckdb-target";
@@ -24,9 +24,19 @@ export function createLocalInstance(): Promise<DuckDBInstance> {
   return DuckDBInstance.create(":memory:");
 }
 
+export interface Interruptible {
+  interrupt(): void;
+}
+
+export function interruptOnAbort(target: Interruptible, signal: AbortSignal): Disposable {
+  const interrupt = () => target.interrupt();
+  signal.addEventListener("abort", interrupt, { once: true });
+  return { [Symbol.dispose]: () => signal.removeEventListener("abort", interrupt) };
+}
+
 export interface DuckDBSession extends Disposable {
   conn: DuckDBConnection;
-  bounded<T>(work: Promise<T>, signal: AbortSignal, message: string): Promise<T>;
+  bounded<T>(work: Promise<T>, signal: AbortSignal, message: string, timeoutMs?: number): Promise<T>;
   interrupt(): void;
 }
 
@@ -37,9 +47,9 @@ function createSession(conn: DuckDBConnection, close: CloseSession): DuckDBSessi
   let interrupted = false;
   return {
     conn,
-    bounded(work, signal, message) {
+    bounded(work, signal, message, timeoutMs = FEDERATED_QUERY_TIMEOUT) {
       inFlight = work.catch(() => {});
-      return withTimeout(work, FEDERATED_QUERY_TIMEOUT_MS, message, { signal });
+      return withTimeout(work, timeoutMs, message, { signal });
     },
     interrupt() {
       interrupted = true;
@@ -153,7 +163,7 @@ async function connectToServer(target: ServerTarget): Promise<ServerLease> {
 export async function openServerSession(target: ServerTarget, signal: AbortSignal): Promise<DuckDBSession> {
   const connecting = connectToServer(target);
   try {
-    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT_MS, "Timed out connecting to the DuckDB server", { signal });
+    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT, "Timed out connecting to the DuckDB server", { signal });
     return createSession(lease.conn, lease.release);
   } catch (e) {
     connecting.then((lease) => lease.release(false)).catch(() => {});
@@ -164,7 +174,7 @@ export async function openServerSession(target: ServerTarget, signal: AbortSigna
 export async function verifyDuckDBServer(): Promise<void> {
   if (DUCKDB_TARGET.kind !== "server") return;
   try {
-    using session = await openServerSession(DUCKDB_TARGET, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT_MS));
+    using session = await openServerSession(DUCKDB_TARGET, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT));
     await session.conn.run("SELECT 1");
   } catch (e) {
     const reason = e instanceof Error ? e.message : String(e);
@@ -213,7 +223,7 @@ onConnectionChange((connectionId) => {
 export async function readAll(conn: DuckDBConnection, sql: string, params: unknown[] | undefined, remote: boolean) {
   if (!params?.length) return conn.runAndReadAll(sql);
   if (!remote) return conn.runAndReadAll(sql, params as DuckDBValue[]);
-  const name = `lz_${v7().replaceAll("-", "")}`;
+  const name = uniqueSqlName("lz");
   await conn.run(`PREPARE ${name} AS ${sql}`);
   try {
     return await conn.runAndReadAll(`EXECUTE ${name}(${params.map(toDuckDBLiteral).join(", ")})`);

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
-import { tableHref } from "@/components/browse/use-schema-param";
+import { tableHref, useTableViews } from "@/components/browse/hooks";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
 import { cn, range } from "@/lib/utils";
@@ -47,12 +47,13 @@ interface TableRowProps {
   t: RowTable;
   hidden: boolean;
   onSaved(): void;
+  view: string | undefined;
 }
 
-function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved }: TableRowProps) {
+function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved, view }: TableRowProps) {
   const [hasOpened, setHasOpened] = useState(false);
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
-  const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name });
+  const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name, view });
   const active = pathname === path || pathname.startsWith(path + "/");
   const tagStyle = t.override?.tags?.length ? tagRowStyle(t.override.tags) : undefined;
 
@@ -62,14 +63,11 @@ function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathnam
         isActive={active}
         className={cn(
           "rounded-l-none",
-          hidden && "line-through",
+          hidden && "line-through text-muted-foreground-faint!",
           tagStyle &&
             "relative before:absolute before:inset-y-0 before:left-0 before:w-0.75 before:bg-(--tag-color) hover:bg-(--tag-fill)! data-active:bg-(--tag-fill)!",
         )}
-        style={{
-          ...(hidden ? { color: "var(--muted-foreground-faint)" } : undefined),
-          ...tagStyle,
-        }}
+        style={tagStyle}
         render={
           <Link href={href} title={[t.label, t.label !== t.name ? t.name : null, hidden ? "hidden" : null].filter(Boolean).join(" · ")} />
         }
@@ -122,15 +120,12 @@ export function SchemaSection({
   pathname,
 }: SchemaSectionProps) {
   const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connectionName, schemaName);
+  const views = useTableViews(connectionId, schemaName);
   const qc = useQueryClient();
   const onTableOverrideSaved = () => qc.invalidateQueries({ queryKey: ["schema-meta", connectionName] });
 
   if (error) {
-    return (
-      <div className="px-2.5 py-1 text-[12px]" style={{ color: "var(--destructive)" }}>
-        {schemaName} — failed to load
-      </div>
-    );
+    return <div className="px-2.5 py-1 text-[12px] text-destructive">{schemaName} — failed to load</div>;
   }
   if (isLoading) {
     return (
@@ -156,9 +151,7 @@ export function SchemaSection({
     return (
       <div className="mb-1">
         {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
-        <p className="px-2.5 py-1 text-[12px]" style={{ color: "var(--muted-foreground-faint)" }}>
-          No tables.
-        </p>
+        <p className="px-2.5 py-1 text-[12px] text-muted-foreground-faint">No tables.</p>
       </div>
     );
   }
@@ -188,14 +181,14 @@ export function SchemaSection({
             t={t}
             hidden={false}
             onSaved={onTableOverrideSaved}
+            view={views[t.name]}
           />
         ))}
       </SidebarMenu>
       {hiddenTables.length > 0 && !showHidden && (
         <Button
           variant="ghost"
-          className="flex items-center gap-1 px-2.5 py-1 text-[12px] w-full text-left rounded hoverable"
-          style={{ color: "var(--muted-foreground-faint)" }}
+          className="flex items-center gap-1 px-2.5 py-1 text-[12px] w-full text-left rounded hoverable text-muted-foreground-faint"
           onClick={() => onToggleHidden(true)}
         >
           <span>⊘</span>
@@ -215,6 +208,7 @@ export function SchemaSection({
               t={t}
               hidden
               onSaved={onTableOverrideSaved}
+              view={views[t.name]}
             />
           ))}
         </SidebarMenu>
