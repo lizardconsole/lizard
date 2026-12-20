@@ -29,7 +29,7 @@ function registry({ idleMs = 10 * MINUTE, maxSize }: RegistryOptions = {}) {
   }
   const options: PoolRegistryOptions<[string, string?], DisposableTestPool> = {
     name,
-    idleMs,
+    idle: idleMs,
     key: (key: string, role: string = "read") => [key, role],
   };
   if (maxSize !== undefined) options.maxSize = maxSize;
@@ -99,7 +99,10 @@ describe("PoolRegistry", () => {
   it("only drops the expected value", async () => {
     const { reg, closed } = registry();
     const pool = reg.acquire("a");
-    reg.delete(["a", "read"], disposable({ id: "some-other-pool" }, () => {}));
+    reg.delete(
+      ["a", "read"],
+      disposable({ id: "some-other-pool" }, () => {}),
+    );
     await settle();
     expect(closed).toEqual([]);
     reg.delete(["a", "read"], pool);
@@ -116,7 +119,7 @@ describe("PoolRegistry", () => {
     }
     const reg = new PoolRegistry(create, {
       name: "test-failing",
-      idleMs: MINUTE,
+      idle: MINUTE,
       key: (name: string) => [name],
       settled: (pending) => pending,
     });
@@ -134,7 +137,7 @@ describe("PoolRegistry", () => {
     }
     const reg = new PoolRegistry(create, {
       name: "test-throwing",
-      idleMs: MINUTE,
+      idle: MINUTE,
       key: (name: string) => [name],
     });
     reg.acquire("a");
@@ -167,7 +170,7 @@ describe("PoolRegistry", () => {
     }
     const copy = new PoolRegistry(createFromCopy, {
       name,
-      idleMs: MINUTE,
+      idle: MINUTE,
       key: (key: string, role: string = "read") => [key, role],
     });
     reg.acquire("a");

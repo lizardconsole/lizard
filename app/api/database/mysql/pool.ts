@@ -62,7 +62,6 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool & AsyncDispos
 
 const pools = new PoolRegistry(createMysqlPool, {
   name: "mysql",
-  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
 });
 

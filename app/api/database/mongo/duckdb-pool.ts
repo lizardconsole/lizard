@@ -3,7 +3,7 @@ import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
 import type { ConnectionConfig } from "@/lib/types";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { ident, quote } from "@/lib/database/query";
-import { DUCKDB_MAX_INSTANCES, POOL_IDLE_TTL } from "@/config";
+import { DUCKDB_MAX_INSTANCES } from "@/config";
 import { PoolRegistry } from "../pool/registry";
 import { onConnectionChange } from "@/lib/metadata/store";
 import { disposable } from "@/lib/utils";
@@ -36,7 +36,6 @@ function createInstance(conn: ConnectionConfig): Promise<DuckDBInstance> & Async
 
 const instances = new PoolRegistry(createInstance, {
   name: "mongo-sql",
-  idleMs: POOL_IDLE_TTL,
   maxSize: DUCKDB_MAX_INSTANCES,
   key: (conn: ConnectionConfig) => [conn.id],
   settled: (pending) => pending,

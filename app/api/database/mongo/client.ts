@@ -7,7 +7,7 @@ import { errorMessage, AbortError } from "@/lib/errors";
 import { forMongo } from "@/lib/federation/dsn";
 import { onConnectionChange } from "@/lib/metadata/store";
 import { disposable } from "@/lib/utils";
-import { POOL_EXTRA_CONNECTION_IDLE_TTL, POOL_IDLE_TTL, POOL_MIN_SIZE, POOL_READ_MAX_SIZE, POOL_WRITE_MAX_SIZE } from "@/config";
+import { POOL_EXTRA_CONNECTION_IDLE_TTL, POOL_MIN_SIZE, POOL_READ_MAX_SIZE, POOL_WRITE_MAX_SIZE } from "@/config";
 
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
@@ -24,7 +24,6 @@ function createClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> 
 
 const clients = new PoolRegistry(createClient, {
   name: "mongo",
-  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
   settled: (pending) => pending,
 });

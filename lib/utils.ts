@@ -36,6 +36,12 @@ export function disposable<T extends object>(value: T, dispose: () => unknown): 
   }) as T & AsyncDisposable;
 }
 
+export namespace disposable {
+  export function dispose(value: AsyncDisposable): Promise<void> {
+    return Promise.try(() => value[Symbol.asyncDispose]());
+  }
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

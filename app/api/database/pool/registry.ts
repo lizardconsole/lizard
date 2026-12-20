@@ -1,11 +1,13 @@
 import { LRUCache } from "lru-cache";
+import { POOL_IDLE_TTL } from "@/config";
 import { createGlobal } from "@/lib/global";
+import { disposable } from "@/lib/utils";
 
 export type PoolKey = readonly string[];
 
 export interface PoolRegistryOptions<Args extends unknown[], T extends AsyncDisposable> {
   name: string;
-  idleMs: number;
+  idle?: number;
   maxSize?: number;
   key(...args: Args): PoolKey;
   settled?(value: T): Promise<unknown>;
@@ -19,12 +21,12 @@ interface Sized {
 
 const registries = createGlobal("pool.registries", () => new Map<string, Sized>());
 
-function createEntries<T extends AsyncDisposable>({ maxSize, idleMs }: PoolRegistryOptions<never, T>): LRUCache<string, T> {
+function createEntries<T extends AsyncDisposable>({ maxSize, idle = POOL_IDLE_TTL }: PoolRegistryOptions<never, T>): LRUCache<string, T> {
   const options: LRUCache.Options<string, T, unknown> = {
-    ttl: idleMs,
+    ttl: idle,
     ttlAutopurge: true,
     updateAgeOnGet: true,
-    dispose: (value) => void Promise.resolve(value[Symbol.asyncDispose]()).catch(() => {}),
+    dispose: (value) => void disposable.dispose(value).catch(() => {}),
   };
   if (maxSize !== undefined) options.max = maxSize;
   return new LRUCache<string, T>(options);

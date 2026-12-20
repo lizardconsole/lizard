@@ -8,7 +8,6 @@ import {
   POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT,
   POSTGRES_CONNECT_TIMEOUT,
   DATABASE_ACQUIRE_TIMEOUT,
-  POOL_IDLE_TTL,
   POOL_EXTRA_CONNECTION_IDLE_TTL,
   POOL_MIN_SIZE,
   POOL_READ_MAX_SIZE,
@@ -40,7 +39,6 @@ types.setTypeParser(1082, (v) => v);
 
 const pools = new PoolRegistry(createPostgresPool, {
   name: "postgres",
-  idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
 });
 
