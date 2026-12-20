@@ -26,8 +26,9 @@ import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
 import { onConnectionChange } from "@/lib/metadata/store";
+import { disposable } from "@/lib/utils";
 
-function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
+function createMysqlPool(conn: ConnectionConfig, role: Role): Pool & AsyncDisposable {
   const { user, password } = roleCredentials(conn, role);
   const pool = createPool({
     host: conn.host,
@@ -56,15 +57,13 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS}`);
     }
   });
-  return pool;
+  return disposable(pool, () => pool.end());
 }
 
-const pools = new PoolRegistry({
+const pools = new PoolRegistry(createMysqlPool, {
   name: "mysql",
   idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
-  create: createMysqlPool,
-  dispose: (pool) => void pool.end().catch(() => {}),
 });
 
 interface InFlightQuery {

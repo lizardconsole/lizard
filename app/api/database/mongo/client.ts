@@ -6,25 +6,26 @@ import { logPoolError } from "@/lib/logger";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMongo } from "@/lib/federation/dsn";
 import { onConnectionChange } from "@/lib/metadata/store";
+import { disposable } from "@/lib/utils";
 import { POOL_EXTRA_CONNECTION_IDLE_TTL, POOL_IDLE_TTL, POOL_MIN_SIZE, POOL_READ_MAX_SIZE, POOL_WRITE_MAX_SIZE } from "@/config";
 
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
 
-const clients = new PoolRegistry({
+function createClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> & AsyncDisposable {
+  const client = new MongoClient(buildMongoUri(credsFor(conn, role)), {
+    maxPoolSize: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
+    minPoolSize: POOL_MIN_SIZE,
+    maxIdleTimeMS: POOL_EXTRA_CONNECTION_IDLE_TTL,
+  });
+  client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
+  return disposable(client.connect(), () => client.close());
+}
+
+const clients = new PoolRegistry(createClient, {
   name: "mongo",
   idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
-  create: (conn: ConnectionConfig, role: Role) => {
-    const client = new MongoClient(buildMongoUri(credsFor(conn, role)), {
-      maxPoolSize: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
-      minPoolSize: POOL_MIN_SIZE,
-      maxIdleTimeMS: POOL_EXTRA_CONNECTION_IDLE_TTL,
-    });
-    client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    return client.connect();
-  },
-  dispose: (pending) => void pending.then((client) => client.close()).catch(() => {}),
   settled: (pending) => pending,
 });
 

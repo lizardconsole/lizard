@@ -6,6 +6,7 @@ import { ident, quote } from "@/lib/database/query";
 import { DUCKDB_MAX_INSTANCES, POOL_IDLE_TTL } from "@/config";
 import { PoolRegistry } from "../pool/registry";
 import { onConnectionChange } from "@/lib/metadata/store";
+import { disposable } from "@/lib/utils";
 
 async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
   const instance = await createLocalInstance();
@@ -28,13 +29,16 @@ async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
   }
 }
 
-const instances = new PoolRegistry({
+function createInstance(conn: ConnectionConfig): Promise<DuckDBInstance> & AsyncDisposable {
+  const pending = attachAndLock(conn);
+  return disposable(pending, () => pending.then((db) => db.closeSync()));
+}
+
+const instances = new PoolRegistry(createInstance, {
   name: "mongo-sql",
   idleMs: POOL_IDLE_TTL,
   maxSize: DUCKDB_MAX_INSTANCES,
   key: (conn: ConnectionConfig) => [conn.id],
-  create: attachAndLock,
-  dispose: (pending) => void pending.then((db) => db.closeSync()).catch(() => {}),
   settled: (pending) => pending,
 });
 

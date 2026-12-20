@@ -28,6 +28,14 @@ export function capped<T>(items: T[], length: number, { fromEnd = false }: Cappe
   return items.slice(0, length);
 }
 
+export function disposable<T extends object>(value: T, dispose: () => unknown): T & AsyncDisposable {
+  return Object.defineProperty(value, Symbol.asyncDispose, {
+    value: async () => {
+      await dispose();
+    },
+  }) as T & AsyncDisposable;
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

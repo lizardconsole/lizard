@@ -3,15 +3,15 @@ import { createGlobal } from "@/lib/global";
 
 export type PoolKey = readonly string[];
 
-export interface PoolRegistryOptions<Args extends unknown[], T extends {}> {
+export interface PoolRegistryOptions<Args extends unknown[], T extends AsyncDisposable> {
   name: string;
   idleMs: number;
   maxSize?: number;
   key(...args: Args): PoolKey;
-  create(...args: Args): T;
-  dispose(value: T): void;
   settled?(value: T): Promise<unknown>;
 }
+
+export type PoolCreate<Args extends unknown[], T extends AsyncDisposable> = (...args: Args) => T;
 
 interface Sized {
   readonly size: number;
@@ -19,16 +19,12 @@ interface Sized {
 
 const registries = createGlobal("pool.registries", () => new Map<string, Sized>());
 
-function createEntries<T extends {}>({ maxSize, idleMs, dispose }: PoolRegistryOptions<never, T>): LRUCache<string, T> {
+function createEntries<T extends AsyncDisposable>({ maxSize, idleMs }: PoolRegistryOptions<never, T>): LRUCache<string, T> {
   const options: LRUCache.Options<string, T, unknown> = {
     ttl: idleMs,
     ttlAutopurge: true,
     updateAgeOnGet: true,
-    dispose: (value) => {
-      try {
-        dispose(value);
-      } catch {}
-    },
+    dispose: (value) => void Promise.resolve(value[Symbol.asyncDispose]()).catch(() => {}),
   };
   if (maxSize !== undefined) options.max = maxSize;
   return new LRUCache<string, T>(options);
@@ -42,11 +38,13 @@ function serializeKey(key: PoolKey): string {
   return JSON.stringify(key);
 }
 
-export class PoolRegistry<Args extends unknown[], T extends {}> {
+export class PoolRegistry<Args extends unknown[], T extends AsyncDisposable> {
   #entries: LRUCache<string, T>;
+  #create: PoolCreate<Args, T>;
   #options: PoolRegistryOptions<Args, T>;
 
-  constructor(options: PoolRegistryOptions<Args, T>) {
+  constructor(create: PoolCreate<Args, T>, options: PoolRegistryOptions<Args, T>) {
+    this.#create = create;
     this.#options = options;
     this.#entries = createGlobal(`pool.registry.${options.name}`, () => createEntries(options));
     registries.set(options.name, this.#entries);
@@ -56,7 +54,7 @@ export class PoolRegistry<Args extends unknown[], T extends {}> {
     const key = this.#options.key(...args);
     const existing = this.get(key);
     if (existing !== undefined) return existing;
-    const value = this.#options.create(...args);
+    const value = this.#create(...args);
     this.#entries.set(serializeKey(key), value);
     this.#options.settled?.(value).catch(() => this.delete(key, value));
     return value;

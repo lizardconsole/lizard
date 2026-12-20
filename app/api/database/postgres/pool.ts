@@ -30,6 +30,7 @@ import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
 import { NEVER_ABORTED } from "@/lib/timeout";
+import { disposable } from "@/lib/utils";
 
 export type { DBClient } from "../pool/pools-helper";
 
@@ -37,12 +38,10 @@ types.setTypeParser(1114, (v) => v);
 types.setTypeParser(1184, (v) => v);
 types.setTypeParser(1082, (v) => v);
 
-const pools = new PoolRegistry({
+const pools = new PoolRegistry(createPostgresPool, {
   name: "postgres",
   idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
-  create: createPostgresPool,
-  dispose: (pool) => void pool.end().catch(() => {}),
 });
 
 interface PoolHandle {
@@ -67,7 +66,7 @@ interface InFlightQuery {
   active: boolean;
 }
 
-function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
+function createPostgresPool(conn: ConnectionConfig, role: Role): Pool & AsyncDisposable {
   const { user, password } = roleCredentials(conn, role);
   const pool = new Pool({
     host: conn.host,
@@ -84,7 +83,7 @@ function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
     options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT : POSTGRES_WRITE_STATEMENT_TIMEOUT} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT}`,
   });
   pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-  return pool;
+  return disposable(pool, () => pool.end());
 }
 
 export function getPool(conn: ConnectionConfig, role: Role): Pool {

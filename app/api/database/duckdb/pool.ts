@@ -6,8 +6,9 @@ import { deadlineSignal, NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { onStorageChange } from "@/lib/data-storage/store";
 import { createGlobal } from "@/lib/global";
-import { shareTask } from "@/lib/promise";
+import { shareTask, type SharedTask } from "@/lib/promise";
 import { v7 } from "@/lib/uuid";
+import { disposable } from "@/lib/utils";
 import { PoolRegistry } from "../pool/registry";
 import { attachFileCache, removeFileCaches, versionedSignature } from "./file/cache";
 import { checkStorageFile, fileColumnWidgets, widgetSignature } from "./file/tables";
@@ -48,7 +49,7 @@ function retire(loaded: LoadedFile): void {
   closeIfIdle(loaded);
 }
 
-function loadTimeoutMs(conn: ConnectionConfig): number {
+function loadTimeout(conn: ConnectionConfig): number {
   return usesFileCache(conn) ? FILE_CACHE_BUILD_TIMEOUT : STORAGE_TIMEOUT;
 }
 
@@ -83,13 +84,16 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
   }
 }
 
-const loadedFiles = new PoolRegistry({
+function createLoadedFile(conn: ConnectionConfig): SharedTask<LoadedFile> & AsyncDisposable {
+  const task = shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeout(conn)) }));
+  return disposable(task, () => task.promise.then(retire));
+}
+
+const loadedFiles = new PoolRegistry(createLoadedFile, {
   name: "duckdb",
   idleMs: POOL_IDLE_TTL,
   maxSize: DUCKDB_MAX_INSTANCES,
   key: (conn: ConnectionConfig) => [conn.id],
-  create: (conn: ConnectionConfig) => shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeoutMs(conn)) })),
-  dispose: (task) => void task.promise.then(retire).catch(() => {}),
   settled: (task) => task.promise,
 });
 
@@ -97,7 +101,7 @@ function waitForLoad(conn: ConnectionConfig, opts: AbortOptions): Promise<Loaded
   const cancelled = loadedFiles.get([conn.id]);
   if (cancelled?.cancelled) loadedFiles.delete([conn.id], cancelled);
   const task = loadedFiles.acquire(conn);
-  return withTimeout(task.join(opts), loadTimeoutMs(conn), `Timed out loading "${conn.name}"`, opts);
+  return withTimeout(task.join(opts), loadTimeout(conn), `Timed out loading "${conn.name}"`, opts);
 }
 
 async function expectedSignature(conn: ConnectionConfig, opts: AbortOptions): Promise<string> {

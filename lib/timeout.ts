@@ -16,7 +16,7 @@ export class TimeoutError extends Error {
 }
 
 export function withTimeout<T>(work: Promise<T>, ms: number, message: string, opts: Partial<AbortOptions> = {}): Promise<T> {
-  const deadline = opts.signal ? AbortSignal.any([opts.signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+  const deadline = deadlineSignal(opts.signal ?? NEVER_ABORTED, ms);
   const cleanup = new AbortController();
   const aborted = new Promise<never>((_, reject) => {
     const fail = () => reject(deadlineError(deadline.reason, message, ms));
