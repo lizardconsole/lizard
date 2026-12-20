@@ -1,26 +1,35 @@
 import { MongoClient, type Db } from "mongodb";
 import type { ConnectionConfig, DbEngine } from "@/lib/types";
-import { poolKey, type Role } from "../pool/pools-helper";
+import type { Role } from "../pool/pools-helper";
+import { PoolRegistry } from "../pool/registry";
 import { logPoolError } from "@/lib/logger";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMongo } from "@/lib/federation/dsn";
 import { onConnectionChange } from "@/lib/metadata/store";
-import { createSingleton } from "@/lib/promise";
+import { POOL_EXTRA_CONNECTION_IDLE_TTL, POOL_IDLE_TTL, POOL_MIN_SIZE, POOL_READ_MAX_SIZE, POOL_WRITE_MAX_SIZE } from "@/config";
 
 export const READ_MAX_TIME_MS = 10_000;
 export const WRITE_MAX_TIME_MS = 15_000;
 
-const getCachedClient = createSingleton<MongoClient>();
+const clients = new PoolRegistry({
+  name: "mongo",
+  idleMs: POOL_IDLE_TTL,
+  key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
+  create: (conn: ConnectionConfig, role: Role) => {
+    const client = new MongoClient(buildMongoUri(credsFor(conn, role)), {
+      maxPoolSize: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
+      minPoolSize: POOL_MIN_SIZE,
+      maxIdleTimeMS: POOL_EXTRA_CONNECTION_IDLE_TTL,
+    });
+    client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
+    return client.connect();
+  },
+  dispose: (pending) => void pending.then((client) => client.close()).catch(() => {}),
+  settled: (pending) => pending,
+});
 
 export function closePools(connectionId: string): void {
-  for (const role of ["read", "write"] as const) {
-    const key = poolKey(connectionId, role);
-    const pending = getCachedClient.peek(key);
-    if (pending) {
-      getCachedClient.delete(key);
-      pending.then((c) => c.close()).catch(() => {});
-    }
-  }
+  for (const role of ["read", "write"] as const) clients.delete([connectionId, role]);
 }
 
 onConnectionChange(closePools);
@@ -57,12 +66,8 @@ export function mongoConnectionUri(conn: ConnectionConfig, role: Role): string {
   return buildMongoUri(credsFor(conn, role));
 }
 
-export async function getMongoClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> {
-  return getCachedClient(poolKey(conn.id, role), () => {
-    const client = new MongoClient(buildMongoUri(credsFor(conn, role)), { maxPoolSize: 5 });
-    client.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-    return client.connect();
-  });
+export function getMongoClient(conn: ConnectionConfig, role: Role): Promise<MongoClient> {
+  return clients.acquire(conn, role);
 }
 
 export async function getMongoDb(conn: ConnectionConfig, role: Role): Promise<Db> {

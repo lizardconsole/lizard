@@ -1,7 +1,15 @@
 import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
-import { DATABASE_ACQUIRE_TIMEOUT, MYSQL_READ_MAX_EXECUTION_TIME, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS, POOL_IDLE_TTL } from "@/config";
+import {
+  DATABASE_ACQUIRE_TIMEOUT,
+  MYSQL_READ_MAX_EXECUTION_TIME,
+  MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS,
+  POOL_IDLE_TTL,
+  POOL_MIN_SIZE,
+  POOL_READ_MAX_SIZE,
+  POOL_WRITE_MAX_SIZE,
+} from "@/config";
 import {
   roleCredentials,
   type Role,
@@ -28,7 +36,9 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
     user,
     password,
     ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
-    connectionLimit: role === "read" ? 12 : 5,
+    connectionLimit: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
+    maxIdle: POOL_MIN_SIZE,
+    idleTimeout: POOL_IDLE_TTL,
     connectTimeout: 8_000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10_000,
@@ -50,6 +60,7 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
 }
 
 const pools = new PoolRegistry({
+  name: "mysql",
   idleMs: POOL_IDLE_TTL,
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
   create: createMysqlPool,

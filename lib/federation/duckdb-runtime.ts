@@ -1,6 +1,8 @@
 import { DuckDBInstance, type DuckDBConnection, type DuckDBValue } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { DUCKDB_URL, FEDERATED_QUERY_TIMEOUT } from "@/config";
+import { tmpdir } from "node:os";
+import { DUCKDB_MEMORY_LIMIT_MB, DUCKDB_THREADS, DUCKDB_URL, FEDERATED_QUERY_TIMEOUT } from "@/config";
+import { joinRuntimePath } from "@/lib/resolve-path";
 import { createGlobal } from "@/lib/global";
 import { createSingleton, type Singleton } from "@/lib/promise";
 import { logger } from "@/lib/logger";
@@ -19,9 +21,14 @@ const SERVER_ALIAS = "lizard_server";
 
 const runtimeLog = logger.child({ component: "duckdb", target: DUCKDB_TARGET_LABEL });
 
+export const LOCAL_INSTANCE_OPTIONS: Record<string, string> = {
+  memory_limit: `${DUCKDB_MEMORY_LIMIT_MB}MB`,
+  threads: String(DUCKDB_THREADS),
+  temp_directory: DUCKDB_TARGET.kind === "file" ? DUCKDB_TARGET.directory : joinRuntimePath(tmpdir(), "lizard-duckdb"),
+};
+
 export function createLocalInstance(): Promise<DuckDBInstance> {
-  if (DUCKDB_TARGET.kind === "file") return DuckDBInstance.create(":memory:", { temp_directory: DUCKDB_TARGET.directory });
-  return DuckDBInstance.create(":memory:");
+  return DuckDBInstance.create(":memory:", LOCAL_INSTANCE_OPTIONS);
 }
 
 export interface Interruptible {

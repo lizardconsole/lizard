@@ -1,7 +1,7 @@
 import type { DuckDBInstance } from "@duckdb/node-api";
 import { createLocalInstance, interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
-import { FILE_CACHE_BUILD_TIMEOUT, POOL_IDLE_TTL, STORAGE_TIMEOUT } from "@/config";
+import { DUCKDB_MAX_INSTANCES, FILE_CACHE_BUILD_TIMEOUT, POOL_IDLE_TTL, STORAGE_TIMEOUT } from "@/config";
 import { deadlineSignal, NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { onStorageChange } from "@/lib/data-storage/store";
@@ -84,7 +84,9 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
 }
 
 const loadedFiles = new PoolRegistry({
+  name: "duckdb",
   idleMs: POOL_IDLE_TTL,
+  maxSize: DUCKDB_MAX_INSTANCES,
   key: (conn: ConnectionConfig) => [conn.id],
   create: (conn: ConnectionConfig) => shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeoutMs(conn)) })),
   dispose: (task) => void task.promise.then(retire).catch(() => {}),

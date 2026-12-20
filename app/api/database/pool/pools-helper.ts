@@ -9,10 +9,6 @@ interface DbCredentials {
   password: string;
 }
 
-export function poolKey(connectionId: string, role: Role): string {
-  return `${connectionId}:${role}`;
-}
-
 export function roleCredentials(
   conn: Pick<ConnectionConfig, "readUser" | "readPassword" | "writeUser" | "writePassword">,
   role: Role,

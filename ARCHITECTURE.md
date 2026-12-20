@@ -19,7 +19,7 @@ How Lizard works inside, for contributors and coding agents. What it does and ho
 | App | Next.js 16 (App Router) + TypeScript, React 19, Node 26 |
 | UI | Tailwind + shadcn/ui on Base UI, next-themes; TanStack Table and Query; React Flow (`@xyflow/react`) for relationship diagrams |
 | Charts | ECharts (`echarts-for-react`) |
-| Target databases | `pg`, `mysql2`, `mongodb` — one pool per connection, separate read and write pools |
+| Target databases | `pg`, `mysql2`, `mongodb` — one pool per connection, separate read and write pools. Pools, embedded DuckDBs and MongoDB clients all live in a `PoolRegistry` (`app/api/database/pool/registry.ts`, an `LRUCache`): an unused entry closes on its own timer after `LIZARD_POOL_IDLE_TTL`, DuckDB registries are capped at `LIZARD_DUCKDB_MAX_INSTANCES` (least recently used closes first), and `/api/health` reports each registry's size. Inside a pool, `LIZARD_POOL_MIN_SIZE` sockets stay warm (pg `min`, mysql2 `maxIdle`, Mongo `minPoolSize`) and extras close after 30 s idle |
 | Dynamic SQL | Kysely (identifiers are only known at runtime, so no compile-time ORM) |
 | Federation | DuckDB (`@duckdb/node-api`), embedded or a DuckDB server |
 | AI | AI SDK (`ai`) with Anthropic, OpenAI, Google and DeepSeek providers, any OpenAI-compatible gateway |

@@ -9,7 +9,7 @@ import { parseFileOptions } from "@/lib/connection-files";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { createSharedRunner } from "@/lib/promise";
-import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
+import { interruptOnAbort, LOCAL_INSTANCE_OPTIONS } from "@/lib/federation/duckdb-runtime";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { deadlineSignal, withTimeout } from "@/lib/timeout";
 import { ident, quote } from "@/lib/database/query";
@@ -57,7 +57,7 @@ async function build(conn: ConnectionConfig, target: string, widgets: FileColumn
   signal.throwIfAborted();
   const staging = joinRuntimePath(path.dirname(target), `.${v7()}.duckdb`);
   try {
-    const instance = await DuckDBInstance.create(staging);
+    const instance = await DuckDBInstance.create(staging, LOCAL_INSTANCE_OPTIONS);
     try {
       const session = await instance.connect();
       try {

@@ -1,13 +1,24 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { describe, it, expect } from "vitest";
-import { PoolRegistry } from "@/app/api/database/pool/registry";
+import { PoolRegistry, poolRegistrySizes } from "@/app/api/database/pool/registry";
 
 const MINUTE = 60_000;
 
-function registry() {
+interface RegistryOptions {
+  idleMs?: number;
+  maxSize?: number;
+}
+
+let registries = 0;
+
+function registry({ idleMs = 10 * MINUTE, maxSize }: RegistryOptions = {}) {
   const closed: string[] = [];
   let created = 0;
+  const name = `test-${++registries}`;
   const reg = new PoolRegistry({
-    idleMs: 10 * MINUTE,
+    name,
+    idleMs,
+    ...(maxSize !== undefined && { maxSize }),
     key: (name: string, role: string = "read") => [name, role],
     create: (name: string, role: string = "read") => {
       created++;
@@ -15,7 +26,7 @@ function registry() {
     },
     dispose: (v) => closed.push(v),
   });
-  return { reg, closed, created: () => created };
+  return { reg, name, closed, created: () => created };
 }
 
 describe("PoolRegistry", () => {
@@ -34,39 +45,33 @@ describe("PoolRegistry", () => {
     expect(reg.size).toBe(2);
   });
 
-  it("closes and forgets a pool nobody has touched", () => {
-    const { reg, closed } = registry();
+  it("closes a pool nobody has touched without waiting for the next call", async () => {
+    const { reg, closed } = registry({ idleMs: 50 });
     reg.acquire("a");
-    reg.sweep(Date.now() + 11 * MINUTE);
-    expect(reg.size).toBe(0);
+    await sleep(150);
     expect(closed).toEqual(["pool-a-read"]);
+    expect(reg.size).toBe(0);
     expect(reg.get(["a", "read"])).toBeUndefined();
   });
 
-  it("keeps a pool that is used again before the window elapses", () => {
-    const { reg, closed } = registry();
+  it("keeps a pool that is used again before the window elapses", async () => {
+    const { reg, closed } = registry({ idleMs: 200 });
     reg.acquire("a");
-    reg.acquire("a");
-    reg.sweep(Date.now() + 9 * MINUTE);
+    await sleep(120);
+    expect(reg.get(["a", "read"])).toBe("pool-a-read");
+    await sleep(120);
     expect(closed).toEqual([]);
     expect(reg.get(["a", "read"])).toBe("pool-a-read");
   });
 
-  it("sweeps on access, so a stale entry is never handed out", () => {
-    const { reg, closed, created } = registry();
+  it("closes the least recently used pool when full", () => {
+    const { reg, closed } = registry({ maxSize: 2 });
     reg.acquire("a");
     reg.acquire("b");
-    const originalNow = Date.now;
-    const later = originalNow() + 11 * MINUTE;
-    Date.now = () => later;
-    try {
-      expect(reg.get(["a", "read"])).toBeUndefined();
-      reg.acquire("a");
-    } finally {
-      Date.now = originalNow;
-    }
-    expect(closed.sort()).toEqual(["pool-a-read", "pool-b-read"]);
-    expect(created()).toBe(3);
+    reg.get(["a", "read"]);
+    reg.acquire("c");
+    expect(closed).toEqual(["pool-b-read"]);
+    expect(reg.size).toBe(2);
   });
 
   it("closes a pool dropped explicitly, once", () => {
@@ -89,6 +94,7 @@ describe("PoolRegistry", () => {
   it("forgets a pool whose creation failed, so the next acquire retries", async () => {
     let attempts = 0;
     const reg = new PoolRegistry({
+      name: "test-failing",
       idleMs: MINUTE,
       key: (name: string) => [name],
       create: () => {
@@ -99,14 +105,15 @@ describe("PoolRegistry", () => {
       settled: (pending) => pending,
     });
     await expect(reg.acquire("a")).rejects.toThrow("unreachable");
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await sleep(0);
     await expect(reg.acquire("a")).resolves.toBe("ok");
     expect(attempts).toBe(2);
   });
 
   it("survives a dispose that throws", () => {
     const reg = new PoolRegistry({
-      idleMs: 0,
+      name: "test-throwing",
+      idleMs: MINUTE,
       key: (name: string) => [name],
       create: (name: string) => name,
       dispose: () => {
@@ -114,7 +121,7 @@ describe("PoolRegistry", () => {
       },
     });
     reg.acquire("a");
-    expect(() => reg.sweep(Date.now() + 1)).not.toThrow();
+    expect(() => reg.delete(["a"])).not.toThrow();
     expect(reg.size).toBe(0);
   });
 
@@ -125,5 +132,27 @@ describe("PoolRegistry", () => {
     reg.clear();
     expect(reg.size).toBe(0);
     expect(closed.sort()).toEqual(["pool-a-read", "pool-b-read"]);
+  });
+
+  it("reports how many entries each registry holds", () => {
+    const { reg, name } = registry();
+    reg.acquire("a");
+    reg.acquire("b");
+    expect(poolRegistrySizes()[name]).toBe(2);
+  });
+
+  it("shares one set of pools between copies of the same registry", () => {
+    const { reg, name, created } = registry();
+    const copy = new PoolRegistry({
+      name,
+      idleMs: MINUTE,
+      key: (key: string, role: string = "read") => [key, role],
+      create: () => "from-copy",
+      dispose: () => {},
+    });
+    reg.acquire("a");
+    expect(copy.acquire("a")).toBe("pool-a-read");
+    expect(created()).toBe(1);
+    expect(poolRegistrySizes()[name]).toBe(1);
   });
 });
