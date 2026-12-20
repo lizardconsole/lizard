@@ -84,12 +84,12 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       try {
         if (sameName?.invalid) await client.query(dropInvalidIndexSql(table.schema, name, { concurrent }), undefined, { signal });
         await client.query(sql, undefined, { signal });
-        const durationMs = Date.now() - started;
-        logAudit({ actor, action: "index_created", sql, connections: [conn.id], durationMs });
-        yield { type: "applied", name, durationMs };
+        const duration = Date.now() - started;
+        logAudit({ actor, action: "index_created", sql, connections: [conn.id], duration });
+        yield { type: "applied", name, duration };
       } catch (e) {
         const message = errorMessage(e);
-        logAudit({ actor, action: "index_created", sql, connections: [conn.id], durationMs: Date.now() - started, error: message });
+        logAudit({ actor, action: "index_created", sql, connections: [conn.id], duration: Date.now() - started, error: message });
         yield { type: "failed", name, message };
       }
     }

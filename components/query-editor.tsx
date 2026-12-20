@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Play } from "lucide-react";
-import type { DashboardVariable, QueryDialect, QueryLanguage, QueryResult, QuerySpec, QueryTarget } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, QueryLanguage, QueryRequest, QueryResult, QueryTarget } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
@@ -150,14 +150,14 @@ export interface QueryComposerProps extends EditorFieldProps {
   language: QueryLanguage;
   onConnectionsChange(connections: string[]): void;
   onLanguageChange(language: QueryLanguage): void;
-  onResult(result: QueryResult, query: QuerySpec): void;
-  onError(message: string, query: QuerySpec): void;
+  onResult(result: QueryResult, query: QueryRequest): void;
+  onError(message: string, query: QueryRequest): void;
   aiSettingsKey: string;
   title?: string;
   variables?: DashboardVariable[];
   maxRows?: number;
   runLabel?: string;
-  runOnMount?: QuerySpec;
+  runOnMount?: QueryRequest;
   autoSelectFirst?: boolean;
   actions?: ReactNode;
 }
@@ -180,12 +180,12 @@ export function QueryComposer({
   ...editor
 }: QueryComposerProps) {
   const { target, dialect, mongoAvailable } = useQueryTarget(connections, language);
-  const query: QuerySpec = { target, connections, sql: editor.value, dialect };
+  const query: QueryRequest = { target, connections, sql: editor.value, dialect };
   const canRun = connections.length > 0 && !!editor.value.trim();
   const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
   const [error, setError] = useState<string | null>(null);
 
-  const run = useAction(async (override: QuerySpec | undefined, signal) => {
+  const run = useAction(async (override: QueryRequest | undefined, signal) => {
     const spec = override ?? query;
     if (spec.connections.length === 0 || !spec.sql.trim()) return;
     setError(null);
@@ -214,7 +214,7 @@ export function QueryComposer({
     if (runOnMount) run(runOnMount);
   }, []);
 
-  function onFixed(fixed: QuerySpec) {
+  function onFixed(fixed: QueryRequest) {
     onConnectionsChange(fixed.connections);
     onLanguageChange(languageOf(fixed.dialect));
     editor.onChange(fixed.sql);

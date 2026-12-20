@@ -113,6 +113,8 @@ export interface DashboardsTable {
 export interface PanelsTable {
   id: string;
   dashboard_id: string;
+  title: Generated<string>;
+  connections: Generated<string>;
   chart_spec: string;
   x: Generated<number>;
   y: Generated<number>;

@@ -23,7 +23,7 @@ import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT } from "@/config";
 import { Semaphore } from "@/lib/federation/semaphore";
 import { logger } from "@/lib/logger";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 
 const federationLimiter = new Semaphore(FEDERATED_QUERY_CONCURRENCY);
 
@@ -48,10 +48,10 @@ function sanitizeAttachError(conn: ConnectionConfig, err: unknown): never {
 }
 
 function attachSql(conn: ConnectionConfig): string {
-  const alias = quoteIdentifier(conn.name);
-  if (conn.engine === "mongo") return `ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${alias} (TYPE MONGO)`;
+  const alias = ident(conn.name, "duckdb");
+  if (conn.engine === "mongo") return `ATTACH ${quote(mongoConnectionUri(conn, "read"), "duckdb")} AS ${alias} (TYPE MONGO)`;
   const type = conn.engine === "mysql" ? "mysql" : "postgres";
-  return `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${alias} (TYPE ${type}, READ_ONLY)`;
+  return `ATTACH ${quote(connectionUri(conn, "read"), "duckdb")} AS ${alias} (TYPE ${type}, READ_ONLY)`;
 }
 
 async function attachOnServer(db: DuckDBConnection, conn: ConnectionConfig): Promise<void> {
@@ -99,7 +99,6 @@ export interface FederatedRunOptions extends AbortOptions {
 export async function runFederated(
   connections: ConnectionConfig[],
   wrappedSql: string,
-  originalSql: string,
   { signal, timezone, params }: FederatedRunOptions,
 ): Promise<QueryResult> {
   if (signal.aborted) throw new Error("Query cancelled");
@@ -147,11 +146,11 @@ export async function runFederated(
     if (only) {
       const conn = only;
       const schema = getDriver(conn.engine).defaultSchema(conn);
-      await db.run(`USE ${quoteIdentifier(conn.name)}.${quoteIdentifier(schema)}`);
+      await db.run(`USE ${ident(conn.name, "duckdb")}.${ident(schema, "duckdb")}`);
     }
 
     const zone = timezone ?? (remote ? "UTC" : undefined);
-    if (zone) await db.run(`SET SESSION TimeZone = ${quoteLiteral(zone)}`);
+    if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);
 
     if (!remote) {
       const lockdown = lockdownSql(access);
@@ -176,9 +175,7 @@ export async function runFederated(
       rows,
       rowCount: rows.length,
       truncated,
-      durationMs: Date.now() - started,
-      connections: connections.map((c) => c.name),
-      sql: originalSql,
+      duration: Date.now() - started,
     };
   } finally {
     clearTimeout(timer);

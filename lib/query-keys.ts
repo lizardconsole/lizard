@@ -21,7 +21,9 @@ export const dashboardListKey = (
   tags: string[] = [],
   owner = "",
   audience = "",
-) => [...DASHBOARDS_QUERY_KEY, q, limit, pinnedOnly, offset, tags.toSorted().join(","), owner, audience] as const;
+  connection = "",
+  sort = "",
+) => [...DASHBOARDS_QUERY_KEY, q, limit, pinnedOnly, offset, tags.toSorted().join(","), owner, audience, connection, sort] as const;
 
 export const userPrefKey = (key: string) => ["userPref", key] as const;
 

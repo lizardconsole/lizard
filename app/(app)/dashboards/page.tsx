@@ -15,7 +15,10 @@ import { ChevronDown, Globe, Lock, Pin, Plus, Search, Sparkles, Upload, Users } 
 import {
   DASHBOARD_AUDIENCE_PRIVATE,
   DASHBOARD_AUDIENCE_PUBLIC,
+  DASHBOARD_SORTS,
+  DEFAULT_DASHBOARD_SORT,
   dashboardVisibility,
+  type DashboardSort,
   type DashboardListFilter,
   type DashboardOwner,
   type DashboardTeamOption,
@@ -36,7 +39,10 @@ import { useConfirm } from "@/hooks/alert";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useDashboards, useDashboardsFilterPref } from "@/components/charts/hooks";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
+import { useConnection } from "@/components/connections/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { DataSelect } from "@/components/ui/data-select";
 import { Pagination } from "@/components/pagination";
 import { config } from "@/config/client";
 import { tagColorFor, tagChipStyle } from "@/lib/data/tag-colors";
@@ -47,8 +53,19 @@ const useDashboardsParams = createQuerySchema({
   tags: z.array(z.string()).default([]),
   owner: z.string().default(""),
   audience: z.string().default(""),
+  connection: z.string().default(""),
+  sort: z.enum(DASHBOARD_SORTS).catch(DEFAULT_DASHBOARD_SORT),
   page: z.coerce.number().default(0),
 });
+
+const SORT_LABELS: Record<DashboardSort, string> = {
+  newest: "Newest first",
+  oldest: "Oldest first",
+  name: "Name A–Z",
+  name_desc: "Name Z–A",
+};
+
+const SORT_OPTIONS = DASHBOARD_SORTS.map((value) => ({ value, label: SORT_LABELS[value] }));
 
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -78,9 +95,11 @@ export default function DashboardsPage() {
   const qc = useQueryClient();
   const router = useRouter();
   const { canEdit } = usePermission();
-  const [{ q: search, tags: tagFilter, owner: ownerFilter, audience: audienceFilter, page: pageParam }, setParams] = useDashboardsParams({
-    debounce: 200,
-  });
+  const [
+    { q: search, tags: tagFilter, owner: ownerFilter, audience: audienceFilter, connection: connectionFilter, sort, page: pageParam },
+    setParams,
+  ] = useDashboardsParams({ debounce: 200 });
+  const { connection: selectedConnection } = useConnection(connectionFilter || undefined);
   const page = Math.max(1, pageParam || 1);
   const pageIndex = page - 1;
   const handleSearchChange = (value: string) => setParams({ q: value, page: null });
@@ -88,8 +107,9 @@ export default function DashboardsPage() {
   const applyFilter = (next: DashboardListFilter) => {
     const owner = "owner" in next ? next.owner : ownerFilter;
     const audience = "audience" in next ? next.audience : audienceFilter;
-    setParams({ owner: owner || null, audience: audience || null, page: null });
-    setFilterPref({ ...(owner ? { owner } : {}), ...(audience ? { audience } : {}) });
+    const connection = "connection" in next ? next.connection : connectionFilter;
+    setParams({ owner: owner || null, audience: audience || null, connection: connection || null, page: null });
+    setFilterPref({ ...(owner ? { owner } : {}), ...(audience ? { audience } : {}), ...(connection ? { connection } : {}) });
   };
 
   const debouncedSearch = useDebounced(search, SEARCH_DEBOUNCE_MS);
@@ -99,6 +119,8 @@ export default function DashboardsPage() {
     tags: tagFilter,
     owner: ownerFilter,
     audience: audienceFilter,
+    connection: connectionFilter,
+    sort,
     limit: DEFAULT_PAGE_SIZE,
     offset: pageIndex * DEFAULT_PAGE_SIZE,
   });
@@ -138,14 +160,33 @@ export default function DashboardsPage() {
   return (
     <div className="container mx-auto">
       <Breadcrumbs className="mb-4" items={[{ label: "Home", link: "/" }, { label: "Dashboards" }]} />
-      <div className="mb-6">
-        <h1 className="text-xl font-semibold mb-1">Dashboards</h1>
-        <p className="text-[13px] text-muted-foreground">
-          A dashboard can hold a single saved result or a grid of panels, each pulling from a different database — or several at once.
-        </p>
+      <div className="flex items-center justify-between gap-3 mb-4">
+        <h1 className="text-xl font-semibold">Dashboards</h1>
+        {canEdit && (
+          <ButtonGroup>
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" />
+              New dashboard
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}>
+                <ChevronDown className="size-3.5" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                {config.features.ai && (
+                  <DropdownMenuItem render={<Link href="/dashboards/generate" />}>
+                    <Sparkles className="size-3.5" /> Generate with AI
+                  </DropdownMenuItem>
+                )}
+                <DropdownMenuItem render={<Link href="/dashboards/import" />}>
+                  <Upload className="size-3.5" /> Import dashboard
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </ButtonGroup>
+        )}
       </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+      <div className="flex flex-wrap items-center gap-2 mb-3">
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <InputGroup className="w-full sm:w-96">
             <InputGroupAddon align="inline-start">
@@ -204,30 +245,24 @@ export default function DashboardsPage() {
               </ComboboxList>
             </ComboboxContent>
           </Combobox>
+          <ConnectionPicker
+            value={selectedConnection}
+            onChange={(c) => applyFilter({ connection: c?.id ?? "" })}
+            placeholder="Any connection"
+            clearable
+            className="h-8 w-full bg-card sm:w-56"
+          />
         </div>
-        {canEdit && (
-          <ButtonGroup className="ml-auto">
-            <Button size="sm" onClick={() => setCreating(true)}>
-              <Plus className="size-3.5" />
-              New dashboard
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<UiButton size="icon-sm" aria-label="More ways to add" title="More ways to add" />}>
-                <ChevronDown className="size-3.5" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-48">
-                {config.features.ai && (
-                  <DropdownMenuItem render={<Link href="/dashboards/generate" />}>
-                    <Sparkles className="size-3.5" /> Generate with AI
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem render={<Link href="/dashboards/import" />}>
-                  <Upload className="size-3.5" /> Import dashboard
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </ButtonGroup>
-        )}
+        <div className="flex items-center gap-2 sm:ml-auto">
+          <span className="text-xs text-muted-foreground whitespace-nowrap">Sort by</span>
+          <DataSelect
+            items={SORT_OPTIONS}
+            value={SORT_OPTIONS.find((o) => o.value === sort) ?? null}
+            onChange={(o) => setParams({ sort: o && o.value !== DEFAULT_DASHBOARD_SORT ? o.value : null, page: null })}
+            size="sm"
+            className="w-36 bg-card"
+          />
+        </div>
       </div>
 
       <TagsFilter tags={allTags ?? []} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />
@@ -346,14 +381,14 @@ export default function DashboardsPage() {
 
       {!isLoading && visible.length === 0 && (
         <div className="panel px-6 py-10 text-center text-[13px] text-muted-foreground">
-          {search.trim() || tagFilter.length > 0 || ownerFilter || audienceFilter ? (
+          {search.trim() || tagFilter.length > 0 || ownerFilter || audienceFilter || connectionFilter ? (
             <>
               No dashboards match this search.{" "}
               <button
                 type="button"
                 className="underline underline-offset-2"
                 onClick={() => {
-                  setParams({ q: null, tags: null, owner: null, audience: null, page: null });
+                  setParams({ q: null, tags: null, owner: null, audience: null, connection: null, page: null });
                   setFilterPref({});
                 }}
               >

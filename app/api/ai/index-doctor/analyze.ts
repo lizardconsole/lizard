@@ -86,14 +86,14 @@ interface ConnectionResult {
 }
 
 function panelRef(panel: Panel): IndexDoctorPanelRef {
-  return { id: panel.id, title: panel.spec.title };
+  return { id: panel.id, title: panel.title };
 }
 
 function panelsByConnection(panels: Panel[]): Map<string, Panel[]> {
   const grouped = new Map<string, Panel[]>();
   for (const panel of panels) {
-    for (const name of new Set(panel.spec.query.connections)) {
-      grouped.set(name, [...(grouped.get(name) ?? []), panel]);
+    for (const id of new Set(panel.connections)) {
+      grouped.set(id, [...(grouped.get(id) ?? []), panel]);
     }
   }
   return grouped;
@@ -252,9 +252,10 @@ function unsupportedReason(conn: ConnectionConfig | null): string | null {
 export async function* analyzeDashboardIndexes(dashboard: Dashboard, user: User, signal: AbortSignal): AsyncGenerator<IndexDoctorEvent> {
   const plan: IndexDoctorConnection[] = [];
   const supported: [ConnectionConfig, Panel[]][] = [];
-  for (const [name, panels] of panelsByConnection(dashboard.panels)) {
-    const conn = await getConnection(name);
+  for (const [id, panels] of panelsByConnection(dashboard.panels)) {
+    const conn = await getConnection(id);
     const reason = unsupportedReason(conn);
+    const name = conn?.name ?? id;
     plan.push({
       name,
       label: conn?.label ?? name,

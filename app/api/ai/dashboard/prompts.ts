@@ -24,12 +24,12 @@ const BRIEF_RULES = lines(
 
 const SQL_VARIABLE_SOURCE_RULES = lines(
   "- source.valueField/labelField must be exact output column names of source.sql (alias with AS if the raw column/expression name differs) — a mismatch means the dropdown can't read its own options.",
-  "- Autocomplete source SQL: filter on ${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE '%${q}%']] — never ${q} bare, so it's a no-op before any search text is typed.",
+  "- Autocomplete source SQL: filter on ${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE ${q | prepend: '%' | append: '%' | quote}]] — never ${q} bare, so it's a no-op before any search text is typed.",
 );
 
 const MONGO_VARIABLE_SOURCE_RULES = lines(
   "- Select/autocomplete source: an aggregate returning one document per option, e.g. db.orders.aggregate([{ $group: { _id: '$status' } }, { $project: { _id: 0, value: '$_id' } }]). valueField/labelField must be exact field names of those documents.",
-  "- Autocomplete source: put the ${q} filter in its own optional stage — [[ { $match: { name: { $regex: '${q}', $options: 'i' } } }, ]] — never ${q} bare, so it's a no-op before any search text is typed.",
+  "- Autocomplete source: put the ${q} filter in its own optional stage — [[ { $match: { name: { $regex: ${q | quote}, $options: 'i' } } }, ]] — never ${q} bare, so it's a no-op before any search text is typed.",
 );
 
 const DATE_RANGE_DEFAULT_RULE = lines(
@@ -47,34 +47,39 @@ export function outlineRules(mongo: boolean, wantsDateRange: boolean): string {
   );
 }
 
+const TEMPLATE_RULE =
+  "- Queries are Liquid templates with ${ } in place of {{ }}; {% %} tags and Liquid filters work as usual. ${x} inserts the raw value with NO escaping, so never wrap it in quotes yourself ('${x}' is an injection hole). Always pass values through a filter: quote (an escaped literal, or an escaped comma list for a multiselect) or ident (an escaped table/column name). Only a number variable goes bare.";
+
 const SQL_PANEL_RULES = lines(
   CHART_RULES,
-  "- Quoting: text/select/autocomplete substitute bare (quote yourself: col = '${var_name}'); multiselect substitutes a pre-quoted comma list (no quotes: col IN (${var_name})); number substitutes an unquoted number.",
-  '- A filter the user can clear: wrap that clause in [[ ... ]] — unset otherwise substitutes as the literal text "NULL", not "no filter".',
+  TEMPLATE_RULE,
+  "- Quoting: text/select/autocomplete use quote (col = ${var_name | quote}); build LIKE patterns before quoting (col ILIKE ${q | prepend: '%' | append: '%' | quote}); multiselect uses quote (col IN (${var_name | quote})); a variable naming a table or column uses ident (ORDER BY ${sort_col | ident}); number goes bare (LIMIT ${n}).",
+  "- A filter the user can clear: wrap that clause in [[ ... ]]. A variable used outside [[ ... ]] makes the panel wait until the user picks a value, so only leave it bare when the panel is meaningless without it.",
 );
 
 const MONGO_PANEL_RULES = lines(
   '- stat: one aggregate — the command returns one document with one numeric field; chartType="stat", yFields=[that field].',
   "- xField/yFields/seriesField: top-level field names of the documents the command returns. After $group, $project the key out of _id into a named field — { $project: { _id: 0, status: '$_id', total: 1 } } — never chart _id.",
   "- pie only ≤8 categories. Bucket time with $dateTrunc to a sensible grain, then $sort by the x field.",
-  "- Quoting: text/select/autocomplete substitute bare text — quote it yourself: { status: '${var_name}' }. multiselect substitutes a comma list of JSON strings: { status: { $in: [${var_name}] } }. number substitutes an unquoted number.",
-  "- A filter the user can clear: wrap its whole $match stage in [[ ... ]] with the trailing comma inside — [[ { $match: { status: '${status}' } }, ]] — unset otherwise matches the literal null.",
+  TEMPLATE_RULE,
+  "- Quoting: quote turns a value into an escaped JSON string — text/select/autocomplete: { status: ${var_name | quote} }; multiselect: { status: { $in: [${var_name | quote}] } }. number goes bare.",
+  "- A filter the user can clear: wrap its whole $match stage in [[ ... ]] with the trailing comma inside — [[ { $match: { status: ${status | quote} } }, ]]. A variable used outside [[ ... ]] makes the panel wait until the user picks a value.",
   "- Use aggregate(). No $out/$merge, no JavaScript ($where/$function).",
 );
 
 const SQL_NO_DATE_RANGE_RULE =
-  "The dashboard has no date range filter: never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when the panel needs a time window.";
+  "The dashboard has no date range filter: never emit ${datetime.from}/${datetime.to} or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when the panel needs a time window.";
 
 const MONGO_NO_DATE_RANGE_RULE =
-  "The dashboard has no date range filter: never emit '${datetime.from}'/'${datetime.to}' or any other date-range variable. Write fixed windows inline relative to now, e.g. { $match: { $expr: { $gte: ['$createdAt', { $dateSubtract: { startDate: '$$NOW', unit: 'day', amount: 30 } }] } } }.";
+  "The dashboard has no date range filter: never emit ${datetime.from}/${datetime.to} or any other date-range variable. Write fixed windows inline relative to now, e.g. { $match: { $expr: { $gte: ['$createdAt', { $dateSubtract: { startDate: '$$NOW', unit: 'day', amount: 30 } }] } } }.";
 
 const SQL_DATE_RANGE_USAGE =
-  "The dashboard has a date range filter. If a date filter makes sense for this panel, use '${datetime.from}'/'${datetime.to}' (never a custom date variable) — ALWAYS quoted, no exceptions: col BETWEEN '${datetime.from}' AND '${datetime.to}'. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";
+  "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable) — ALWAYS with quote, no exceptions: col BETWEEN ${datetime.from | quote} AND ${datetime.to | quote}. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";
 
 const MONGO_DATE_RANGE_USAGE = lines(
-  "The dashboard has a date range filter. If a date filter makes sense for this panel, use '${datetime.from}'/'${datetime.to}' (never a custom date variable). They substitute as text like 2023-10-10 12:00:00, so:",
-  "- Date-typed field: wrap in ISODate — { $match: { createdAt: { $gte: ISODate('${datetime.from}'), $lte: ISODate('${datetime.to}') } } }.",
-  "- Field stored as a date string (check with preview_data): compare as quoted strings — { createdAt: { $gte: '${datetime.from}', $lte: '${datetime.to}' } }.",
+  "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable). They substitute as JSON strings like \"2023-10-10 12:00:00\", so:",
+  "- Date-typed field: wrap in ISODate — { $match: { createdAt: { $gte: ISODate(${datetime.from | quote}), $lte: ISODate(${datetime.to | quote}) } } }.",
+  "- Field stored as a date string (check with preview_data): compare as strings — { createdAt: { $gte: ${datetime.from | quote}, $lte: ${datetime.to | quote} } }.",
   "A string compared with a Date never matches — it silently returns nothing.",
 );
 

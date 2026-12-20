@@ -2,7 +2,7 @@ import type { DuckDBInstance } from "@duckdb/node-api";
 import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
 import type { ConnectionConfig } from "@/lib/types";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { POOL_IDLE_TTL } from "@/config";
 import { PoolRegistry } from "../pool/registry";
 import { onConnectionChange } from "@/lib/metadata/store";
@@ -13,7 +13,7 @@ async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
     const setup = await instance.connect();
     try {
       await setup.run("INSTALL mongo FROM community; LOAD mongo;");
-      await setup.run(`ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${quoteIdentifier(conn.name)} (TYPE MONGO)`);
+      await setup.run(`ATTACH ${quote(mongoConnectionUri(conn, "read"), "duckdb")} AS ${ident(conn.name, "duckdb")} (TYPE MONGO)`);
       await setup.run("SET disabled_filesystems='LocalFileSystem'");
       await setup.run("SET lock_configuration=true");
     } finally {

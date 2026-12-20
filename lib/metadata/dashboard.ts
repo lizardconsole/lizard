@@ -1,13 +1,16 @@
-import type { Expression, ExpressionBuilder, Selectable, SqlBool } from "kysely";
+import { sql, type Expression, type ExpressionBuilder, type Selectable, type SqlBool } from "kysely";
 import type { User } from "@/lib/auth/store";
 import { dashboardPermissionChecker, type DashboardPermissions } from "@/lib/auth/session";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
 import {
   DASHBOARD_AUDIENCE_PRIVATE,
   DASHBOARD_AUDIENCE_PUBLIC,
+  DEFAULT_DASHBOARD_SORT,
+  type DashboardSort,
   type BlockSpec,
   type Dashboard,
   type DashboardOptions,
+  type DashboardVariable,
   type DashboardOwner,
   type DashboardSummary,
   type DashboardTeamOption,
@@ -16,9 +19,10 @@ import {
 } from "@/lib/types";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { rowsWithPanels } from "@/lib/dashboard-rows";
+import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 import { v7 } from "@/lib/uuid";
 import { CrudError } from "@/lib/errors";
-import { db, lockKeys, transaction } from "@/lib/metadata";
+import { DIALECT, db, lockKeys, transaction } from "@/lib/metadata";
 import type { DashboardsTable, DashboardVersionsTable, Database as MetadataSchema, PanelsTable } from "./schema";
 import { DASHBOARD_TAGS, hasTag, listTagsInUse, setTags, tagNames } from "./tags";
 
@@ -33,7 +37,9 @@ export interface ListDashboardsOptions {
   tags?: string[];
   ownerId?: string | undefined;
   audience?: string | undefined;
+  connectionId?: string | undefined;
   pinnedOnly?: boolean;
+  sort?: DashboardSort | undefined;
   limit?: number;
   offset?: number;
 }
@@ -48,9 +54,11 @@ export interface DashboardListQuery {
   tags?: string[];
   ownerId?: string | undefined;
   audience?: string | undefined;
+  connectionId?: string | undefined;
   limit: number;
   offset?: number;
   pinnedOnly?: boolean;
+  sort?: DashboardSort;
 }
 
 export interface DashboardListPage {
@@ -112,6 +120,8 @@ function rowToPanel(r: Selectable<PanelsTable>): Panel {
   return {
     id: r.id,
     dashboardId: r.dashboard_id,
+    title: r.title,
+    connections: JSON.parse(r.connections) as string[],
     spec: JSON.parse(r.chart_spec) as BlockSpec,
     x: r.x,
     y: r.y,
@@ -170,6 +180,80 @@ async function panelsByDashboard(ids: string[]): Promise<Map<string, Panel[]>> {
   return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
+export async function connectionNamesById(ids: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Map();
+  const rows = await db().selectFrom("connections").select(["id", "name"]).where("id", "in", unique).execute();
+  return new Map(rows.map((c) => [c.id, c.name]));
+}
+
+export async function connectionNames(ids: string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await db().selectFrom("connections").select(["id", "name"]).where("id", "in", ids).execute();
+  const nameById = new Map(rows.map((c) => [c.id, c.name]));
+  const unknown = ids.filter((id) => !nameById.has(id));
+  if (unknown.length > 0) throw new CrudError(`Unknown connection: ${unknown.join(", ")}`, 400);
+  return ids.map((id) => nameById.get(id)!);
+}
+
+export async function connectionIds(names: string[]): Promise<string[]> {
+  if (names.length === 0) return [];
+  const rows = await db().selectFrom("connections").select(["id", "name"]).where("name", "in", names).execute();
+  const idByName = new Map(rows.map((c) => [c.name, c.id]));
+  const unknown = names.filter((name) => !idByName.has(name));
+  if (unknown.length > 0) throw new CrudError(`Unknown connection: ${unknown.join(", ")}`, 400);
+  return names.map((name) => idByName.get(name)!);
+}
+
+async function connectionIdsByKey(keys: string[]): Promise<Map<string, string>> {
+  const unique = [...new Set(keys)];
+  if (unique.length === 0) return new Map();
+  const rows = await db()
+    .selectFrom("connections")
+    .select(["id", "name"])
+    .where((eb) => eb.or([eb("id", "in", unique), eb("name", "in", unique)]))
+    .execute();
+  return new Map(rows.flatMap((c) => [[c.name, c.id] as const, [c.id, c.id] as const]));
+}
+
+async function storedVariables(variables: DashboardVariable[]): Promise<string> {
+  const idByKey = await connectionIdsByKey(variables.flatMap(variableConnections));
+  return JSON.stringify(variables.map((v) => withVariableConnections(v, variableConnections(v).map((key) => idByKey.get(key) ?? key))));
+}
+
+export async function assertKnownConnections(ids: string[]): Promise<void> {
+  const nameById = await connectionNamesById(ids);
+  const unknown = [...new Set(ids)].filter((id) => !nameById.has(id));
+  if (unknown.length > 0) throw new CrudError(`Unknown connection: ${unknown.join(", ")}`, 400);
+}
+
+export async function panelsFromExport<T extends PanelWithSpec>(panels: T[]): Promise<T[]> {
+  const keys = [...new Set(panels.flatMap((p) => p.connections))];
+  const idByKey = await connectionIdsByKey(keys);
+  const unknown = keys.filter((key) => !idByKey.has(key));
+  if (unknown.length > 0) throw new CrudError(`Unknown connection: ${unknown.join(", ")}`, 400);
+  return panels.map((p) => ({ ...p, connections: p.connections.map((key) => idByKey.get(key)!) }));
+}
+
+export async function dashboardExport(dash: Dashboard): Promise<DashboardExport> {
+  const keys = [...dash.panels.flatMap((p) => p.connections), ...dash.variables.flatMap(variableConnections)];
+  return toDashboardExport(dash, await connectionNamesById(keys));
+}
+
+interface PanelColumns {
+  title: string;
+  connections: string;
+  chart_spec: string;
+}
+
+function panelColumns(panel: PanelWithSpec): PanelColumns {
+  return {
+    title: panel.title,
+    connections: JSON.stringify(panel.connections),
+    chart_spec: JSON.stringify(panel.spec),
+  };
+}
+
 async function teamsByDashboard(ids: string[]): Promise<Map<string, string[]>> {
   if (ids.length === 0) return new Map();
   const rows = await db().selectFrom("dashboard_teams").select(["dashboard_id", "team_id"]).where("dashboard_id", "in", ids).execute();
@@ -195,7 +279,7 @@ async function setDashboardTeams(dashboardId: string, teams: string[]): Promise<
 }
 
 function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">, opts: ListDashboardsOptions): Expression<SqlBool>[] {
-  const { userId, isAdmin = false, q, tags = [], ownerId, audience, pinnedOnly = false } = opts;
+  const { userId, isAdmin = false, q, tags = [], ownerId, audience, connectionId, pinnedOnly = false } = opts;
   const conditions: Expression<SqlBool>[] = [];
   if (pinnedOnly) {
     conditions.push(
@@ -229,6 +313,21 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
   if (term) conditions.push(eb(eb.fn("lower", ["dashboards.name"]), "like", `%${term.toLowerCase()}%`));
   for (const tag of tags) conditions.push(hasTag(DASHBOARD_TAGS, "dashboards", tag));
   if (ownerId) conditions.push(eb("dashboards.owner_id", "=", ownerId));
+  if (connectionId) {
+    conditions.push(
+      eb.exists(
+        eb
+          .selectFrom("panels")
+          .select("panels.id")
+          .whereRef("panels.dashboard_id", "=", "dashboards.id")
+          .where(
+            DIALECT === "postgres"
+              ? sql<SqlBool>`panels.connections::jsonb @> ${JSON.stringify([connectionId])}::jsonb`
+              : sql<SqlBool>`EXISTS (SELECT 1 FROM json_each(panels.connections) WHERE value = ${connectionId})`,
+          ),
+      ),
+    );
+  }
   if (audience === DASHBOARD_AUDIENCE_PUBLIC) {
     conditions.push(eb("dashboards.shared", "=", 1));
   } else if (audience === DASHBOARD_AUDIENCE_PRIVATE) {
@@ -298,8 +397,16 @@ export async function listDashboardOwnersFor(user: User): Promise<DashboardOwner
   return rows;
 }
 
+const DASHBOARD_ORDER: Record<DashboardSort, ["dashboards.created_at" | "dashboards.name", "asc" | "desc"]> = {
+  newest: ["dashboards.created_at", "desc"],
+  oldest: ["dashboards.created_at", "asc"],
+  name: ["dashboards.name", "asc"],
+  name_desc: ["dashboards.name", "desc"],
+};
+
 export async function listDashboards(opts: ListDashboardsOptions): Promise<DashboardPage> {
-  const { limit = 50, offset = 0 } = opts;
+  const { limit = 50, offset = 0, sort = DEFAULT_DASHBOARD_SORT } = opts;
+  const [column, direction] = DASHBOARD_ORDER[sort];
   const counted = await db()
     .selectFrom("dashboards")
     .select((eb) => eb.fn.countAll().as("n"))
@@ -310,7 +417,8 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
     .selectAll("dashboards")
     .select(tagNames(DASHBOARD_TAGS, "dashboards").as("tags"))
     .where((eb) => eb.and(dashboardConditions(eb, opts)))
-    .orderBy("dashboards.created_at", "desc")
+    .orderBy(column, direction)
+    .orderBy("dashboards.id", direction)
     .limit(limit)
     .offset(offset)
     .execute();
@@ -319,10 +427,22 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
 
 export async function listDashboardsFor(
   user: User,
-  { q = "", tags = [], ownerId, audience, limit, offset = 0, pinnedOnly = false }: DashboardListQuery,
+  { q = "", tags = [], ownerId, audience, connectionId, limit, offset = 0, pinnedOnly = false, sort }: DashboardListQuery,
 ): Promise<DashboardListPage> {
   const pinned = await listPinnedDashboardIds(user.id);
-  const page = await listDashboards({ userId: user.id, isAdmin: user.isAdmin, q, tags, ownerId, audience, pinnedOnly, limit, offset });
+  const page = await listDashboards({
+    userId: user.id,
+    isAdmin: user.isAdmin,
+    q,
+    tags,
+    ownerId,
+    audience,
+    connectionId,
+    pinnedOnly,
+    sort,
+    limit,
+    offset,
+  });
   const permissionsFor = await dashboardPermissionChecker(user);
   const ownerIds = [...new Set(page.rows.map((d) => d.ownerId).filter(Boolean))];
   const owners =
@@ -362,15 +482,16 @@ export function listDashboardTags(): Promise<string[]> {
   return listTagsInUse(DASHBOARD_TAGS);
 }
 
-async function insertPanels(dashboardId: string, panels: PanelExport[], panelIds: string[]): Promise<void> {
+async function insertPanels(dashboardId: string, panels: PanelWithSpec[], panelIds: string[]): Promise<void> {
   if (panels.length === 0) return;
+  await assertKnownConnections(panels.flatMap((p) => p.connections));
   await db()
     .insertInto("panels")
     .values(
       panels.map((p, i) => ({
         id: panelIds[i] ?? v7(),
         dashboard_id: dashboardId,
-        chart_spec: JSON.stringify(p.spec),
+        ...panelColumns(p),
         x: p.x,
         y: p.y,
         w: p.w,
@@ -391,7 +512,7 @@ export async function addDashboard(input: AddDashboardInput): Promise<Dashboard>
         refresh_seconds: input.refreshSeconds ?? null,
         owner_id: input.ownerId,
         shared: input.shared ? 1 : 0,
-        variables: JSON.stringify(input.variables ?? []),
+        variables: await storedVariables(input.variables ?? []),
         options: JSON.stringify(input.options ?? {}),
       })
       .execute();
@@ -410,8 +531,8 @@ export async function addDashboard(input: AddDashboardInput): Promise<Dashboard>
 async function recordVersionIfChanged(before: Dashboard, savedBy: string | null): Promise<void> {
   const after = await getDashboard(before.id);
   if (!after) return;
-  const snapshot = toDashboardExport(after);
-  if (JSON.stringify(snapshot) === JSON.stringify(toDashboardExport(before))) return;
+  const snapshot = toDashboardExport(after, new Map());
+  if (JSON.stringify(snapshot) === JSON.stringify(toDashboardExport(before, new Map()))) return;
   await addDashboardVersion(before.id, savedBy, snapshot);
 }
 
@@ -427,7 +548,7 @@ export async function updateDashboard(id: string, fields: UpdateDashboardFields,
       .set({
         name: fields.name ?? existing.name,
         refresh_seconds: fields.refreshSeconds === undefined ? existing.refreshSeconds : fields.refreshSeconds,
-        variables: JSON.stringify(fields.variables ?? existing.variables),
+        variables: await storedVariables(fields.variables ?? existing.variables),
         shared: (fields.shared ?? existing.shared) ? 1 : 0,
         owner_id: fields.ownerId ?? existing.ownerId,
         options: JSON.stringify(options),
@@ -459,8 +580,9 @@ export async function saveDashboardContent(id: string, content: DashboardContent
     const removed = existing.panels.filter((p) => !kept.has(p.id)).map((p) => p.id);
     if (removed.length > 0) await db().deleteFrom("panels").where("dashboard_id", "=", id).where("id", "in", removed).execute();
     const current = new Map(existing.panels.map((p) => [p.id, p]));
+    await assertKnownConnections(content.panels.flatMap((p) => p.connections));
     for (const p of content.panels) {
-      const values = { chart_spec: JSON.stringify(p.spec), x: p.x, y: p.y, w: p.w, h: p.h };
+      const values = { ...panelColumns(p), x: p.x, y: p.y, w: p.w, h: p.h };
       const before = current.get(p.id);
       if (!before) {
         await db()
@@ -468,6 +590,8 @@ export async function saveDashboardContent(id: string, content: DashboardContent
           .values({ id: p.id, dashboard_id: id, ...values })
           .execute();
       } else if (
+        values.title !== before.title ||
+        values.connections !== JSON.stringify(before.connections) ||
         values.chart_spec !== JSON.stringify(before.spec) ||
         p.x !== before.x ||
         p.y !== before.y ||
@@ -484,7 +608,7 @@ export async function saveDashboardContent(id: string, content: DashboardContent
       .set({
         name: content.name ?? existing.name,
         refresh_seconds: content.refreshSeconds === undefined ? existing.refreshSeconds : content.refreshSeconds,
-        variables: JSON.stringify(content.variables ?? existing.variables),
+        variables: await storedVariables(content.variables ?? existing.variables),
         options: JSON.stringify(options),
       })
       .where("id", "=", id)
@@ -626,12 +750,12 @@ export async function importDashboard(input: ImportDashboardInput): Promise<Dash
         owner_id: input.ownerId,
         shared: input.shared ? 1 : 0,
         options: JSON.stringify({ ...input.options, ...(rows.length > 0 && { rows }) }),
-        variables: JSON.stringify(input.variables),
+        variables: await storedVariables(input.variables),
       })
       .execute();
     await setTags(DASHBOARD_TAGS, id, input.tags ?? []);
     await setDashboardTeams(id, input.teams ?? []);
-    await insertPanels(id, input.panels, panelIds);
+    await insertPanels(id, await panelsFromExport(input.panels), panelIds);
   });
   return (await getDashboard(id))!;
 }

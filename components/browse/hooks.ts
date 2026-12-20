@@ -27,7 +27,7 @@ import {
   type TableInfo,
 } from "@/lib/types";
 import { usePageVisible } from "@/hooks/visibility";
-import { invalidateConnections, useConnection } from "@/components/connections/hooks";
+import { invalidateConnections, useConnection, useConnectionLookup } from "@/components/connections/hooks";
 import { dataApiUrl } from "./data-api";
 import { invalidateRecordEntry, invalidateRows } from "./data-queries";
 import { patchColumnOverride } from "./save-override";
@@ -512,11 +512,12 @@ export function useResultRowClick(connection: string | undefined, result: QueryR
   const source = useMemo(() => (result ? resultSourceTable(result) : undefined), [result]);
   const { schemaMeta } = useSchemaMeta(connection, source?.schema);
   const tableInfo = schemaMeta?.tables.find((t) => t.name === source?.table);
+  const name = useConnection(connection).connection?.name;
 
   const detailHrefFor = useMemo(() => {
-    if (!connection || !result || !source || !tableInfo) return undefined;
-    return rowDetailHrefBuilder(connection, source, tableInfo, result.columns);
-  }, [connection, result, source, tableInfo]);
+    if (!name || !result || !source || !tableInfo) return undefined;
+    return rowDetailHrefBuilder(name, source, tableInfo, result.columns);
+  }, [name, result, source, tableInfo]);
 
   return useMemo(() => {
     if (!detailHrefFor) return undefined;
@@ -640,13 +641,15 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
     })),
   });
 
-  const key = scoped.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
+  const { byName } = useConnectionLookup(scoped);
+  const names = scoped.map((connection) => byName.get(connection)?.name ?? connection);
+  const key = names.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
   const cache = useRef<CompletionCache>({ key: "", value: {} });
   if (cache.current.key !== key) {
     cache.current = {
       key,
       value: buildCompletionSchema(
-        scoped,
+        names,
         results.map((r) => r.data),
       ),
     };

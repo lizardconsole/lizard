@@ -7,6 +7,7 @@ import { utcToIso } from "@/lib/timezone";
 import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, listDashboardsFor, type DashboardListQuery } from "@/lib/metadata/dashboard";
 import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
+import { DASHBOARD_SORTS, DEFAULT_DASHBOARD_SORT } from "@/lib/types";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE, TAG_FILTER_MAX_TAGS } from "@/config";
 
 const getQuery = createSearchParams({
@@ -14,6 +15,8 @@ const getQuery = createSearchParams({
   tags: z.array(z.string().min(1)).max(TAG_FILTER_MAX_TAGS).optional(),
   owner: z.string().min(1).optional(),
   audience: z.string().min(1).optional(),
+  connection: z.string().min(1).optional(),
+  sort: z.enum(DASHBOARD_SORTS).default(DEFAULT_DASHBOARD_SORT),
   pinned: z
     .enum(["0", "1"])
     .optional()
@@ -32,9 +35,11 @@ export async function GET(req: Request) {
       tags: query.tags ?? [],
       ownerId: query.owner,
       audience: query.audience,
+      connectionId: query.connection,
       limit: query.limit,
       offset: query.offset,
       pinnedOnly: query.pinned,
+      sort: query.sort,
     };
     const { rows, total } = await listDashboardsFor(user, listQuery);
     const dated = rows.map((d) => ({ ...d, createdAt: utcToIso(d.createdAt) }));

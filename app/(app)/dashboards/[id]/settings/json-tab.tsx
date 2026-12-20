@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Copy, Download, Upload } from "lucide-react";
 import { request } from "@/lib/request";
 import { pluralize } from "@/lib/pluralize";
 import { copyText } from "@/lib/clipboard";
 import { downloadBlob } from "@/lib/csv";
-import { v7 } from "@/lib/uuid";
-import { toDashboardExport, parseDashboardExport, rowsFromExport, type DashboardExport } from "@/lib/dashboard-export";
+import { parseDashboardExport, type DashboardExport } from "@/lib/dashboard-export";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
@@ -34,7 +33,11 @@ export function JsonTab({ dash }: JsonTabProps) {
   const qc = useQueryClient();
   const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const exportedJson = useMemo(() => toDashboardExport.json(dash), [dash]);
+  const { data: exported } = useQuery({
+    queryKey: ["dashboard", dash.id, "export"],
+    queryFn: ({ signal }) => request<DashboardExport>(`/api/dashboards/${dash.id}/export`, { signal }),
+  });
+  const exportedJson = useMemo(() => (exported ? JSON.stringify(exported, null, 2) : ""), [exported]);
   const [json, setJson] = useState(exportedJson);
   const [edited, setEdited] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -65,23 +68,12 @@ export function JsonTab({ dash }: JsonTabProps) {
   const performImport = async (incoming: DashboardExport) => {
     setImporting(true);
     try {
-      const panelIds = incoming.panels.map(() => v7());
-      await request.put(`/api/dashboards/${dash.id}/content`, {
-        name: incoming.name,
-        refreshSeconds: incoming.refreshSeconds,
-        variables: incoming.variables,
-        options: {
-          showDatetime: incoming.showDatetime ?? false,
-          datetimeDefault: incoming.datetimeDefault ?? null,
-          rows: rowsFromExport(incoming, panelIds),
-        },
-        panels: incoming.panels.map((p, i) => ({ id: panelIds[i], spec: p.spec, x: p.x, y: p.y, w: p.w, h: p.h })),
-      });
+      await request.put(`/api/dashboards/${dash.id}/export`, incoming);
       qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
       useDashboards.invalidate(qc);
       toast("Dashboard imported");
     } catch (err) {
-      toast(err instanceof Error ? err.message : "Import failed");
+      toast.error(err instanceof Error ? err.message : "Import failed");
     } finally {
       setImporting(false);
     }

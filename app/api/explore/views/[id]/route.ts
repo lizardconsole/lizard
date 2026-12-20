@@ -11,6 +11,7 @@ type Params = ParamsProps<IdParams>;
 const patchSchema = z.object({
   name: z.string().trim().min(1).max(120).optional(),
   shared: z.boolean().optional(),
+  connections: z.array(z.string()).min(1).optional(),
   tags: z.array(z.string()).optional(),
   spec: blockSpecSchema.optional(),
 });
@@ -19,7 +20,7 @@ export async function GET(_req: Request, { params }: Params) {
   try {
     const user = await permission();
     const view = await findVisibleView(user, (await params).id);
-    await permission.connections(view.spec.query.connections);
+    await permission.connections(view.connections);
     return ok(view);
   } catch (e) {
     return fail(e);
@@ -32,7 +33,7 @@ export async function PATCH(req: Request, { params }: Params) {
     const view = await findVisibleView(user, (await params).id);
     assertViewOwner(user, view);
     const body = patchSchema.parse(await req.json());
-    if (body.spec) await permission.connections(body.spec.query.connections);
+    if (body.connections || body.spec) await permission.connections(body.connections ?? view.connections);
     return ok(await updateExploreView(view, body, user.id));
   } catch (e) {
     return fail(e);

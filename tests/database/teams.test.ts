@@ -51,21 +51,15 @@ function connection(name: string): ConnectionInput {
   };
 }
 
-function panelSpec(...connections: string[]): BlockSpec {
+function panelSpec(connectionCount: number): BlockSpec {
   return {
-    title: connections.join(" + "),
-    query: {
-      target: connections.length > 1 ? "federated" : "single",
-      connections,
-      sql: "SELECT 1",
-      dialect: "postgres",
-    },
+    query: { target: connectionCount > 1 ? "federated" : "single", sql: "SELECT 1", dialect: "postgres" },
     view: { kind: "table" },
   };
 }
 
-function panel(...connections: string[]) {
-  return { id: v7(), spec: panelSpec(...connections), x: 0, y: 0, w: 6, h: 8 };
+function panel(...connectionIds: string[]) {
+  return { id: v7(), title: "Panel", connections: connectionIds, spec: panelSpec(connectionIds.length), x: 0, y: 0, w: 6, h: 8 };
 }
 
 describe("teams", () => {
@@ -293,7 +287,7 @@ describe("dashboards: visibility", () => {
     const conn = await store.addConnection(connection("private_db"));
     await auth.setTeamGrant(team.id, conn.id, "read");
 
-    const dash = await dashboard.addDashboard({ name: "Draft", ownerId: owner.id, shared: false, panels: [panel("private_db")] });
+    const dash = await dashboard.addDashboard({ name: "Draft", ownerId: owner.id, shared: false, panels: [panel(conn.id)] });
 
     expect((await dashboard.listDashboards({ userId: reader.id })).rows.map((d) => d.id)).not.toContain(dash.id);
     expect((await dashboard.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
@@ -321,10 +315,10 @@ describe("dashboards: visibility", () => {
     const owner = await auth.createUser({ email: "partial-owner@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "PartialReaders" }, owner.id);
     const readable = await store.addConnection(connection("partial_readable_db"));
-    await store.addConnection(connection("partial_hidden_db"));
+    const unreadable = await store.addConnection(connection("partial_hidden_db"));
     await auth.setTeamGrant(team.id, readable.id, "read");
-    const visible = panel("partial_readable_db");
-    const hidden = panel("partial_hidden_db");
+    const visible = panel(readable.id);
+    const hidden = panel(unreadable.id);
     await dashboard.addDashboard({ name: "Partial", ownerId: owner.id, shared: true, panels: [visible, hidden] });
 
     await expect(assertCanReadPanels(owner, [visible])).resolves.toBeUndefined();
@@ -373,8 +367,8 @@ describe("dashboards: visibility", () => {
   it("shows a public dashboard to everyone, whatever connections they can read", async () => {
     const owner = await auth.createUser({ email: "panel-owner@corp.com", password: "pw12345678" });
     const outsider = await auth.createUser({ email: "panel-outsider@corp.com", password: "pw12345678" });
-    await store.addConnection(connection("billing_db"));
-    const dash = await dashboard.addDashboard({ name: "Billing", ownerId: owner.id, shared: true, panels: [panel("billing_db")] });
+    const billing = await store.addConnection(connection("billing_db"));
+    const dash = await dashboard.addDashboard({ name: "Billing", ownerId: owner.id, shared: true, panels: [panel(billing.id)] });
 
     expect((await dashboard.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
@@ -404,9 +398,9 @@ describe("dashboards: visibility", () => {
     const owner = await auth.createUser({ email: "fed-owner@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "FedTeam" }, owner.id);
     const half = await store.addConnection(connection("fed_half"));
-    await store.addConnection(connection("fed_other"));
+    const other = await store.addConnection(connection("fed_other"));
     await auth.setTeamGrant(team.id, half.id, "read");
-    const federated = panel("fed_half", "fed_other");
+    const federated = panel(half.id, other.id);
     await dashboard.addDashboard({ name: "Federated", ownerId: owner.id, teams: [team.id], panels: [federated] });
 
     expect(await lockedPanelIds(owner, [federated])).toEqual([federated.id]);
@@ -466,7 +460,7 @@ describe("ownership integrity", () => {
     const leaver = await auth.createUser({ email: "private-leaver@corp.com", password: "pw12345678" });
     const conn = await store.addConnection(connection("private_leaver_db"));
     const privateDash = await dashboard.addDashboard({ name: "Private", ownerId: leaver.id, shared: false, panels: [panel(conn.id)] });
-    const view = { ownerId: leaver.id, tags: ["draft"], spec: panelSpec(conn.id) };
+    const view = { ownerId: leaver.id, tags: ["draft"], connections: [conn.id], spec: panelSpec(1) };
     const privateView = await views.addExploreView({ ...view, shared: false, name: "Private query" });
     const sharedView = await views.addExploreView({ ...view, shared: true, name: "Shared query" });
 

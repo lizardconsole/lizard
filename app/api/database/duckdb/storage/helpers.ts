@@ -2,7 +2,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { DataStorage, StorageProvider } from "@/lib/types";
 import { STORAGE_TIMEOUT } from "@/config";
 import { logger } from "@/lib/logger";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { openLocalSession } from "@/lib/federation/duckdb-runtime";
 import { joinStoragePath } from "@/lib/data-storage/location";
 
@@ -28,12 +28,12 @@ function endpointParts(endpoint: string): [string, boolean | undefined] {
 function s3Parameters(storage: DataStorage): string[] {
   const { options, secret } = storage;
   const parts: string[] = [];
-  if (secret.keyId) parts.push(`KEY_ID ${quoteLiteral(secret.keyId)}`);
-  if (secret.secret) parts.push(`SECRET ${quoteLiteral(secret.secret)}`);
-  if (options.region) parts.push(`REGION ${quoteLiteral(options.region)}`);
+  if (secret.keyId) parts.push(`KEY_ID ${quote(secret.keyId, "duckdb")}`);
+  if (secret.secret) parts.push(`SECRET ${quote(secret.secret, "duckdb")}`);
+  if (options.region) parts.push(`REGION ${quote(options.region, "duckdb")}`);
   const [endpoint, endpointSsl] = options.endpoint ? endpointParts(options.endpoint) : ["", undefined];
-  if (endpoint) parts.push(`ENDPOINT ${quoteLiteral(endpoint)}`);
-  if (options.urlStyle) parts.push(`URL_STYLE ${quoteLiteral(options.urlStyle)}`);
+  if (endpoint) parts.push(`ENDPOINT ${quote(endpoint, "duckdb")}`);
+  if (options.urlStyle) parts.push(`URL_STYLE ${quote(options.urlStyle, "duckdb")}`);
   const useSsl = options.useSsl ?? endpointSsl;
   if (useSsl !== undefined) parts.push(`USE_SSL ${useSsl}`);
   return parts;
@@ -45,14 +45,14 @@ export function storageSecretSql(storage: DataStorage): string | null {
   if (provider === "s3") parameters = ["TYPE s3", ...s3Parameters(storage)];
   else if (provider === "gcs") {
     parameters = ["TYPE gcs"];
-    if (secret.keyId) parameters.push(`KEY_ID ${quoteLiteral(secret.keyId)}`);
-    if (secret.secret) parameters.push(`SECRET ${quoteLiteral(secret.secret)}`);
+    if (secret.keyId) parameters.push(`KEY_ID ${quote(secret.keyId, "duckdb")}`);
+    if (secret.secret) parameters.push(`SECRET ${quote(secret.secret, "duckdb")}`);
   } else if (provider === "azure") {
     if (!secret.connectionString) return null;
-    parameters = ["TYPE azure", `CONNECTION_STRING ${quoteLiteral(secret.connectionString)}`];
+    parameters = ["TYPE azure", `CONNECTION_STRING ${quote(secret.connectionString, "duckdb")}`];
   } else return null;
-  parameters.push(`SCOPE ${quoteLiteral(storage.location)}`);
-  return `CREATE OR REPLACE SECRET ${quoteIdentifier(storageSecretName(storage))} (${parameters.join(", ")})`;
+  parameters.push(`SCOPE ${quote(storage.location, "duckdb")}`);
+  return `CREATE OR REPLACE SECRET ${ident(storageSecretName(storage), "duckdb")} (${parameters.join(", ")})`;
 }
 
 export async function prepareStorage(db: DuckDBConnection, storage: DataStorage): Promise<void> {
@@ -73,7 +73,7 @@ export async function firstStorageFile(storage: DataStorage, signal: AbortSignal
   try {
     await session.bounded(prepareStorage(db, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
     const reader = await session.bounded(
-      db.runAndReadAll(`SELECT file FROM glob(${quoteLiteral(`${root}**`)}) LIMIT 1`),
+      db.runAndReadAll(`SELECT file FROM glob(${quote(`${root}**`, "duckdb")}) LIMIT 1`),
       signal,
       "Timed out listing files",
       STORAGE_TIMEOUT,

@@ -19,7 +19,13 @@ import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { fixAgentSystemMessages } from "./prompts";
 import { buildSkeleton, skeletonCovers, skeletonDetail } from "../skeleton";
 import { runGuardedQuery } from "@/lib/execute";
-import { hasOptionList, substituteVariables, withAiValidationProbes, withEmptyValidationProbes } from "@/lib/dashboard-variables";
+import {
+  hasOptionList,
+  MissingVariablesError,
+  substituteVariables,
+  withAiValidationProbes,
+  withEmptyValidationProbes,
+} from "@/lib/dashboard-variables";
 import { getAiModel } from "../provider";
 import { logAiCall, logAiError, logAiUsage } from "@/lib/logger";
 import { LLM_PANEL_FIX_MAX_STEPS, LLM_DASHBOARD_VALIDATION_CONCURRENCY } from "@/config";
@@ -28,7 +34,9 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { VERIFIED_OK, verificationFor, type Verification } from "./verification";
 import { v7 } from "@/lib/uuid";
 
-export type QueryItemQuery = z.infer<typeof querySpecSchema>;
+export const runnableQuerySchema = querySpecSchema.extend({ connections: z.array(z.string()).min(1) });
+
+export type QueryItemQuery = z.infer<typeof runnableQuerySchema>;
 
 export interface QueryItem {
   id: string;
@@ -74,8 +82,8 @@ async function tryExecute(
   signal: AbortSignal,
   requiredColumns: string[] = [],
 ): Promise<Verification> {
-  const substituted = substituteVariables(query.sql, variables, query.dialect);
   try {
+    const substituted = substituteVariables(query.sql, variables, query.dialect);
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: 1 }, { actor, signal });
     if (requiredColumns.length > 0) {
       const columns = new Set(result.columns.map((c) => c.name));
@@ -91,6 +99,7 @@ async function tryExecute(
     return VERIFIED_OK;
   } catch (e) {
     if (signal.aborted) throw e;
+    if (e instanceof MissingVariablesError) return VERIFIED_OK;
     return verificationFor(e);
   }
 }
@@ -116,8 +125,8 @@ async function fetchSampleValues(
   signal: AbortSignal,
   limit: number,
 ): Promise<string[]> {
-  const substituted = substituteVariables(query.sql, withAiValidationProbes(variables), query.dialect);
   try {
+    const substituted = substituteVariables(query.sql, withAiValidationProbes(variables), query.dialect);
     const result = await runGuardedQuery({ ...query, sql: substituted, maxRows: limit }, { actor, signal });
     return result.rows
       .slice(0, limit)
@@ -157,7 +166,7 @@ export async function resolveRealisticVariables(
   });
 }
 
-const fixSchema = querySpecSchema.extend({ id: z.string(), dialect: queryDialectSchema });
+const fixSchema = runnableQuerySchema.extend({ id: z.string(), dialect: queryDialectSchema });
 
 const fixesSchema = z.object({
   fixes: z.array(fixSchema),

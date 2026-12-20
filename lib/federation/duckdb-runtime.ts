@@ -6,7 +6,7 @@ import { createSingleton, type Singleton } from "@/lib/promise";
 import { logger } from "@/lib/logger";
 import { onConnectionChange } from "@/lib/metadata/store";
 import { withTimeout } from "@/lib/timeout";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { uniqueSqlName } from "@/lib/uuid";
 import { assertServerQueryAllowed, collectReferences } from "./duckdb-guard";
 import { toDuckDBLiteral } from "./duckdb-literal";
@@ -119,7 +119,7 @@ async function retireAlias(instance: DuckDBInstance, alias: string): Promise<voi
 
 async function attachAlias(conn: DuckDBConnection, target: ServerTarget, alias: string): Promise<void> {
   const ssl = target.ssl ? "" : ", DISABLE_SSL true";
-  await conn.run(`ATTACH IF NOT EXISTS ${quoteLiteral(target.uri)} AS ${alias} (TOKEN ${quoteLiteral(target.token)}${ssl})`);
+  await conn.run(`ATTACH IF NOT EXISTS ${quote(target.uri, "duckdb")} AS ${alias} (TOKEN ${quote(target.token, "duckdb")}${ssl})`);
   await conn.run(`CONNECT ${alias}`);
 }
 
@@ -127,7 +127,7 @@ async function detachStaleNames(conn: DuckDBConnection): Promise<void> {
   for (const name of [...server.staleNames]) {
     server.staleNames.delete(name);
     try {
-      await conn.run(`DETACH DATABASE IF EXISTS ${quoteIdentifier(name)}`);
+      await conn.run(`DETACH DATABASE IF EXISTS ${ident(name, "duckdb")}`);
     } catch (err) {
       server.staleNames.add(name);
       runtimeLog.warn({ err, name }, "failed to detach a changed connection from the DuckDB server; will retry");
@@ -186,7 +186,7 @@ export async function verifyDuckDBServer(): Promise<void> {
 
 export function ensureAttachedOnServer(db: DuckDBConnection, conn: ConnectionConfig, attach: () => Promise<void>): Promise<string> {
   return server.attached(conn.id, async () => {
-    await db.run(`DETACH DATABASE IF EXISTS ${quoteIdentifier(conn.name)}`);
+    await db.run(`DETACH DATABASE IF EXISTS ${ident(conn.name, "duckdb")}`);
     await attach();
     return conn.name;
   });
@@ -194,7 +194,7 @@ export function ensureAttachedOnServer(db: DuckDBConnection, conn: ConnectionCon
 
 export async function assertAllowedOnServer(db: DuckDBConnection, sql: string, connections: string[]): Promise<void> {
   const reader = await db.runAndReadAll(
-    `SELECT json_serialize_sql(${quoteLiteral(sql)}) AS ast, (SELECT list(database_name) FROM duckdb_databases()) AS databases`,
+    `SELECT json_serialize_sql(${quote(sql, "duckdb")}) AS ast, (SELECT list(database_name) FROM duckdb_databases()) AS databases`,
   );
   const [row] = reader.getRowObjectsJson() as { ast: string; databases: string[] }[];
   const ast = JSON.parse(row?.ast ?? "{}") as { error?: boolean; error_message?: string };

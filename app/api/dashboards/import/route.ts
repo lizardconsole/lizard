@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { logAudit } from "@/lib/metadata/audit";
 import { importDashboard } from "@/lib/metadata/dashboard";
-import { blockSpecSchema } from "@/lib/schemas/block-spec";
+import { panelSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
 import { dashboardVariablesSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { permission } from "@/lib/auth/permission";
@@ -19,16 +19,7 @@ const bodySchema = z.object({
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: dashboardVariablesSchema,
   rows: z.array(rowExportSchema).optional(),
-  panels: z.array(
-    z.object({
-      spec: blockSpecSchema,
-      x: z.number(),
-      y: z.number(),
-      w: z.number(),
-      h: z.number(),
-      row: z.number().int().min(0).optional(),
-    }),
-  ),
+  panels: z.array(panelSchema.and(z.object({ row: z.number().int().min(0).optional() }))),
 });
 
 export async function POST(req: Request) {
@@ -36,7 +27,7 @@ export async function POST(req: Request) {
     const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
     const connections = [
-      ...new Set([...body.panels.flatMap((p) => p.spec.query.connections), ...body.variables.flatMap(variableConnections)]),
+      ...new Set([...body.panels.flatMap((p) => p.connections), ...body.variables.flatMap(variableConnections)]),
     ];
     if (connections.length > 0) await permission.connections(connections);
 

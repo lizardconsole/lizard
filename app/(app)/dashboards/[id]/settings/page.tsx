@@ -39,7 +39,7 @@ export default function DashboardSettingsPage() {
     try {
       await request.patch(`/api/dashboards/${id}`, fields);
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't save changes");
+      toast.error(e instanceof Error ? e.message : "Couldn't save changes");
       throw e;
     }
     qc.invalidateQueries({ queryKey: ["dashboard", id] });

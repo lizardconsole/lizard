@@ -12,6 +12,7 @@ const GRID_FOOTER_PX = 24;
 
 export interface BlockRendererProps {
   spec: BlockSpec;
+  connections: string[];
   result: QueryResult;
   height?: number | string;
   onCrossFilter?(field: string, value: string): void;
@@ -20,11 +21,10 @@ export interface BlockRendererProps {
   hideTableFooter?: boolean;
 }
 
-function useRowLink(spec: BlockSpec, result: QueryResult) {
+function useRowLink(spec: BlockSpec, connections: string[], result: QueryResult) {
   const router = useRouter();
   const linkTo = spec.linkTo;
-  const autoConnection =
-    !linkTo && spec.query.target === "single" && spec.query.connections.length === 1 ? spec.query.connections[0] : undefined;
+  const autoConnection = !linkTo && spec.query.target === "single" && connections.length === 1 ? connections[0] : undefined;
   const autoRowClick = useResultRowClick(autoConnection, result);
 
   if (!linkTo) return autoRowClick;
@@ -42,6 +42,7 @@ function useRowLink(spec: BlockSpec, result: QueryResult) {
 
 export const BlockRenderer = memo(function BlockRenderer({
   spec,
+  connections,
   result,
   height = "100%",
   onCrossFilter,
@@ -50,7 +51,7 @@ export const BlockRenderer = memo(function BlockRenderer({
   hideTableFooter,
 }: BlockRendererProps) {
   const chartHeight = height;
-  const rowLink = useRowLink(spec, result);
+  const rowLink = useRowLink(spec, connections, result);
   const rowClick = rowLink ? { onRowClick: rowLink } : {};
   const chartHandlers = {
     ...(onCrossFilter && { onCrossFilter }),

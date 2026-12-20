@@ -21,6 +21,7 @@ import { createQuerySchema } from "@/hooks/query-schema";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth, canManage } from "@/components/auth-context";
 import { useExploreViews } from "@/components/hooks";
+import { useConnectionNames } from "@/components/connections/hooks";
 import { ViewPinButton } from "./view-pin-button";
 import { filterViews, viewConnections, viewTags } from "./filter-views";
 
@@ -35,13 +36,14 @@ const ALL_CONNECTIONS_ITEM = { value: ALL_CONNECTIONS, label: "All connections" 
 
 interface ViewCardProps {
   view: ExploreView;
+  nameById: ReadonlyMap<string, string>;
   deletable: boolean;
   activeTags: string[];
   onToggleTag(tag: string): void;
   onDelete(view: ExploreView): void;
 }
 
-function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCardProps) {
+function ViewCard({ view, nameById, deletable, activeTags, onToggleTag, onDelete }: ViewCardProps) {
   const tagBorder = view.tags.length > 0 ? tagColorFor(view.tags).border : undefined;
   return (
     <div
@@ -55,7 +57,7 @@ function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCa
           {!view.shared && <Lock className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Private" />}
         </div>
         <div className="text-[12px] mt-0.5 truncate text-muted-foreground">
-          {blockViewLabel(view.spec.view)} · {view.spec.query.connections.join(", ")}
+          {blockViewLabel(view.spec.view)} · {view.connections.map((id) => nameById.get(id) ?? id).join(", ")}
         </div>
         {view.tags.length > 0 && (
           <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
@@ -97,9 +99,11 @@ export function SavedViewsList() {
   const confirmDelete = useConfirm({ confirmLabel: "Delete view" });
   const [filters, setFilters] = useViewFilterParams();
   const visible = useMemo(() => filterViews(views ?? [], filters), [views, filters]);
+  const connectionIds = useMemo(() => viewConnections(views ?? []), [views]);
+  const nameById = useConnectionNames(connectionIds);
   const connectionItems = useMemo(
-    () => [ALL_CONNECTIONS_ITEM, ...viewConnections(views ?? []).map((name) => ({ value: name, label: name }))],
-    [views],
+    () => [ALL_CONNECTIONS_ITEM, ...connectionIds.map((id) => ({ value: id, label: nameById.get(id) ?? id }))],
+    [connectionIds, nameById],
   );
   const filtering = !!filters.q.trim() || !!filters.connection || filters.tags.length > 0;
 
@@ -153,6 +157,7 @@ export function SavedViewsList() {
             <ViewCard
               key={view.id}
               view={view}
+              nameById={nameById}
               deletable={canManage(user, isAdmin, view.ownerId)}
               activeTags={filters.tags}
               onToggleTag={toggleTag}

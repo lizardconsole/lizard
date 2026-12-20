@@ -47,6 +47,8 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
       options: { ...source.options, rows },
       panels: source.panels.map((panel) => ({
         id: panelIdMap.get(panel.id) ?? v7(),
+        title: panel.title,
+        connections: panel.connections,
         spec: panel.spec,
         x: panel.x,
         y: panel.y,

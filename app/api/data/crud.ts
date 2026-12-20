@@ -39,10 +39,6 @@ interface UnknownValueRow {
   value: unknown;
 }
 
-export function quoteIdent(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
 export type Filter = FilterCondition;
 
 export interface QueryOptions {

@@ -12,13 +12,14 @@ import { logAudit } from "@/lib/metadata/audit";
 import { flushPrefs } from "@/lib/metadata/prefs-writes";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
-import { MANIFEST_TABLE, listBackupTables, quoteIdentifier } from "./schema";
+import { MANIFEST_TABLE, listBackupTables } from "./schema";
+import { ident } from "@/lib/database/query";
 
 const log = logger.child({ component: "backup-export" });
 const POSITION = "lizard_backup_pos";
 
 function pageSql(table: string, hasCursor: boolean): string {
-  const from = quoteIdentifier(table);
+  const from = ident(table, "postgres");
   const position = DIALECT === "postgres" ? "ctid" : "rowid";
   const select = `SELECT ${position}${DIALECT === "postgres" ? "::text" : ""} AS ${POSITION}, * FROM ${from}`;
   const where = hasCursor ? ` WHERE ${position} > ?${DIALECT === "postgres" ? "::tid" : ""}` : "";

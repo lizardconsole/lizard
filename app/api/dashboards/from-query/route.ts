@@ -10,6 +10,8 @@ import { v7 } from "@/lib/uuid";
 
 const bodySchema = z.object({
   name: z.string().min(1),
+  title: z.string(),
+  connections: z.array(z.string()).min(1),
   spec: blockSpecSchema,
   shared: z.boolean().optional(),
   teams: z.array(z.string()).optional(),
@@ -20,7 +22,7 @@ export async function POST(req: Request) {
   try {
     const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
-    await permission.connections(body.spec.query.connections);
+    await permission.connections(body.connections);
 
     const dashboard = await addDashboard({
       name: body.name,
@@ -28,7 +30,18 @@ export async function POST(req: Request) {
       ...(await resolveDashboardAudience(user, body)),
       tags: body.tags ?? [],
       options: {},
-      panels: [{ id: v7(), spec: body.spec, x: 0, y: 0, w: SAVED_RESULT_PANEL_WIDTH, h: SAVED_RESULT_PANEL_HEIGHT }],
+      panels: [
+        {
+          id: v7(),
+          title: body.title,
+          connections: body.connections,
+          spec: body.spec,
+          x: 0,
+          y: 0,
+          w: SAVED_RESULT_PANEL_WIDTH,
+          h: SAVED_RESULT_PANEL_HEIGHT,
+        },
+      ],
     });
     logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
     return ok({ id: dashboard.id }, { status: 201 });

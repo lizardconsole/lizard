@@ -15,14 +15,6 @@ export function signature(...parts: unknown[]): string {
   return parts.map((p) => JSON.stringify(p)).join(NUL);
 }
 
-export function quoteIdentifier(str: string): string {
-  return `"${str.replaceAll('"', '""')}"`;
-}
-
-export function quoteLiteral(str: string): string {
-  return `'${str.replaceAll("'", "''")}'`;
-}
-
 export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undefined): T[] {
   if (!exclude || exclude.length === 0) return items;
   const excluded = new Set(exclude);

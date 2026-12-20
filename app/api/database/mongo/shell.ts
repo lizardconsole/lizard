@@ -503,8 +503,6 @@ export async function runMongoShell(
     rows: kept.map((doc) => serializeDoc(doc, timezone)),
     rowCount: kept.length,
     truncated,
-    durationMs: Date.now() - started,
-    connections: [conn.name],
-    sql: script,
+    duration: Date.now() - started,
   };
 }

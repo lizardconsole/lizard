@@ -1,10 +1,11 @@
-import { type AiAgentEvent, type AiPromptVariable, type BlockSpec, type PlanChartResult, type PlanQueryResult } from "@/lib/types";
+import { type AiAgentEvent, type AiPromptVariable, type PanelDraft, type PlanChartResult, type PlanQueryResult } from "@/lib/types";
 import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, variableRules } from "./prompts";
-import { chartPlanSchema, toBlockSpec } from "./chart-plan";
+import { chartPlanSchema, toPanelDraft } from "./chart-plan";
 import { type ModelMessage } from "ai";
 import { lines } from "@/lib/str";
+import { connectionIds, connectionNames } from "@/lib/metadata/dashboard";
 
 export interface PlanQueryOptions {
   autoDetectRelations: boolean | undefined;
@@ -22,9 +23,9 @@ export async function* planQuery(
   opts: PlanQueryOptions,
 ): AsyncGenerator<AiAgentEvent<AiQueryPlan>, PlanQueryResult> {
   const { autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature } = opts;
-  return yield* runPlanningAgent({
+  const gen = runPlanningAgent({
     question,
-    scope,
+    scope: await connectionNames(scope),
     autoDetectRelations,
     buildExtraRules(forced) {
       return lines(
@@ -41,6 +42,14 @@ export async function* planQuery(
     maxExplorationSteps,
     temperature,
   });
+
+  let step = await gen.next();
+  while (!step.done) {
+    const event = step.value;
+    yield event.type === "plan" ? { type: "plan", plan: { ...event.plan, connections: await connectionIds(event.plan.connections) } } : event;
+    step = await gen.next();
+  }
+  return step.value;
 }
 
 export interface PlanChartOptions {
@@ -58,10 +67,10 @@ export async function* planChart(
   prompt: string,
   scope: string[],
   { variables, autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature }: PlanChartOptions,
-): AsyncGenerator<AiAgentEvent<BlockSpec>, PlanChartResult> {
+): AsyncGenerator<AiAgentEvent<PanelDraft>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: prompt,
-    scope,
+    scope: await connectionNames(scope),
     autoDetectRelations,
     buildExtraRules: (forced) =>
       lines.dual(
@@ -81,12 +90,12 @@ export async function* planChart(
   let step = await gen.next();
   while (!step.done) {
     const event = step.value;
-    yield event.type === "plan" ? { type: "plan", plan: toBlockSpec(event.plan) } : event;
+    yield event.type === "plan" ? { type: "plan", plan: await toPanelDraft(event.plan) } : event;
     step = await gen.next();
   }
   const { plan, responseMessages, finalToolCallId } = step.value;
   return {
-    spec: toBlockSpec(plan),
+    panel: await toPanelDraft(plan),
     responseMessages,
     finalToolCallId,
   };

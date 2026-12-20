@@ -296,6 +296,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
               throttleDelay: 300,
               removeOnClick: true,
             },
+            toolbox: { show: false },
           }
         : {}),
     };

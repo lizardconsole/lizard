@@ -57,7 +57,7 @@ export interface IndexToApply {
 
 export type IndexApplyEvent =
   | { type: "applying"; name: string }
-  | { type: "applied"; name: string; durationMs: number }
+  | { type: "applied"; name: string; duration: number }
   | { type: "skipped"; name: string; reason: string }
   | { type: "failed"; name: string; message: string }
   | { type: "error"; message: string }

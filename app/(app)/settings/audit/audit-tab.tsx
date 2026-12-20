@@ -8,7 +8,8 @@ import Link from "next/link";
 import { createQuerySchema } from "@/hooks/query-schema";
 
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
+import { search } from "@/lib/query-string";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/pagination";
 import { Card } from "@/components/ui/card";
@@ -25,7 +26,7 @@ import type { AuditRow } from "@/lib/types";
 interface AuditPage {
   rows: AuditRow[];
   hasMore: boolean;
-  total: number | undefined;
+  total: number;
 }
 
 interface ConnectionEntry {
@@ -120,27 +121,27 @@ export function AuditTab() {
     setParams({ actor: null, action: null, connection: null, errorsOnly: null, from: null, to: null, page: null });
   }
 
+  const filterParams = {
+    actor: actor || undefined,
+    action: action || undefined,
+    connection: connection || undefined,
+    errorsOnly: errorsOnly ? "true" : undefined,
+    from: from || undefined,
+    to: to || undefined,
+  };
+
   const { data, isPending, isFetching } = useQuery<AuditPage>({
     queryKey: ["audit", page, filters],
     queryFn: async ({ signal }) => {
       const { rows: fetched, total } = await request.page<AuditRow>("/api/audit", {
-        params: {
-          page,
-          pageSize: config.DEFAULT_PAGE_SIZE,
-          actor: actor || undefined,
-          action: action || undefined,
-          connection: connection || undefined,
-          errorsOnly: errorsOnly ? "true" : undefined,
-          from: from || undefined,
-          to: to || undefined,
-        },
+        params: { page, pageSize: config.DEFAULT_PAGE_SIZE, ...filterParams },
         signal,
       });
       const hasMore = fetched.length > config.DEFAULT_PAGE_SIZE;
       return {
         rows: hasMore ? fetched.slice(0, config.DEFAULT_PAGE_SIZE) : fetched,
         hasMore,
-        total: filtered ? total : undefined,
+        total: total ?? 0,
       };
     },
     placeholderData: keepPreviousData,
@@ -196,6 +197,18 @@ export function AuditTab() {
         {filtered && (
           <Button variant="ghost" size="sm" onClick={clearFilters}>
             Clear filters
+          </Button>
+        )}
+        {config.features.export && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="ml-auto"
+            disabled={!data?.total}
+            nativeButton={false}
+            render={<a href={`/api/audit/export${search(filterParams)}`} target="_self" download />}
+          >
+            <Download className="size-3.5" /> Export CSV
           </Button>
         )}
         {isFetching && !isPending && (
@@ -288,7 +301,7 @@ export function AuditTab() {
         onChange={(p) => setParams({ page: p })}
         total={data?.total}
         pageSize={config.DEFAULT_PAGE_SIZE}
-        suffix={data?.total != null && <> · {data.total.toLocaleString()} results</>}
+        suffix={data && <> · {data.total.toLocaleString()} {filtered ? "matching entries" : "entries"}</>}
         className="mt-3"
       />
     </div>

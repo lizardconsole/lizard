@@ -21,7 +21,7 @@ import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { AgentTrace } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { useAiScopePrefs } from "@/components/ai/hooks";
+import { useLLMScopePrefs } from "@/components/ai/hooks";
 import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { useAuth } from "@/components/auth-context";
@@ -54,9 +54,9 @@ export default function GenerateDashboardPage() {
   const generation = useDashboardGeneration();
   const { outline, drafts, busy } = generation;
 
-  const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
+  const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
 
-  const settingKey = (name: string) => genKey("ai", name, scopeIds, schemaScope);
+  const settingKey = (name: string) => genKey("ai", name, scope, schemaScope);
   const [settings, setSettings] = useState<AiSettingsValue>();
   const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("dateRange"), true);
 

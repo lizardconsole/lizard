@@ -12,7 +12,6 @@ import {
 import { createBatcher } from "@/lib/batcher";
 import { createGlobal } from "@/lib/global";
 import { once } from "@/lib/promise";
-import { isDateOnly, dayStart, dayEnd } from "@/lib/date";
 import { logger } from "@/lib/logger";
 import { DIALECT, db, jsonEach, likeEscape, transaction } from "@/lib/metadata";
 import type { AuditLogTable, Database as MetadataSchema } from "./schema";
@@ -50,7 +49,7 @@ export interface AuditEntry {
   sql?: string | null;
   connections?: string[] | null;
   rowCount?: number | null;
-  durationMs?: number | null;
+  duration?: number | null;
   error?: string | null;
 }
 
@@ -61,7 +60,7 @@ export function logAudit(entry: AuditEntry): void {
     sql: entry.sql ?? null,
     connections: entry.connections ? JSON.stringify(entry.connections) : null,
     row_count: entry.rowCount ?? null,
-    duration_ms: entry.durationMs == null ? null : Math.round(entry.durationMs),
+    duration_ms: entry.duration == null ? null : Math.round(entry.duration),
     error: entry.error ?? null,
   });
 }
@@ -80,6 +79,7 @@ export interface AuditFilters {
 
   from?: string;
   to?: string;
+  beforeId?: number;
   scope?: AuditScopeFilter;
 }
 
@@ -97,8 +97,9 @@ function auditConditions(eb: ExpressionBuilder<MetadataSchema, "audit_log">, fil
     conditions.push(sql<SqlBool>`audit_log.connections LIKE ${`%"${likeEscape(filters.connection)}"%`} ESCAPE '\\'`);
   }
   if (filters.errorsOnly) conditions.push(eb("audit_log.error", "is not", null));
-  if (filters.from) conditions.push(eb("audit_log.created_at", ">=", isDateOnly(filters.from) ? dayStart(filters.from) : filters.from));
-  if (filters.to) conditions.push(eb("audit_log.created_at", "<=", isDateOnly(filters.to) ? dayEnd(filters.to) : filters.to));
+  if (filters.from) conditions.push(eb("audit_log.created_at", ">=", filters.from));
+  if (filters.to) conditions.push(eb("audit_log.created_at", "<=", filters.to));
+  if (filters.beforeId !== undefined) conditions.push(eb("audit_log.id", "<", filters.beforeId));
   if (filters.scope) {
     const { connectionIds } = filters.scope;
     conditions.push(

@@ -12,7 +12,7 @@ import { createSharedRunner } from "@/lib/promise";
 import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { deadlineSignal, withTimeout } from "@/lib/timeout";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { v7 } from "@/lib/uuid";
 import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./tables";
 import { isStorageFile, storageFileVersion } from "../storage/file-source";
@@ -147,7 +147,7 @@ export async function ensureFileCache(conn: ConnectionConfig, opts: AbortOptions
 
 export async function attachFileCache(session: DuckDBConnection, conn: ConnectionConfig, opts: AbortOptions): Promise<FileCache> {
   const cache = await ensureFileCache(conn, opts);
-  await session.run(`ATTACH ${quoteLiteral(cache.path)} AS ${quoteIdentifier(conn.name)} (READ_ONLY)`);
+  await session.run(`ATTACH ${quote(cache.path, "duckdb")} AS ${ident(conn.name, "duckdb")} (READ_ONLY)`);
   return cache;
 }
 

@@ -17,9 +17,9 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
   try {
     const user = await permission();
     const view = await findVisibleView(user, (await params).id);
-    await permission.connections(view.spec.query.connections);
+    await permission.connections(view.connections);
     const { state } = bodySchema.parse(await req.json().catch(() => ({})));
-    const query = view.spec.query;
+    const query = { ...view.spec.query, connections: view.connections };
     const options = { actor: user.id, signal: req.signal };
 
     if (query.dialect === "mongo") {

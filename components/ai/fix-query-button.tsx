@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { AiStreamEvent, QuerySpec } from "@/lib/types";
+import type { AiStreamEvent, QueryRequest } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Button as AsyncButton } from "@/components/button";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
@@ -34,10 +34,10 @@ export function FixAiSettings({ prefKey, onChange }: FixAiSettingsProps) {
 
 export interface FixQueryButtonProps {
   title: string;
-  query: QuerySpec;
+  query: QueryRequest;
   error: string;
   hasVariables?: boolean;
-  onFixed(fixed: QuerySpec): void;
+  onFixed(fixed: QueryRequest): void;
   onError?(message: string): void;
   settings: AiSettingsValue | undefined;
 }
@@ -69,7 +69,7 @@ export function FixQueryButton({
     setTrace(INITIAL_TRACE);
     setDbml("");
     try {
-      for await (const event of request.sse.post<AiStreamEvent<QuerySpec>>(
+      for await (const event of request.sse.post<AiStreamEvent<QueryRequest>>(
         "/api/ai/dashboard/fix-panel",
         {
           title,

@@ -8,6 +8,7 @@ import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { useConnection } from "@/components/connections/hooks";
+import { SCHEMA_SCOPE_PREF_KEY } from "@/components/ai/hooks";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { userConnPrefKey } from "@/lib/query-keys";
@@ -343,8 +344,8 @@ export function useRestoreScope(restoredScope: RestoredScope | null, setScope: (
     if (connectionName && !connectionId) return;
     setScope(restoredScope.scope);
     if (connectionId) {
-      qc.setQueryData(userConnPrefKey(connectionId, "schemaScope"), restoredScope.schemaScope);
-      request.post("/api/conn-prefs", { connectionId, key: "schemaScope", value: restoredScope.schemaScope }).catch(() => {});
+      qc.setQueryData(userConnPrefKey(connectionId, SCHEMA_SCOPE_PREF_KEY), restoredScope.schemaScope);
+      request.post("/api/conn-prefs", { connectionId, key: SCHEMA_SCOPE_PREF_KEY, value: restoredScope.schemaScope }).catch(() => {});
     }
   }, [restoredScope, connectionId, connectionName]);
 }

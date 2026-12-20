@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { CHART_TYPE_HINTS, type BlockSpec, type BlockView, type ChartTypeHint } from "@/lib/types";
+import { CHART_TYPE_HINTS, type BlockSpec, type BlockView, type ChartTypeHint, type PanelDraft } from "@/lib/types";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
+import { connectionIds } from "@/lib/metadata/dashboard";
 
 export const chartPlanSchema = z.object({
   title: z.string(),
@@ -16,6 +17,10 @@ export const chartPlanSchema = z.object({
 
 export type ChartPlan = z.infer<typeof chartPlanSchema>;
 
+export async function toPanelDraft(plan: ChartPlan): Promise<PanelDraft> {
+  return { title: plan.title, connections: await connectionIds(plan.connections), spec: toBlockSpec(plan) };
+}
+
 export function toBlockSpec(plan: ChartPlan): BlockSpec {
   const view: BlockView =
     plan.chartType === "table"
@@ -28,10 +33,8 @@ export function toBlockSpec(plan: ChartPlan): BlockSpec {
           seriesField: plan.seriesField,
         };
   return {
-    title: plan.title,
     query: {
       target: plan.target,
-      connections: plan.connections,
       sql: plan.sql,
       dialect: plan.dialect,
     },

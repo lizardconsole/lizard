@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { NUL } from "@/lib/utils";
 import { History as HistoryIcon, Search, Terminal } from "lucide-react";
 import { Breadcrumbs } from "@/components/breadcrumbs";
+import { useConnectionLookup } from "@/components/connections/hooks";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -17,6 +18,8 @@ interface HistoryListProps {
 }
 
 function HistoryList({ history, onSelect }: HistoryListProps) {
+  const { byName } = useConnectionLookup([...new Set(history.flatMap((entry) => (entry.type === "sql" ? entry.connections : [])))]);
+  const label = (id: string | undefined) => (id ? (byName.get(id)?.label ?? id) : "");
   if (history.length === 0) {
     return <p className="text-[12.5px] py-6 text-center text-muted-foreground-faint">Nothing run yet.</p>;
   }
@@ -35,10 +38,10 @@ function HistoryList({ history, onSelect }: HistoryListProps) {
                   ? "all connections"
                   : entry.connFilter
                 : entry.mode === "federated"
-                  ? `federated: ${entry.connections.join(", ")}`
+                  ? `federated: ${entry.connections.map(label).join(", ")}`
                   : entry.mode === "mongo"
-                    ? `mongo: ${entry.connections[0]}`
-                    : entry.connections[0]}
+                    ? `mongo: ${label(entry.connections[0])}`
+                    : label(entry.connections[0])}
             </span>
           </div>
           <div className="code text-[12px] truncate">{entry.text}</div>

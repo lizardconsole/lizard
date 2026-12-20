@@ -6,7 +6,7 @@ import { request } from "@/lib/request";
 import { errorMessage, isAbortError } from "@/lib/errors";
 import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { config } from "@/config/client";
-import { queuedDraft, type PanelDraft } from "./draft-export";
+import { queuedDraft, type GenerationDraft } from "./draft-export";
 
 export interface GenerationRequest {
   prompt: string;
@@ -28,7 +28,7 @@ const STOPPED = "Stopped.";
 
 export function useDashboardGeneration() {
   const [outline, setOutline] = useState<DashboardOutline | null>(null);
-  const [drafts, setDrafts] = useState<PanelDraft[]>([]);
+  const [drafts, setDrafts] = useState<GenerationDraft[]>([]);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +37,7 @@ export function useDashboardGeneration() {
   const controller = useRef<AbortController | null>(null);
   const lastRequest = useRef<GenerationRequest | null>(null);
 
-  function patchDraft(id: string, patch: Partial<PanelDraft>): void {
+  function patchDraft(id: string, patch: Partial<GenerationDraft>): void {
     setDrafts((current) => current.map((d) => (d.brief.id === id ? { ...d, ...patch } : d)));
   }
 
@@ -94,8 +94,8 @@ export function useDashboardGeneration() {
         { signal },
       )) {
         if (event.type === "panel") {
-          const { spec, warning } = event.panel;
-          patchDraft(brief.id, { status: warning ? "warning" : "ok", spec, message: warning, activity: undefined });
+          const { warning, ...panel } = event.panel;
+          patchDraft(brief.id, { status: warning ? "warning" : "ok", panel, message: warning, activity: undefined });
           return;
         }
         if (event.type === "error") {

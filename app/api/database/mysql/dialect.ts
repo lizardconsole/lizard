@@ -1,10 +1,11 @@
 import type { Dialect, MappedError } from "@/app/api/database/driver";
+import { ident } from "@/lib/database/query";
 
 export const mysqlDialect: Dialect = {
   engine: "mysql",
 
   quoteIdent(name) {
-    return `\`${name.replaceAll("`", "``")}\``;
+    return ident(name, "mysql");
   },
 
   tableRef(_catalog, _schema, table) {

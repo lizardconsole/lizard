@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import { DuckDBInstance, type DuckDBConnection } from "@duckdb/node-api";
 import { assertServerQueryAllowed, collectReferences } from "@/lib/federation/duckdb-guard";
-import { quoteLiteral } from "@/lib/utils";
+import { quote } from "@/lib/database/query";
 
 let db: DuckDBConnection;
 
@@ -10,7 +10,7 @@ beforeAll(async () => {
 });
 
 async function refs(sql: string) {
-  const r = await db.runAndReadAll(`SELECT json_serialize_sql(${quoteLiteral(sql)}) AS ast`);
+  const r = await db.runAndReadAll(`SELECT json_serialize_sql(${quote(sql, "duckdb")}) AS ast`);
   return collectReferences(JSON.parse(String(r.getRowObjects()[0]?.ast)));
 }
 

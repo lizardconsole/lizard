@@ -10,7 +10,7 @@ import {
 } from "@/config";
 import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables } from "@/lib/dashboard-variables";
+import { MissingVariablesError, substituteVariables } from "@/lib/dashboard-variables";
 import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
@@ -56,7 +56,7 @@ async function* runChart(
 
   while (attempts <= LLM_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
-    const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
+    const { panel, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
       variables: body.variables,
       autoDetectRelations: body.autoDetectRelations ?? false,
       signal,
@@ -69,13 +69,18 @@ async function* runChart(
 
     yield { type: "phase", phase: "executing" };
     try {
-      await permission.connections(spec.query.connections);
-      const { target, connections, sql, dialect } = spec.query;
+      const { connections, spec } = panel;
+      await permission.connections(connections);
+      const { target, sql, dialect } = spec.query;
       const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[], dialect);
       const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });
       yield { type: "result", result };
       return;
     } catch (e) {
+      if (e instanceof MissingVariablesError) {
+        yield { type: "error", message: e.message };
+        return;
+      }
       logAiError(e);
       attempts++;
       const errorMsg = e instanceof Error ? e.message : String(e);

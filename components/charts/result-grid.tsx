@@ -84,7 +84,7 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
           <span>
             {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
           </span>
-          <span>{result.durationMs} ms</span>
+          <span>{result.duration} ms</span>
           {result.rowCount > maxRows && <span>showing first {maxRows}</span>}
         </div>
       )}

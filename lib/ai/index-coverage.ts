@@ -1,5 +1,6 @@
 import type { DbEngine, IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
 import { NUL } from "@/lib/utils";
+import { ident } from "@/lib/database/query";
 
 const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
   postgres: 63,
@@ -75,14 +76,6 @@ export function indexName(engine: DbEngine, table: string, columns: string[]): s
   return `${name.slice(0, limit - suffix.length).replace(/_+$/, "")}${suffix}`;
 }
 
-function quotePostgres(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
-function quoteMysql(name: string): string {
-  return `\`${name.replaceAll("`", "``")}\``;
-}
-
 export interface CreateIndexOptions {
   concurrent: boolean;
 }
@@ -100,15 +93,15 @@ export function createIndexSql(
   name: string,
   { concurrent }: CreateIndexOptions = { concurrent: true },
 ): string {
-  if (engine === "mysql") {
-    return `CREATE INDEX ${quoteMysql(name)} ON ${quoteMysql(schema)}.${quoteMysql(table)} (${columns.map(quoteMysql).join(", ")});`;
-  }
+  const dialect = engine === "mysql" ? "mysql" : "postgres";
+  const target = `${ident(name, dialect)} ON ${ident(schema, dialect)}.${ident(table, dialect)} (${columns.map((c) => ident(c, dialect)).join(", ")});`;
+  if (engine === "mysql") return `CREATE INDEX ${target}`;
   const keyword = concurrent ? "CREATE INDEX CONCURRENTLY IF NOT EXISTS" : "CREATE INDEX IF NOT EXISTS";
-  return `${keyword} ${quotePostgres(name)} ON ${quotePostgres(schema)}.${quotePostgres(table)} (${columns.map(quotePostgres).join(", ")});`;
+  return `${keyword} ${target}`;
 }
 
 export function dropInvalidIndexSql(schema: string, name: string, { concurrent }: CreateIndexOptions): string {
-  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${quotePostgres(schema)}.${quotePostgres(name)};`;
+  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${ident(schema, "postgres")}.${ident(name, "postgres")};`;
 }
 
 function commentLine(text: string): string {

@@ -1,10 +1,11 @@
 import type { Dialect, MappedError } from "@/app/api/database/driver";
+import { ident } from "@/lib/database/query";
 
 export const postgresDialect: Dialect = {
   engine: "postgres",
 
   quoteIdent(name) {
-    return `"${name.replaceAll('"', '""')}"`;
+    return ident(name, "postgres");
   },
 
   tableRef(_catalog, schema, table) {

@@ -107,7 +107,18 @@ Every dashboard is **Private**, **Team** or **Public**, set when you create it a
 
 Every save is recorded in the dashboard's History, with who saved it and when, and any version can be restored. If someone else saves while you're editing, your save is refused with their name, so it never silently overwrites their changes.
 
-A new dashboard is shared with all of its creator's teams. You can only add teams you belong to; admins can pick any team. Everyone who can see a dashboard sees every panel, whatever connections they can read: panels run on the server from their saved query, and the browser only sends which panels to run and the current variable values. Variable values are escaped before they go into the query.
+A new dashboard is shared with all of its creator's teams. You can only add teams you belong to; admins can pick any team. Everyone who can see a dashboard sees every panel, whatever connections they can read: panels run on the server from their saved query, and the browser only sends which panels to run and the current variable values. Anyone who can open a dashboard can put any value in its variables (through the URL too), so pass every variable through `| quote` or `| ident` as described below.
+
+Panel queries (SQL or MongoDB) are [Liquid](https://liquidjs.com) templates with `${ }` in place of `{{ }}`:
+
+- `${status | quote}` inserts a value as an escaped literal: `'O''Neil'` in SQL, `"O'Neil"` in MongoDB, and a comma list for a multi-select (`IN (${regions | quote})`). Numbers stay bare. This is the safe way to use a value: quotes inside it can't end the string.
+- `${col | ident}` inserts a value as an escaped table or column name (`"order"` in Postgres and DuckDB, `` `order` `` in MySQL): `SELECT * FROM ${table | ident} ORDER BY ${col | ident}`.
+- `${status}` with no filter inserts the value exactly as it is, unescaped. Writing `'${status}'` yourself is open to SQL injection: a value like `x' OR '1'='1` breaks out of the quotes. Use the bare form only for number variables (`LIMIT ${n}`) or values you trust.
+- Build patterns before quoting: `ILIKE ${q | prepend: '%' | append: '%' | quote}`. Other Liquid filters work too: `${q | downcase | quote}`, `${name | default: 'all' | quote}`. `${datetime.from | quote}` and `${datetime.to | quote}` are the date range bounds.
+- `[[ … ]]` drops a clause when any variable in it is empty, for example `[[ AND region IN (${regions | quote}) ]]`. `{% if region %} … {% endif %}` and other Liquid tags work too.
+- To find `[[` and `]]`, Lizard skips quoted strings and treats a backslash as an ordinary character. A string with a backslash-escaped quote before or inside the block, such as MySQL's `'it\'s'` or MongoDB's `"say \"hi\""`, can hide the block; write that filter with `{% if %}` instead, or use a doubled quote (`'it''s'`).
+- Every variable is optional, and an empty value always means "not set": clearing a filter is how you say "no filter", so every option in a static list needs a value. A panel that uses a variable outside `[[ … ]]` or `{% if %}` waits, showing "Select … first", until that variable has a value.
+- The names `datetime`, `q`, `empty`, `blank`, `nil`, `null`, `true` and `false` are reserved.
 
 Connection access still decides who can change a panel's query. Editing, deleting or restoring panels needs read access to every connection they use; those panels show no **Copy panel** or edit actions to anyone who can't read them. Duplicating a dashboard copies only the panels you can read, and replacing a dashboard from JSON is refused while it has panels you can't read.
 
@@ -454,6 +465,8 @@ Retention is therefore tiered, because the log holds two different things:
 - **Writes** (`create`, `update`, `delete`, `import`) plus **anything that errored** are the audit trail proper — who changed what. Human-driven, so a year of them costs on the order of 100MB. Default: **365 days**.
 
 A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window; whichever limit is stricter wins. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
+
+The audit tab shows the total number of matching entries and, with the `export` feature on, downloads everything that matches the current filters as CSV. Times are shown, filtered and exported in your timezone.
 
 Audit rows are **buffered and written in batches** — one multi-row `INSERT` per batch instead of a write inside every query request, which keeps metadata writes off the hot query path on either backend. Reads of the log flush first — including any batch already being written — so the audit tab never misses an action that just happened. The trade-off is that entries still in the buffer are lost when the process stops before its next flush; that window is bounded by `LIZARD_AUDIT_FLUSH_INTERVAL`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
 

@@ -8,7 +8,9 @@ import type {
   AiChartEvent,
   BlockSpec,
   DashboardVariable,
+  PanelDraft,
   QueryLanguage,
+  QueryRequest,
   QueryResult,
   QuerySpec,
   QueryTarget,
@@ -27,7 +29,7 @@ import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
 import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
-import { useAiScopePrefs } from "@/components/ai/hooks";
+import { useLLMScopePrefs } from "@/components/ai/hooks";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/signal";
@@ -44,6 +46,7 @@ import { validatePanelSpec } from "./validate-panel-spec";
 
 interface BlockPreview {
   spec: BlockSpec;
+  connections: string[];
   result?: QueryResult;
   error?: string;
 }
@@ -73,7 +76,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
     return (
       <div className="flex-1 min-h-0 flex flex-col">
         <div className="flex-1 min-h-0 min-w-0">
-          <BlockRenderer spec={preview.spec} result={preview.result} height="100%" />
+          <BlockRenderer spec={preview.spec} connections={preview.connections} result={preview.result} height="100%" />
         </div>
         <details className="mt-2 shrink-0">
           <summary className="text-[12px] cursor-pointer text-muted-foreground-faint">SQL & data</summary>
@@ -105,7 +108,7 @@ function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
 
 interface AddPanelModalProps {
   variables: DashboardVariable[];
-  onAdd(spec: BlockSpec): Promise<void> | void;
+  onAdd(draft: PanelDraft): Promise<void> | void;
   onClose(): void;
 }
 
@@ -126,10 +129,10 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const targetFor = (conns: string[]): QueryTarget => resolveQueryTarget(conns, sqlConnectionsByName).target;
   const sqlQuery = useQueryTarget(draft.sqlConns, draft.language);
 
-  const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
+  const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingsKey = useMemo(() => genKey("ai", "settings", scopeIds, schemaScope), [scopeIds, schemaScope]);
+  const settingsKey = useMemo(() => genKey("ai", "settings", scope, schemaScope), [scope, schemaScope]);
   const [settings, setSettings] = useState<AiSettingsValue>();
   const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns), [draft.sqlConns]);
 
@@ -141,7 +144,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     setPreview(() => null);
     setTrace(INITIAL_TRACE);
     setDbml("");
-    let spec: BlockSpec | null = null;
+    let planned: BlockPreview | null = null;
     try {
       for await (const event of request.sse.post<AiChartEvent>(
         "/api/ai/chart",
@@ -173,70 +176,72 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
             }),
           );
         } else if (event.type === "plan") {
-          spec = event.plan;
-          setPreview(() => ({ spec: event.plan }));
+          const { title, connections, spec } = event.plan;
+          const next: BlockPreview = { spec, connections };
+          planned = next;
+          setPreview(() => next);
           setDraft((d) => {
-            d.sql = event.plan.query.sql;
-            d.sqlConns = event.plan.query.connections;
-            d.language = languageOf(event.plan.query.dialect);
-            d.title = event.plan.title;
+            d.sql = spec.query.sql;
+            d.sqlConns = connections;
+            d.language = languageOf(spec.query.dialect);
+            d.title = title;
           });
         } else if (event.type === "result") {
-          setPreview(() => ({ spec: spec ?? emptySpec(), result: event.result }));
+          setPreview(() => ({ ...(planned ?? emptyPreview()), result: event.result }));
         } else if (event.type === "error") {
-          setPreview(() => ({ spec: spec ?? emptySpec(), error: event.message }));
+          setPreview(() => ({ ...(planned ?? emptyPreview()), error: event.message }));
         }
       }
     } catch (e) {
-      setPreview(() => ({ spec: spec ?? emptySpec(), error: isAbortError(e) ? "Stopped." : String(e) }));
+      setPreview(() => ({ ...(planned ?? emptyPreview()), error: isAbortError(e) ? "Stopped." : String(e) }));
     } finally {
       setBusy(false);
     }
   };
 
-  const sqlDraftQuery = (): BlockSpec["query"] => ({
+  const sqlDraftQuery = (): QuerySpec => ({
     target: sqlQuery.target,
-    connections: draft.sqlConns,
     sql: draft.sql,
     dialect: sqlQuery.dialect,
   });
 
-  const emptySpec = (): BlockSpec => ({
-    title: draft.title,
-    view: { kind: "table" },
-    query: draft.sqlConns.length
-      ? sqlDraftQuery()
-      : { target: targetFor(scope), connections: scope, sql: draft.sql, dialect: dialectFor(scope) },
-  });
+  const emptyPreview = (): BlockPreview =>
+    draft.sqlConns.length
+      ? { spec: { view: { kind: "table" }, query: sqlDraftQuery() }, connections: draft.sqlConns }
+      : {
+          spec: { view: { kind: "table" }, query: { target: targetFor(scope), sql: draft.sql, dialect: dialectFor(scope) } },
+          connections: scope,
+        };
 
-  const currentSqlSpec = (): BlockSpec =>
-    preview?.spec && tab === "sql" ? { ...preview.spec, query: { ...preview.spec.query, ...sqlDraftQuery() } } : emptySpec();
+  const currentSqlPreview = (): BlockPreview =>
+    preview && tab === "sql" ? { spec: { ...preview.spec, query: sqlDraftQuery() }, connections: draft.sqlConns } : emptyPreview();
 
-  function onQueryResult(result: QueryResult, query: QuerySpec) {
-    setPreview(() => ({ spec: { ...currentSqlSpec(), query }, result }));
+  function ranPreview({ connections, target, sql, dialect }: QueryRequest): BlockPreview {
+    return { spec: { ...currentSqlPreview().spec, query: { target, sql, dialect } }, connections };
   }
 
-  function onQueryError(error: string, query: QuerySpec) {
-    setPreview(() => ({ spec: { ...currentSqlSpec(), query }, error }));
+  function onQueryResult(result: QueryResult, query: QueryRequest) {
+    setPreview(() => ({ ...ranPreview(query), result }));
+  }
+
+  function onQueryError(error: string, query: QueryRequest) {
+    setPreview(() => ({ ...ranPreview(query), error }));
   }
 
   function updateTitle(t: string) {
     setDraft((d) => {
       d.title = t;
     });
-    setPreview((p) => {
-      if (p) p.spec.title = t;
-    });
   }
 
   async function save() {
-    const spec = tab === "sql" ? currentSqlSpec() : preview?.spec;
-    if (!spec) return;
+    const current = tab === "sql" ? currentSqlPreview() : preview;
+    if (!current) return;
     try {
-      validatePanelSpec(spec);
-      await onAdd(spec);
+      validatePanelSpec(current.spec);
+      await onAdd({ title: draft.title, connections: current.connections, spec: current.spec });
     } catch (e) {
-      toast(e instanceof Error ? e.message : "Couldn't add the panel");
+      toast.error(e instanceof Error ? e.message : "Couldn't add the panel");
       return;
     }
     onClose();
@@ -261,13 +266,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 )
               }
               title={
-                <Input
-                  value={preview?.spec.title ?? draft.title}
-                  onChange={(e) => updateTitle(e.target.value)}
-                  className="h-7 max-w-48 text-[13px] font-medium"
-                />
+                <Input value={draft.title} onChange={(e) => updateTitle(e.target.value)} className="h-7 max-w-48 text-[13px] font-medium" />
               }
-              connections={tab === "ai" ? (preview?.spec.query.connections ?? EMPTY_ARRAY) : draft.sqlConns}
+              connections={tab === "ai" ? (preview?.connections ?? EMPTY_ARRAY) : draft.sqlConns}
               preview={
                 tab === "ai" ? (
                   <PreviewBody preview={preview} emptyMessage="Generate to see your chart here." />
@@ -325,7 +326,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                       onResult={onQueryResult}
                       onError={onQueryError}
                       aiSettingsKey={fixSettingsKey}
-                      title={preview?.spec.title ?? draft.title}
+                      title={draft.title}
                       variables={variables}
                       runLabel="Run preview"
                     />

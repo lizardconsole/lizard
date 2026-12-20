@@ -15,7 +15,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
-import { useConnectionLookup } from "@/components/connections/hooks";
 import type { ValueOption } from "@/lib/types/options";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
@@ -143,32 +142,25 @@ function GrantRow({ grant, actions }: GrantRowProps) {
 interface AddConnectionsDialogProps {
   open: boolean;
   grantedIds: Set<string>;
-  createdName: string;
+  createdId: string;
   createHref: string | null;
   actions: GrantActions;
   onClose(): void;
 }
 
-function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actions, onClose }: AddConnectionsDialogProps) {
-  const [names, setNames] = useState<string[]>([]);
+function AddConnectionsDialog({ open, grantedIds, createdId, createHref, actions, onClose }: AddConnectionsDialogProps) {
+  const [ids, setIds] = useState<string[]>([]);
   const [access, setAccess] = useState<Access>("read");
   const { busy, error, setError, run } = useAsyncSubmit();
-  const { byName, pending } = useConnectionLookup(names);
-  const picked = names.flatMap((name) => {
-    const c = byName.get(name);
-    return c && !grantedIds.has(c.id) ? [c] : [];
-  });
-  const skipped = names.filter((name) => {
-    const c = byName.get(name);
-    return c && grantedIds.has(c.id);
-  }).length;
+  const picked = ids.filter((id) => !grantedIds.has(id));
+  const skipped = ids.length - picked.length;
 
-  useOnceWhen(open && !!createdName, createdName, () => {
-    setNames((prev) => (prev.includes(createdName) ? prev : [...prev, createdName]));
+  useOnceWhen(open && !!createdId, createdId, () => {
+    setIds((prev) => (prev.includes(createdId) ? prev : [...prev, createdId]));
   });
 
   function close() {
-    setNames([]);
+    setIds([]);
     setAccess("read");
     setError(null);
     onClose();
@@ -176,7 +168,7 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
 
   const submit = () =>
     run(async () => {
-      for (const c of picked) await actions.set(c.id, access);
+      for (const id of picked) await actions.set(id, access);
       close();
     });
 
@@ -192,7 +184,7 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
           <Button variant="secondary" onClick={close}>
             Cancel
           </Button>
-          <AsyncButton disabled={busy || pending || picked.length === 0} onClick={submit}>
+          <AsyncButton disabled={busy || picked.length === 0} onClick={submit}>
             {busy ? "Adding…" : picked.length > 1 ? `Add ${picked.length} connections` : "Add connection"}
           </AsyncButton>
         </>
@@ -201,7 +193,7 @@ function AddConnectionsDialog({ open, grantedIds, createdName, createHref, actio
       <div className="space-y-4">
         <div>
           <label className="label">Connections</label>
-          <ConnectionsPicker value={names} onChange={setNames} max={Number.POSITIVE_INFINITY} className="w-full" />
+          <ConnectionsPicker value={ids} onChange={setIds} max={Number.POSITIVE_INFINITY} className="w-full" />
           {skipped > 0 && <p className="mt-1 text-[11.5px] text-muted-foreground-faint">Connections this team already has are skipped.</p>}
           {createHref && (
             <p className="mt-2 text-[12px] text-muted-foreground">
@@ -247,7 +239,7 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
   const actions = useGrantActions(teamId, invalidateQueryKey);
 
   const pageSize = config.DEFAULT_PAGE_SIZE;
-  const [{ q, page, access: accessFilter, grant: adding, created: createdName }, setParams] = useTeamPageParams();
+  const [{ q, page, access: accessFilter, grant: adding, created: createdId }, setParams] = useTeamPageParams();
   const [{ q: searchInput }, setSearchParams] = useTeamPageParams({ debounce: SEARCH_DEBOUNCE_MS });
 
   const grantedIds = useMemo(() => new Set(grants.map((g) => g.connectionId)), [grants]);
@@ -340,7 +332,7 @@ export function ConnectionGrantsEditor({ teamId, invalidateQueryKey }: Connectio
       <AddConnectionsDialog
         open={adding}
         grantedIds={grantedIds}
-        createdName={createdName}
+        createdId={createdId}
         createHref={createHref}
         actions={actions}
         onClose={() => setParams({ grant: null, created: null })}

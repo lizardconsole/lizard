@@ -4,7 +4,7 @@ import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { withTimeout } from "@/lib/timeout";
 import { getDriver } from "@/app/api/database/registry";
-import { quoteIdentifier } from "@/lib/utils";
+import { ident } from "@/lib/database/query";
 import { DUCKDB_TARGET, assertAllowedOnServer, openServerSession, readAll } from "@/lib/federation/duckdb-runtime";
 import { attachConnections } from "@/lib/federation/duckdb";
 import { getPooledMongoDuckDBInstance } from "./duckdb-pool";
@@ -61,7 +61,7 @@ export class MongoDuckdbClient implements DBClient {
       } catch {}
     });
     try {
-      await session.run(`USE ${quoteIdentifier(this.conn.name)}.${quoteIdentifier(schema)}`);
+      await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(schema, "duckdb")}`);
       if (signal.aborted) throw new QueryCancelledError();
       const reader = await readAll(session, wrappedSql, params, remote);
       const columnNames = reader.columnNames();

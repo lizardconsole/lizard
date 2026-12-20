@@ -8,6 +8,7 @@ import { permission } from "@/lib/auth/permission";
 const postSchema = z.object({
   name: z.string().trim().min(1).max(120),
   shared: z.boolean().default(false),
+  connections: z.array(z.string()).min(1),
   tags: z.array(z.string()).default([]),
   spec: blockSpecSchema,
 });
@@ -25,7 +26,7 @@ export async function POST(req: Request) {
   try {
     const user = await permission();
     const body = postSchema.parse(await req.json());
-    await permission.connections(body.spec.query.connections);
+    await permission.connections(body.connections);
     const created = await addExploreView({ ownerId: user.id, ...body });
     return ok(created, { status: 201 });
   } catch (e) {

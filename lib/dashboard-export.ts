@@ -1,8 +1,10 @@
 import { z } from "zod";
 import type { Dashboard, DashboardRow, DashboardVariable, PanelWithSpec } from "@/lib/types";
 import type { TimeRange } from "@/lib/date-presets";
-import { datetimeRangeSchema } from "@/lib/schemas/dashboard";
+import { dashboardVariablesSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
+import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { v7 } from "@/lib/uuid";
+import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 
 export interface RowExport {
   title: string;
@@ -26,7 +28,15 @@ export interface DashboardExport {
 }
 
 export function toPanelExport(panel: PanelWithSpec): PanelWithSpec {
-  return { spec: panel.spec, x: panel.x, y: panel.y, w: panel.w, h: panel.h };
+  return {
+    title: panel.title,
+    connections: panel.connections,
+    spec: panel.spec,
+    x: panel.x,
+    y: panel.y,
+    w: panel.w,
+    h: panel.h,
+  };
 }
 
 export namespace toPanelExport {
@@ -35,7 +45,7 @@ export namespace toPanelExport {
   }
 }
 
-export function toDashboardExport(dash: Dashboard): DashboardExport {
+export function toDashboardExport(dash: Dashboard, nameById: ReadonlyMap<string, string>): DashboardExport {
   const rows = dash.options.rows ?? [];
   const rowOfPanel = new Map<string, number>();
   rows.forEach((row, index) => row.panelIds.forEach((panelId) => rowOfPanel.set(panelId, index)));
@@ -43,9 +53,9 @@ export function toDashboardExport(dash: Dashboard): DashboardExport {
     version: 1,
     name: dash.name,
     refreshSeconds: dash.refreshSeconds,
-    variables: dash.variables,
+    variables: dash.variables.map((v) => withVariableConnections(v, variableConnections(v).map((key) => nameById.get(key) ?? key))),
     panels: dash.panels.map((panel) => {
-      const exported: PanelExport = toPanelExport(panel);
+      const exported: PanelExport = { ...toPanelExport(panel), connections: panel.connections.map((id) => nameById.get(id) ?? id) };
       const row = rowOfPanel.get(panel.id);
       if (row !== undefined) exported.row = row;
       return exported;
@@ -64,8 +74,8 @@ export function toDashboardExport(dash: Dashboard): DashboardExport {
 }
 
 export namespace toDashboardExport {
-  export function json(dash: Dashboard): string {
-    return JSON.stringify(toDashboardExport(dash), null, 2);
+  export function json(dash: Dashboard, nameById: ReadonlyMap<string, string>): string {
+    return JSON.stringify(toDashboardExport(dash, nameById), null, 2);
   }
 }
 
@@ -76,7 +86,9 @@ export const rowExportSchema = z.object({
 });
 
 const panelExportSchema = z.object({
-  spec: z.record(z.string(), z.unknown()),
+  title: z.string(),
+  connections: z.array(z.string()).min(1),
+  spec: blockSpecSchema,
   x: z.number(),
   y: z.number(),
   w: z.number(),
@@ -84,13 +96,13 @@ const panelExportSchema = z.object({
   row: z.number().int().min(0).optional(),
 });
 
-const dashboardExportSchema = z.object({
+export const dashboardExportSchema = z.object({
   version: z.literal(1),
   name: z.string().min(1),
   refreshSeconds: z.number().nullable(),
   showDatetime: z.boolean().optional(),
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
-  variables: z.array(z.record(z.string(), z.unknown())),
+  variables: dashboardVariablesSchema,
   rows: z.array(rowExportSchema).optional(),
   panels: z.array(panelExportSchema),
 });

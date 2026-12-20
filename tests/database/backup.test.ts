@@ -74,13 +74,10 @@ function connection(name: string): ConnectionInput {
   };
 }
 
-function panelSpec(title: string, conn: string): BlockSpec {
-  return {
-    title,
-    query: { target: "single", connections: [conn], sql: "SELECT 1", dialect: "postgres" },
-    view: { kind: "table" },
-  };
-}
+const PANEL_SPEC: BlockSpec = {
+  query: { target: "single", sql: "SELECT 1", dialect: "postgres" },
+  view: { kind: "table" },
+};
 
 async function seed(): Promise<void> {
   const owner = await createAdmin({ email: "owner@corp.com", password: "pw12345678" });
@@ -93,10 +90,19 @@ async function seed(): Promise<void> {
       name: `Dashboard ${i}`,
       ownerId: owner.id,
       tags: ["ops", `team-${i}`],
-      panels: [0, 1, 2].map((p) => ({ id: v7(), spec: panelSpec(`Panel ${i}.${p}`, conn.name), x: 0, y: p * 8, w: 6, h: 8 })),
+      panels: [0, 1, 2].map((p) => ({
+        id: v7(),
+        title: `Panel ${i}.${p}`,
+        connections: [conn.id],
+        spec: PANEL_SPEC,
+        x: 0,
+        y: p * 8,
+        w: 6,
+        h: 8,
+      })),
     });
     const full = (await dashboard.getDashboard(dash.id))!;
-    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full, new Map([[conn.id, conn.name]])));
     await dashboard.setDashboardPinned(member.id, dash.id, i % 2 === 0);
   }
 }
@@ -152,7 +158,7 @@ describe("backup", () => {
     await restore(await exportBackup());
     const owner = (await auth.listUsers())[0]!;
     const dash = await dashboard.addDashboard({ name: "After restore", ownerId: owner.id, tags: ["brand-new-tag"] });
-    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!));
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!, new Map()));
     const versions = await statement("SELECT COUNT(*) AS n FROM dashboard_versions WHERE dashboard_id = ?").get<{ n: number }>(dash.id);
     expect(versions?.n).toBe(1);
   });

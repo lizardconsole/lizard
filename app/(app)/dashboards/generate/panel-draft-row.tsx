@@ -3,24 +3,24 @@
 import { LayoutGrid, RotateCw, TriangleAlert } from "lucide-react";
 import { blockViewLabel } from "@/lib/types";
 import { Button } from "@/components/ui/button";
-import type { PanelDraft } from "./draft-export";
+import type { GenerationDraft } from "./draft-export";
 import { PanelProgress } from "./panel-progress";
 
 export interface PanelDraftRowProps {
-  draft: PanelDraft;
+  draft: GenerationDraft;
   onRetry(id: string): void;
 }
 
 export function PanelDraftRow({ draft, onRetry }: PanelDraftRowProps) {
-  const { brief, status, spec, message, activity } = draft;
+  const { brief, status, panel, message, activity } = draft;
   const failed = status === "failed";
   return (
     <div className="panel px-2.5 py-1.5">
       <div className="flex items-center gap-2 text-[12.5px]">
         <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
-        <span className="flex-1 min-w-0 truncate">{spec?.title ?? brief.title}</span>
+        <span className="flex-1 min-w-0 truncate">{panel?.title ?? brief.title}</span>
         <PanelProgress status={status} />
-        <span className="text-muted-foreground">{spec ? blockViewLabel(spec.view) : brief.chartType}</span>
+        <span className="text-muted-foreground">{panel ? blockViewLabel(panel.spec.view) : brief.chartType}</span>
         <span className="tag" style={{ fontSize: 10 }}>
           {brief.w}×{brief.h}
         </span>

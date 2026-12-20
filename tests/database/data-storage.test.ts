@@ -258,10 +258,10 @@ describe("Delta Lake connections", () => {
 
     const joined =
       "SELECT c.name, count(*) AS n FROM shop_lake.main.orders o JOIN shop_lake.main.customers c ON o.id = c.id GROUP BY c.name";
-    const federated = await runFederated([conn], joined, joined, { signal });
+    const federated = await runFederated([conn], joined, { signal });
     expect(federated.rows.map((r) => [r.name, Number(r.n)])).toEqual([["Ada", 1]]);
     const escape = `SELECT * FROM read_csv('${outside}')`;
-    await expect(runFederated([conn], escape, escape, { signal })).rejects.toThrow("Permission");
+    await expect(runFederated([conn], escape, { signal })).rejects.toThrow("Permission");
     await store.deleteConnection(conn.id);
   });
 

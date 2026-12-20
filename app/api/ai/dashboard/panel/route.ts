@@ -11,6 +11,7 @@ import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { panelBriefSchema } from "../plan-schema";
+import { connectionNames } from "@/lib/metadata/dashboard";
 import { generateDashboardPanel } from "./panel";
 
 const bodySchema = z
@@ -44,7 +45,7 @@ async function* runPanel(body: z.infer<typeof bodySchema>, actor: string, signal
   const panel = yield* generateDashboardPanel({
     prompt: body.prompt,
     brief: body.brief,
-    scope: body.connections,
+    scope: await connectionNames(body.connections),
     schemas: body.schemas,
     variables: body.variables,
     wantsDateRange: body.wantsDateRange,

@@ -3,7 +3,7 @@ import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, pa
 import type { DashboardRow, Panel } from "@/lib/types";
 
 const panel = (id: string, y: number, h = 4, x = 0, w = 6): Panel =>
-  ({ id, dashboardId: "d", spec: { title: id } as Panel["spec"], x, y, w, h }) as Panel;
+  ({ id, dashboardId: "d", title: id, connections: [], spec: {} as Panel["spec"], x, y, w, h }) as Panel;
 
 const row = (id: string, y: number, over: Partial<DashboardRow> = {}): DashboardRow => ({
   id,

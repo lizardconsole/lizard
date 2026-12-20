@@ -16,7 +16,7 @@ import { CATALOG_CACHE_TTL, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { attachFileCache } from "../file/cache";
 import { fileTables } from "../file/tables";
 import { storageSource } from "./file-source";
@@ -119,7 +119,7 @@ function globDirectory(url: string): string {
 }
 
 async function globFiles(session: DuckDBConnection, pattern: string): Promise<string[]> {
-  const reader = await session.runAndReadAll(`SELECT file FROM glob(${quoteLiteral(pattern)}) ORDER BY file`);
+  const reader = await session.runAndReadAll(`SELECT file FROM glob(${quote(pattern, "duckdb")}) ORDER BY file`);
   return (reader.getRowObjectsJson() as unknown as GlobRow[]).map((r) => r.file);
 }
 
@@ -233,17 +233,17 @@ async function createViews(
   sources: ViewSource[],
   { signal }: AbortOptions,
 ): Promise<string[]> {
-  const catalog = quoteIdentifier(conn.name);
+  const catalog = ident(conn.name, "duckdb");
   await session.run(`ATTACH ':memory:' AS ${catalog}`);
   for (const schema of new Set(sources.map((s) => s.schema))) {
-    if (schema !== FILE_CONNECTION_SCHEMA) await session.run(`CREATE SCHEMA IF NOT EXISTS ${catalog}.${quoteIdentifier(schema)}`);
+    if (schema !== FILE_CONNECTION_SCHEMA) await session.run(`CREATE SCHEMA IF NOT EXISTS ${catalog}.${ident(schema, "duckdb")}`);
   }
   const created: string[] = [];
   let firstError: unknown = null;
   for (const { schema, name, source } of sources) {
     signal.throwIfAborted();
     try {
-      await session.run(`CREATE VIEW ${catalog}.${quoteIdentifier(schema)}.${quoteIdentifier(name)} AS SELECT * FROM ${source}`);
+      await session.run(`CREATE VIEW ${catalog}.${ident(schema, "duckdb")}.${ident(name, "duckdb")} AS SELECT * FROM ${source}`);
       created.push(`${schema}.${name}`);
     } catch (err) {
       signal.throwIfAborted();
@@ -287,7 +287,7 @@ export async function attachStorageTables(session: DuckDBConnection, conn: Conne
   const { type } = storageFileType(url);
   if (type.duckdbExtension) await session.run(`INSTALL ${type.duckdbExtension}; LOAD ${type.duckdbExtension};`);
   if (reader === "attach") {
-    await session.run(`ATTACH ${quoteLiteral(url)} AS ${quoteIdentifier(conn.name)} (READ_ONLY)`);
+    await session.run(`ATTACH ${quote(url, "duckdb")} AS ${ident(conn.name, "duckdb")} (READ_ONLY)`);
     return { directories: [], paths: [url, ...DATABASE_SIDE_FILES.map((suffix) => `${url}${suffix}`)], signature: "" };
   }
   const tables = await fileTables(conn, type, storageSource(storage, url, conn.host, opts));
@@ -317,7 +317,7 @@ async function attachLakeTables(
   await createViews(
     session,
     conn,
-    Object.values(tables).map((t) => ({ ...t, source: `${lake.scan}(${quoteLiteral(t.source)})` })),
+    Object.values(tables).map((t) => ({ ...t, source: `${lake.scan}(${quote(t.source, "duckdb")})` })),
     opts,
   );
   return { directories: [root], paths: [], signature: "" };
@@ -325,7 +325,7 @@ async function attachLakeTables(
 
 export function lockdownSql({ directories, paths }: StorageAccess): string[] {
   const statements: string[] = [];
-  if (directories.length > 0) statements.push(`SET allowed_directories=[${directories.map(quoteLiteral).join(", ")}]`);
-  if (paths.length > 0) statements.push(`SET allowed_paths=[${paths.map(quoteLiteral).join(", ")}]`);
+  if (directories.length > 0) statements.push(`SET allowed_directories=[${quote(directories, "duckdb")}]`);
+  if (paths.length > 0) statements.push(`SET allowed_paths=[${quote(paths, "duckdb")}]`);
   return statements;
 }

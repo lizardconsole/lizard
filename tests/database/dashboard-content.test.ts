@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import type { BlockSpec } from "@/lib/types";
+import type { BlockSpec, DashboardVariable } from "@/lib/types";
+import { variableConnections } from "@/lib/dashboard-variables";
 import { v7 } from "@/lib/uuid";
 import { testMetadataUrl } from "../support/metadata-url";
 
@@ -11,16 +12,34 @@ const dashboard = await import("@/lib/metadata/dashboard");
 const auth = await import("@/lib/auth/store");
 const { panelPositionSchema } = await import("@/lib/schemas/dashboard");
 
-function spec(title: string): BlockSpec {
-  return { title, query: { target: "single", connections: ["c"], sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } };
-}
+const SPEC: BlockSpec = { query: { target: "single", sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } };
+
+let connectionId = "";
 
 function panel(title: string, y = 0) {
-  return { id: v7(), spec: spec(title), x: 0, y, w: 6, h: 8 };
+  return { id: v7(), title, connections: [connectionId], spec: SPEC, x: 0, y, w: 6, h: 8 };
 }
 
 describe("saveDashboardContent", () => {
-  beforeAll(async () => await store.initMetadataDb());
+  beforeAll(async () => {
+    await store.initMetadataDb();
+    const conn = await store.addConnection({
+      name: "c",
+      engine: "postgres",
+      host: "localhost",
+      port: 5432,
+      database: "d",
+      readUser: "u",
+      readPassword: "p",
+      writeUser: null,
+      writePassword: null,
+      ssl: false,
+      allowedSchemas: null,
+      options: null,
+      disabled: false,
+    });
+    connectionId = conn.id;
+  });
 
   it("adds, updates and removes panels in one save and records one version", async () => {
     const owner = await auth.createUser({ email: "content-a@corp.com", password: "pw12345678" });
@@ -29,14 +48,15 @@ describe("saveDashboardContent", () => {
     const d = await dashboard.addDashboard({ name: "A", ownerId: owner.id, panels: [keep, drop] });
     const added = panel("Added", 16);
 
-    await dashboard.saveDashboardContent(d.id, { panels: [{ ...keep, spec: spec("Kept, renamed"), w: 12 }, added] }, owner.id);
+    await dashboard.saveDashboardContent(d.id, { panels: [{ ...keep, title: "Kept, renamed", w: 12 }, added] }, owner.id);
 
     const saved = (await dashboard.getDashboard(d.id))!;
-    expect(saved.panels.map((p) => p.spec.title).toSorted()).toEqual(["Added", "Kept, renamed"]);
+    expect(saved.panels.map((p) => p.title).toSorted()).toEqual(["Added", "Kept, renamed"]);
     expect(saved.panels.find((p) => p.id === keep.id)?.w).toBe(12);
     const versions = await dashboard.listDashboardVersions(d.id);
     expect(versions).toHaveLength(1);
     expect(versions[0]?.createdBy).toBe(owner.id);
+    expect(versions[0]?.snapshot.panels.map((p) => p.connections)).toEqual([[connectionId], [connectionId]]);
   });
 
   it("drops removed panels from collapsed rows", async () => {
@@ -61,9 +81,40 @@ describe("saveDashboardContent", () => {
 
     const after = (await dashboard.getDashboard(d.id))!;
     expect(after.name).toBe("C");
-    expect(after.panels.map((p) => p.spec.title)).toEqual(["Original"]);
+    expect(after.panels.map((p) => p.title)).toEqual(["Original"]);
     expect((await dashboard.getDashboard(other.id))?.panels).toHaveLength(1);
     expect(await dashboard.listDashboardVersions(d.id)).toHaveLength(0);
+  });
+});
+
+describe("listDashboards by connection", () => {
+  beforeAll(async () => await store.initMetadataDb());
+
+  it("returns only dashboards with a panel on that connection", async () => {
+    const owner = await auth.createUser({ email: "by-connection@corp.com", password: "pw12345678" });
+    const using = await dashboard.addDashboard({ name: "Uses c", ownerId: owner.id, panels: [panel("P")] });
+    const empty = await dashboard.addDashboard({ name: "Empty", ownerId: owner.id });
+
+    const ids = (await dashboard.listDashboards({ userId: owner.id, connectionId })).rows.map((d) => d.id);
+    expect(ids).toContain(using.id);
+    expect(ids).not.toContain(empty.id);
+    expect((await dashboard.listDashboards({ userId: owner.id, connectionId: "missing" })).rows).toEqual([]);
+  });
+});
+
+describe("variable connections", () => {
+  beforeAll(async () => await store.initMetadataDb());
+
+  it("stores ids whether a variable names its connection by id or by name, and exports names", async () => {
+    const owner = await auth.createUser({ email: "variables-a@corp.com", password: "pw12345678" });
+    const source = { kind: "query" as const, target: "single" as const, sql: "SELECT 1 AS v", dialect: "postgres" as const, valueField: "v" };
+    const byName: DashboardVariable = { name: "a", label: "A", type: "select", value: "", source: { ...source, connections: ["c"] } };
+    const byId: DashboardVariable = { name: "b", label: "B", type: "select", value: "", source: { ...source, connections: [connectionId] } };
+    const d = await dashboard.addDashboard({ name: "Vars", ownerId: owner.id, variables: [byName, byId] });
+
+    const saved = (await dashboard.getDashboard(d.id))!;
+    expect(saved.variables.map(variableConnections)).toEqual([[connectionId], [connectionId]]);
+    expect((await dashboard.dashboardExport(saved)).variables.map(variableConnections)).toEqual([["c"], ["c"]]);
   });
 });
 

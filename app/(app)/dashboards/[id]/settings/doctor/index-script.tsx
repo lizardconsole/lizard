@@ -27,7 +27,7 @@ function formatDuration(ms: number): string {
 function ApplyStatusRow({ name, status }: ApplyStatusRowProps) {
   const detail =
     status.status === "applied"
-      ? `created in ${formatDuration(status.durationMs)}`
+      ? `created in ${formatDuration(status.duration)}`
       : status.status === "skipped"
         ? status.reason
         : status.status === "failed"

@@ -239,7 +239,6 @@ describe("guarded query execution", () => {
       noAbort,
     );
     expect(res.rows.length).toBeGreaterThan(3);
-    expect(res.connections).toEqual(["users_service"]);
   });
 
   it("blocks writes even if they somehow reach execution", async () => {
@@ -289,7 +288,6 @@ describe("guarded query execution", () => {
       noAbort,
     );
     expect(res.rows.length).toBeGreaterThan(3);
-    expect(res.connections).toEqual(["users_service", "orders_service"]);
     expect(Number(res.rows[0]!.revenue_cents)).toBeGreaterThan(0);
   }, 60_000);
 

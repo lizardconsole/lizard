@@ -131,7 +131,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
   const variables = dash.variables.filter((v) => v.type !== "daterange");
 
   const panelsUsing = (name: string): string[] =>
-    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.spec.title || "Untitled panel");
+    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.title || "Untitled panel");
 
   const remove = async (variable: DashboardVariable) => {
     const ok = await confirmRemove(`Remove ${variable.label || variable.name}?`, {

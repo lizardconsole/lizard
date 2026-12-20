@@ -39,7 +39,6 @@ export interface ChartThresholds {
 
 export interface QuerySpec {
   target: QueryTarget;
-  connections: string[];
   sql: string;
   dialect: QueryDialect;
 }
@@ -97,7 +96,6 @@ export function blockViewLabel(view: BlockView): string {
 }
 
 export interface BlockSpec {
-  title: string;
   query: QuerySpec;
   view: BlockView;
   linkTo?: ChartLinkTarget | undefined;
@@ -111,18 +109,21 @@ export interface PanelPosition {
   h: number;
 }
 
-export interface Panel extends PanelPosition {
+export interface PanelDraft {
+  title: string;
+  connections: string[];
+  spec: BlockSpec;
+}
+
+export interface PanelWithSpec extends PanelDraft, PanelPosition {}
+
+export interface Panel extends PanelWithSpec {
   id: string;
   dashboardId: string;
-  spec: BlockSpec;
 }
 
 export interface PanelLayoutItem extends PanelPosition {
   id: string;
-}
-
-export interface PanelWithSpec extends PanelPosition {
-  spec: BlockSpec;
 }
 
 export interface DashboardRow {
@@ -149,12 +150,7 @@ interface VariableBase {
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
   | (VariableBase & { type: "number"; value: string })
-  | (VariableBase & {
-      type: "select";
-      source: SelectSource;
-      value: string;
-      allowEmpty?: boolean;
-    })
+  | (VariableBase & { type: "select"; source: SelectSource; value: string })
   | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[] })
   | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
   | (VariableBase &
@@ -215,9 +211,16 @@ export const DASHBOARD_AUDIENCE_PUBLIC = "public";
 
 export const DASHBOARD_AUDIENCE_PRIVATE = "private";
 
+export const DASHBOARD_SORTS = ["newest", "oldest", "name", "name_desc"] as const;
+
+export type DashboardSort = (typeof DASHBOARD_SORTS)[number];
+
+export const DEFAULT_DASHBOARD_SORT: DashboardSort = "newest";
+
 export interface DashboardListFilter {
   owner?: string;
   audience?: string;
+  connection?: string;
 }
 
 export interface DashboardTeamOption {

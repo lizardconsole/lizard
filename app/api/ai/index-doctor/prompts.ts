@@ -18,7 +18,7 @@ Rules:
 Report your suggestions by calling the report_indexes tool exactly once.`;
 
 function queryBlock(group: QueryGroup): string {
-  const panels = group.panels.map((p) => `"${p.spec.title || "Untitled panel"}"`).join(", ");
+  const panels = group.panels.map((p) => `"${p.title || "Untitled panel"}"`).join(", ");
   return `Query ${group.id} — used by ${panels}:\n\`\`\`sql\n${group.sql}\n\`\`\``;
 }
 

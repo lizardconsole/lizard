@@ -6,6 +6,7 @@ export interface ExploreView {
   ownerId: string;
   shared: boolean;
   name: string;
+  connections: string[];
   tags: string[];
   spec: BlockSpec;
   pinned: boolean;

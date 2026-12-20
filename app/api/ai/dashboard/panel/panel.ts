@@ -6,7 +6,7 @@ import { runPlanningAgent } from "../../agent";
 import { isMongoPlan, sqlRules } from "../../prompts";
 import { chartPlanSchema, toBlockSpec, type ChartPlan } from "../../chart-plan";
 import { panelQuestion, panelRules } from "../prompts";
-import { heuristicCheck, panelRequiredColumns, resolveRealisticVariables, runFixAgent } from "../validation-agent";
+import { heuristicCheck, panelRequiredColumns, resolveRealisticVariables, runFixAgent, type QueryItemQuery } from "../validation-agent";
 import { warningFor } from "../verification";
 
 const PANEL_TOOL_NAME = "submit_panel";
@@ -52,14 +52,15 @@ export async function* generateDashboardPanel(opts: PanelOptions): AsyncGenerato
     step = await planning.next();
   }
 
-  const spec = toBlockSpec(step.value.plan);
+  const { plan } = step.value;
+  const spec = toBlockSpec(plan);
   const requiredColumns = panelRequiredColumns(spec);
-  let query = spec.query;
+  let query: QueryItemQuery = { ...spec.query, connections: plan.connections };
   let verification = await heuristicCheck(query, testVariables, actor, signal, requiredColumns);
   if (verification.status === "broken") {
     yield { type: "phase", phase: "validating" };
     try {
-      const fixes = yield* runFixAgent([{ id: PANEL_FIX_ID, title: spec.title, query, requiredColumns, error: verification.error }], {
+      const fixes = yield* runFixAgent([{ id: PANEL_FIX_ID, title: plan.title, query, requiredColumns, error: verification.error }], {
         scope,
         schemas,
         temperature: undefined,
@@ -79,8 +80,11 @@ export async function* generateDashboardPanel(opts: PanelOptions): AsyncGenerato
     }
   }
 
+  const { connections, ...fixedQuery } = query;
   return {
-    spec: { ...spec, query },
+    title: plan.title,
+    connections,
+    spec: { ...spec, query: fixedQuery },
     warning: verification.status === "ok" ? undefined : warningFor(verification),
   };
 }

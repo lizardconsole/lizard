@@ -198,14 +198,14 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
     return {
       action: "federated_query",
       sql: guarded.cleanSql,
-      run: (signal) => runFederated(conns, guarded.wrappedSql, guarded.cleanSql, { signal, timezone, params: req.params }),
+      run: (signal) => runFederated(conns, guarded.wrappedSql, { signal, timezone, params: req.params }),
     };
   }
   return {
     action: "query",
     sql: guarded.cleanSql,
     run: (signal) =>
-      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, guarded.cleanSql, signal, timezone, req.params)),
+      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, signal, timezone, req.params)),
   };
 }
 
@@ -235,7 +235,7 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
         sql: executor.sql,
         connections: connectionIds,
         rowCount: result.rowCount,
-        durationMs: result.durationMs,
+        duration: result.duration,
       });
       if (cacheKey && req.cacheSeconds) setCached(cacheKey, result, req.cacheSeconds);
       return result;
@@ -245,7 +245,7 @@ export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { ac
         action: executor.action,
         sql: executor.sql,
         connections: connectionIds,
-        durationMs: Date.now() - started,
+        duration: Date.now() - started,
         error: errorMessage(e),
       });
       throw e;
@@ -287,14 +287,13 @@ function logCachedHit(actor: string | undefined, sql: string, connectionIds: str
     sql,
     connections: connectionIds,
     rowCount: result.rowCount,
-    durationMs: 0,
+    duration: 0,
   });
 }
 
 async function runSingle(
   conn: ConnectionConfig,
   wrappedSql: string,
-  originalSql: string,
   signal: AbortSignal,
   timezone: string,
   params?: unknown[],
@@ -318,9 +317,7 @@ async function runSingle(
       rows,
       rowCount: rows.length,
       truncated,
-      durationMs: Date.now() - started,
-      connections: [conn.name],
-      sql: originalSql,
+      duration: Date.now() - started,
     };
   } catch (e) {
     await client.rollback().catch(() => {});
@@ -455,7 +452,7 @@ export async function* runGuardedQueryBatch(
         .values()
         .map((group) => group.length),
     ),
-    durationMs: Date.now() - started,
+    duration: Date.now() - started,
   });
 }
 
@@ -493,7 +490,7 @@ async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | u
     .filter((p) => p.spec.target === "federated")
     .map((p) =>
       runStandalone(p, actor, "federated_query", (timezone) =>
-        runFederated(p.conns, p.guarded.wrappedSql, p.guarded.cleanSql, { signal, timezone }),
+        runFederated(p.conns, p.guarded.wrappedSql, { signal, timezone }),
       ).then(emit),
     );
   const mongoWork = items
@@ -528,7 +525,7 @@ async function runStandalone(
       sql: p.guarded.cleanSql,
       connections: connectionIds,
       rowCount: result.rowCount,
-      durationMs: result.durationMs,
+      duration: result.duration,
     });
     return { id: p.spec.id, result, error: undefined };
   } catch (e) {
@@ -538,7 +535,7 @@ async function runStandalone(
       action,
       sql: p.guarded.cleanSql,
       connections: connectionIds,
-      durationMs: Date.now() - started,
+      duration: Date.now() - started,
       error: message,
     });
     return { id: p.spec.id, result: undefined, error: message };
@@ -601,9 +598,7 @@ async function runQueuedItem(
       rows,
       rowCount: rows.length,
       truncated,
-      durationMs: Date.now() - started,
-      connections: [conn.name],
-      sql: item.guarded.cleanSql,
+      duration: Date.now() - started,
     };
     if (item.cacheKey && item.spec.cacheSeconds) setCached(item.cacheKey, result, item.spec.cacheSeconds);
     logAudit({
@@ -612,7 +607,7 @@ async function runQueuedItem(
       sql: item.guarded.cleanSql,
       connections: [conn.id],
       rowCount: result.rowCount,
-      durationMs: result.durationMs,
+      duration: result.duration,
     });
     return { id: item.spec.id, result, error: undefined };
   } catch (e) {
@@ -623,7 +618,7 @@ async function runQueuedItem(
       action: "query",
       sql: item.guarded.cleanSql,
       connections: [conn.id],
-      durationMs: Date.now() - started,
+      duration: Date.now() - started,
       error: message,
     });
     return { id: item.spec.id, result: undefined, error: message };

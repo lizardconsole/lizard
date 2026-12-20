@@ -8,11 +8,12 @@ function view(name: string, connections: string[], tags: string[]): ExploreView 
     ownerId: "u1",
     shared: false,
     name,
+    connections,
     tags,
     pinned: false,
     createdAt: "",
     updatedAt: "",
-    spec: { title: name, query: { target: "single", connections, sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } },
+    spec: { query: { target: "single", sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } },
   };
 }
 

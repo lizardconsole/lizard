@@ -207,7 +207,7 @@ describe("duckdb file connections", () => {
     const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     const sql = `SELECT s.name FROM file_xlsx."Sheet 1" s JOIN file_csv.people p ON p.name = s.name ORDER BY s.name`;
-    const res = await runFederated([xlsx, csv], sql, sql, { signal: NEVER_ABORTED });
+    const res = await runFederated([xlsx, csv], sql, { signal: NEVER_ABORTED });
     expect(res.rows).toEqual([{ name: "Ann" }, { name: "Bob" }]);
   });
 
@@ -215,7 +215,7 @@ describe("duckdb file connections", () => {
     const { runFederated } = await import("@/lib/federation/duckdb");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     for (const sql of ["SELECT count(*) AS n FROM people", "SELECT count(*) AS n FROM file_csv.people"]) {
-      const res = await runFederated([csv], sql, sql, { signal: NEVER_ABORTED });
+      const res = await runFederated([csv], sql, { signal: NEVER_ABORTED });
       expect(res.rows).toEqual([{ n: "2" }]);
     }
   });

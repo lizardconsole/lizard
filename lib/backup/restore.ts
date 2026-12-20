@@ -16,7 +16,8 @@ import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { closePools } from "@/app/api/database/pool/pools";
 import { CrudError } from "@/lib/errors";
 import { logger } from "@/lib/logger";
-import { MANIFEST_TABLE, listBackupTables, listTableColumns, quoteIdentifier, resetIdentitySequences } from "./schema";
+import { MANIFEST_TABLE, listBackupTables, listTableColumns, resetIdentitySequences } from "./schema";
+import { ident } from "@/lib/database/query";
 
 const log = logger.child({ component: "backup-restore" });
 const MAX_BATCH_PARAMS = 30_000;
@@ -170,10 +171,10 @@ async function validate(file: string, known: Map<string, Set<string>>, signal: A
 }
 
 function insertSql(batch: Batch): string {
-  const columns = batch.columns.map(quoteIdentifier).join(", ");
+  const columns = batch.columns.map((column) => ident(column, "postgres")).join(", ");
   const tuple = `(${batch.columns.map(() => "?").join(", ")})`;
   const tuples = batch.values.map(() => tuple).join(", ");
-  return `INSERT INTO ${quoteIdentifier(batch.table)} (${columns}) VALUES ${tuples}`;
+  return `INSERT INTO ${ident(batch.table, "postgres")} (${columns}) VALUES ${tuples}`;
 }
 
 async function insertBatch(batch: Batch): Promise<void> {
@@ -213,7 +214,7 @@ async function loadRows(file: string, known: Map<string, Set<string>>, signal: A
 
 async function verifyLoaded(tables: string[], expected: Record<string, number>): Promise<void> {
   for (const table of tables) {
-    const row = await statement(`SELECT COUNT(*) AS n FROM ${quoteIdentifier(table)}`).get<{ n: number }>();
+    const row = await statement(`SELECT COUNT(*) AS n FROM ${ident(table, "postgres")}`).get<{ n: number }>();
     if (Number(row?.n ?? 0) !== (expected[table] ?? 0)) {
       throw new CrudError(`Restore verification failed on table "${table}", so nothing was changed`);
     }
@@ -256,11 +257,11 @@ async function replaceAll(
   const touched = new Set<string>();
   await transaction(async () => {
     if (DIALECT === "postgres") {
-      await statement(`LOCK TABLE ${[...tables, "sessions"].map(quoteIdentifier).join(", ")} IN EXCLUSIVE MODE`).run();
+      await statement(`LOCK TABLE ${[...tables, "sessions"].map((table) => ident(table, "postgres")).join(", ")} IN EXCLUSIVE MODE`).run();
     }
     for (const id of await connectionIds()) touched.add(id);
     await statement("DELETE FROM sessions").run();
-    for (const table of [...tables].reverse()) await statement(`DELETE FROM ${quoteIdentifier(table)}`).run();
+    for (const table of [...tables].reverse()) await statement(`DELETE FROM ${ident(table, "postgres")}`).run();
     await loadRows(file, known, signal);
     await verifyLoaded(tables, expected);
     await resetIdentitySequences();

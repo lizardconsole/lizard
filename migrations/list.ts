@@ -30,6 +30,8 @@ import * as team_labels from "./1790622179424_team_labels";
 import * as admin_team from "./1790622179425_admin_team";
 import * as user_identities from "./1790622179426_user_identities";
 import * as storages from "./1790622179427_storages";
+import * as panel_columns from "./1790622179428_panel_columns";
+import * as explore_view_connections from "./1790622179429_explore_view_connections";
 
 export const MIGRATIONS: Record<string, Migration> = {
   "1790622179397_users": users,
@@ -63,4 +65,6 @@ export const MIGRATIONS: Record<string, Migration> = {
   "1790622179425_admin_team": admin_team,
   "1790622179426_user_identities": user_identities,
   "1790622179427_storages": storages,
+  "1790622179428_panel_columns": panel_columns,
+  "1790622179429_explore_view_connections": explore_view_connections,
 };

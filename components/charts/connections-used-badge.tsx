@@ -1,12 +1,17 @@
+"use client";
+
+import { useConnectionLookup } from "@/components/connections/hooks";
+
 interface ConnectionsUsedBadgeProps {
-  names: string[];
+  connections: string[];
 }
 
-export function ConnectionsUsedBadge({ names }: ConnectionsUsedBadgeProps) {
-  if (names.length === 0) return null;
+export function ConnectionsUsedBadge({ connections }: ConnectionsUsedBadgeProps) {
+  const { byName } = useConnectionLookup(connections);
+  if (connections.length === 0) return null;
   return (
-    <span className="tag" title={names.join(", ")}>
-      {names.length} connection{names.length === 1 ? "" : "s"}
+    <span className="tag" title={connections.map((key) => byName.get(key)?.name ?? key).join(", ")}>
+      {connections.length} connection{connections.length === 1 ? "" : "s"}
     </span>
   );
 }

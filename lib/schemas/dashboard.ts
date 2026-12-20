@@ -36,7 +36,7 @@ export type QuerySourceFields = z.infer<typeof querySourceSchema>;
 const selectSourceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("static"),
-    options: z.array(z.object({ label: z.string(), value: z.string() })),
+    options: z.array(z.object({ label: z.string(), value: z.string().min(1, "Every option needs a value") })),
   }),
   z.object({
     kind: z.literal("query"),
@@ -69,7 +69,6 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("select"),
     source: selectSourceSchema,
     value: z.string(),
-    allowEmpty: z.boolean().default(false),
   }),
   z.object({
     ...variableBaseFields,

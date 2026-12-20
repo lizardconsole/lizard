@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection";
@@ -70,6 +71,16 @@ export function useConnectionLookup(names: string[]): ConnectionLookup {
 
 export function useConnectionsByName(names: string[]): Map<string, ConnectionOption> {
   return useConnectionLookup(names).byName;
+}
+
+export function useConnectionNames(ids: string[]): ReadonlyMap<string, string> {
+  const { byName } = useConnectionLookup(ids);
+  const pairs = ids.flatMap((id) => {
+    const name = byName.get(id)?.name;
+    return name ? [`${id}\t${name}`] : [];
+  });
+  const key = pairs.join("\n");
+  return useMemo(() => new Map(key ? key.split("\n").map((pair) => pair.split("\t") as [string, string]) : []), [key]);
 }
 
 export function invalidateConnections(qc: QueryClient) {

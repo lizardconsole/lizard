@@ -1,10 +1,11 @@
 import type { Dialect, MappedError } from "@/app/api/database/driver";
+import { ident } from "@/lib/database/query";
 
 export const duckdbDialect: Dialect = {
   engine: "duckdb",
 
   quoteIdent(name) {
-    return `"${name.replaceAll('"', '""')}"`;
+    return ident(name, "duckdb");
   },
 
   tableRef(catalog, schema, table) {

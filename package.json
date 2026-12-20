@@ -58,6 +58,7 @@
     "ioredis": "^6.1.1",
     "keyv": "^6.1.0",
     "kysely": "^0.29.9",
+    "liquidjs": "^10.31.0",
     "lru-cache": "^11.5.4",
     "lucide-react": "^1.88.0",
     "marked": "^18.4.0",

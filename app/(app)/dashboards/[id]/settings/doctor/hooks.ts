@@ -15,7 +15,7 @@ const DOCTOR_URL = "/api/ai/index-doctor";
 export type IndexApplyStatus =
   | { status: "queued" }
   | { status: "applying" }
-  | { status: "applied"; durationMs: number }
+  | { status: "applied"; duration: number }
   | { status: "skipped"; reason: string }
   | { status: "failed"; message: string };
 
@@ -58,7 +58,7 @@ function statusFor(event: IndexApplyEvent): IndexApplyStatus | null {
     case "applying":
       return { status: "applying" };
     case "applied":
-      return { status: "applied", durationMs: event.durationMs };
+      return { status: "applied", duration: event.duration };
     case "skipped":
       return { status: "skipped", reason: event.reason };
     case "failed":

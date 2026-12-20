@@ -7,7 +7,7 @@ export async function GET(req: Request) {
     const user = await permission.anyTeam("manager");
     const query = getAuditQuery(req);
     const { rows, total } = await getAuditPage(user, query);
-    return ok(rows, total != null ? { headers: { "X-Total-Count": String(total) } } : undefined);
+    return ok(rows, { headers: { "X-Total-Count": String(total) } });
   } catch (e) {
     return fail(e);
   }

@@ -63,7 +63,7 @@ export function CleanupClient() {
 
       <CleanupActionBar
         activeScope={activeScope}
-        connections={params.connection}
+        connections={selectedConnections.map((c) => c.label)}
         selectedItemsCount={selectedItemsCount}
         pending={pending}
         onReset={() => toggleAll(false)}
