@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import Database from "better-sqlite3";
 import pg from "pg";
-import { Kysely, PostgresDialect, SqliteDialect, sql, type Transaction } from "kysely";
+import { Kysely, PostgresDialect, SqliteDialect, sql, type RawBuilder, type SqlBool, type Transaction } from "kysely";
 import { METADATA_URL, METADATA_POOL_MAX_SIZE } from "@/config";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
@@ -171,6 +171,14 @@ export function jsonEach(json: string, alias: string): string {
   return DIALECT === "postgres"
     ? `jsonb_array_elements_text(CASE WHEN jsonb_typeof((${json})::jsonb) = 'array' THEN (${json})::jsonb END) AS ${alias}(value)`
     : `json_each(${json}) ${alias}`;
+}
+
+export function jsonArrayHasAny(column: string, values: string[]): RawBuilder<SqlBool> {
+  if (values.length === 0) return sql<SqlBool>`1 = 0`;
+  const ref = sql.ref(column);
+  return DIALECT === "postgres"
+    ? sql<SqlBool>`${ref}::jsonb ?| ${values}::text[]`
+    : sql<SqlBool>`EXISTS (SELECT 1 FROM json_each(${ref}) WHERE value IN (${sql.join(values)}))`;
 }
 
 export async function notify(channel: string, payload: string): Promise<void> {

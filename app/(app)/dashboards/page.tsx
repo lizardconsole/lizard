@@ -253,16 +253,13 @@ export default function DashboardsPage() {
             className="h-8 w-full bg-card sm:w-56"
           />
         </div>
-        <div className="flex items-center gap-2 sm:ml-auto">
-          <span className="text-xs text-muted-foreground whitespace-nowrap">Sort by</span>
-          <DataSelect
-            items={SORT_OPTIONS}
-            value={SORT_OPTIONS.find((o) => o.value === sort) ?? null}
-            onChange={(o) => setParams({ sort: o && o.value !== DEFAULT_DASHBOARD_SORT ? o.value : null, page: null })}
-            size="sm"
-            className="w-36 bg-card"
-          />
-        </div>
+        <DataSelect
+          items={SORT_OPTIONS}
+          value={SORT_OPTIONS.find((o) => o.value === sort) ?? null}
+          onChange={(o) => setParams({ sort: o && o.value !== DEFAULT_DASHBOARD_SORT ? o.value : null, page: null })}
+          size="sm"
+          className="w-36 bg-card sm:ml-auto"
+        />
       </div>
 
       <TagsFilter tags={allTags ?? []} value={tagFilter} onChange={(next) => setParams({ tags: next, page: null })} />

@@ -11,15 +11,20 @@ function exploreViewKey(id: string | undefined) {
   return [...EXPLORE_VIEWS_KEY, id] as const;
 }
 
-export function useExploreViews(enabled = true) {
+function exploreViewListKey(connection?: string) {
+  return connection === undefined ? ([...EXPLORE_VIEWS_KEY, "list"] as const) : ([...EXPLORE_VIEWS_KEY, "list", connection] as const);
+}
+
+export function useExploreViews(connection = "", enabled = true) {
   return useQuery<ExploreView[]>({
-    queryKey: EXPLORE_VIEWS_KEY,
-    queryFn: ({ signal }) => request<ExploreView[]>("/api/explore/views", { signal }),
+    queryKey: exploreViewListKey(connection),
+    queryFn: ({ signal }) =>
+      request<ExploreView[]>("/api/explore/views", { params: { connection: connection || undefined }, signal }),
     enabled,
   });
 }
 
-useExploreViews.key = EXPLORE_VIEWS_KEY;
+useExploreViews.key = exploreViewListKey;
 useExploreViews.itemKey = exploreViewKey;
 useExploreViews.invalidate = (qc: QueryClient) => qc.invalidateQueries({ queryKey: EXPLORE_VIEWS_KEY });
 

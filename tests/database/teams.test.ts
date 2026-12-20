@@ -471,6 +471,21 @@ describe("ownership integrity", () => {
     expect((await views.getExploreView(sharedView.id, leaver.id))?.ownerId).toBe("");
   });
 
+  it("listExploreViews filters saved views by any connection they use", async () => {
+    const author = await auth.createUser({ email: "view-filter@corp.com", password: "pw12345678" });
+    const app = await store.addConnection(connection("view_filter_app"));
+    const events = await store.addConnection(connection("view_filter_events"));
+    const base = { ownerId: author.id, shared: false, tags: [], spec: panelSpec(1) };
+    const appOnly = await views.addExploreView({ ...base, name: "App only", connections: [app.id] });
+    const both = await views.addExploreView({ ...base, name: "Both", connections: [app.id, events.id] });
+
+    const ids = async (connectionId?: string) => (await views.listExploreViews(author.id, connectionId)).map((v) => v.id);
+
+    expect(await ids(events.id)).toEqual([both.id]);
+    expect((await ids(app.id)).toSorted()).toEqual([appOnly.id, both.id].toSorted());
+    expect(await ids()).toEqual(expect.arrayContaining([appOnly.id, both.id]));
+  });
+
   it("deleteUser hands shared saved views to a manager of their team that can read the connection", async () => {
     const manager = await auth.createUser({ email: "view-manager@corp.com", password: "pw12345678" });
     const outsider = await auth.createUser({ email: "view-outsider@corp.com", password: "pw12345678" });

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
+import { createSearchParams } from "@/lib/handler";
 import { addExploreView, listExploreViews } from "@/lib/metadata/views";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { filterReadable } from "@/lib/auth/session";
@@ -13,10 +14,15 @@ const postSchema = z.object({
   spec: blockSpecSchema,
 });
 
-export async function GET() {
+const getQuery = createSearchParams({
+  connection: z.string().min(1).optional(),
+});
+
+export async function GET(req: Request) {
   try {
     const user = await permission();
-    return ok(await filterReadable(user, await listExploreViews(user.id)));
+    const { connection } = getQuery(req);
+    return ok(await filterReadable(user, await listExploreViews(user.id, connection)));
   } catch (e) {
     return fail(e);
   }

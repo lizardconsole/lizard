@@ -3,7 +3,16 @@ import { ident } from "@/lib/database/query";
 
 export const MANIFEST_TABLE = "$manifest";
 
-const EXCLUDED_TABLES = new Set(["sessions", "kysely_migration", "kysely_migration_lock", "schema_migrations"]);
+const EXCLUDED_TABLES = new Set([
+  "sessions",
+  "kysely_migration",
+  "kysely_migration_lock",
+  "schema_migrations",
+  "user_prefs",
+  "user_conn_prefs",
+  "user_table_prefs",
+  "user_column_prefs",
+]);
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 interface NameRow {

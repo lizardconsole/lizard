@@ -1,4 +1,4 @@
-import { sql, type Expression, type ExpressionBuilder, type Selectable, type SqlBool } from "kysely";
+import type { Expression, ExpressionBuilder, Selectable, SqlBool } from "kysely";
 import type { User } from "@/lib/auth/store";
 import { dashboardPermissionChecker, type DashboardPermissions } from "@/lib/auth/session";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
@@ -22,7 +22,7 @@ import { rowsWithPanels } from "@/lib/dashboard-rows";
 import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 import { v7 } from "@/lib/uuid";
 import { CrudError } from "@/lib/errors";
-import { DIALECT, db, lockKeys, transaction } from "@/lib/metadata";
+import { db, jsonArrayHasAny, lockKeys, transaction } from "@/lib/metadata";
 import type { DashboardsTable, DashboardVersionsTable, Database as MetadataSchema, PanelsTable } from "./schema";
 import { DASHBOARD_TAGS, hasTag, listTagsInUse, setTags, tagNames } from "./tags";
 
@@ -320,11 +320,7 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
           .selectFrom("panels")
           .select("panels.id")
           .whereRef("panels.dashboard_id", "=", "dashboards.id")
-          .where(
-            DIALECT === "postgres"
-              ? sql<SqlBool>`panels.connections::jsonb @> ${JSON.stringify([connectionId])}::jsonb`
-              : sql<SqlBool>`EXISTS (SELECT 1 FROM json_each(panels.connections) WHERE value = ${connectionId})`,
-          ),
+          .where(jsonArrayHasAny("panels.connections", [connectionId])),
       ),
     );
   }

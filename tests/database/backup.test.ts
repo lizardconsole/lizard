@@ -113,12 +113,13 @@ describe("backup", () => {
     await seed();
   });
 
-  it("discovers tables without sessions and migration bookkeeping, parents before children", async () => {
+  it("discovers tables without sessions, preferences and migration bookkeeping, parents before children", async () => {
     const tables = await listBackupTables();
     expect(tables).toContain("users");
     expect(tables).toContain("dashboards");
     expect(tables).not.toContain("sessions");
     expect(tables).not.toContain("kysely_migration");
+    for (const prefs of ["user_prefs", "user_conn_prefs", "user_table_prefs", "user_column_prefs"]) expect(tables).not.toContain(prefs);
     expect(tables.indexOf("users")).toBeLessThan(tables.indexOf("team_members"));
     expect(tables.indexOf("dashboards")).toBeLessThan(tables.indexOf("panels"));
   });

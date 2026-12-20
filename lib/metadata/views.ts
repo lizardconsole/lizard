@@ -2,8 +2,8 @@ import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import type { BlockSpec, ExploreView } from "@/lib/types";
 import { v7 } from "@/lib/uuid";
-import { type Row, statement, transaction } from "@/lib/metadata";
-import { EXPLORE_VIEW_TAGS, setTags, tagsColumn } from "./tags";
+import { type Row, db, jsonArrayHasAny, statement, transaction } from "@/lib/metadata";
+import { EXPLORE_VIEW_TAGS, setTags, tagNames, tagsColumn } from "./tags";
 import { assertKnownConnections } from "./dashboard";
 
 export interface ExploreViewInput {
@@ -46,11 +46,21 @@ function rowToExploreView(r: Row): ExploreView {
   };
 }
 
-export async function listExploreViews(userId: string): Promise<ExploreView[]> {
-  const rows = await statement(`${SELECT_VIEW} WHERE v.shared = 1 OR v.owner_id = ? ORDER BY v.updated_at DESC, v.id DESC`).all(
-    userId,
-    userId,
-  );
+export async function listExploreViews(userId: string, connectionId?: string): Promise<ExploreView[]> {
+  const rows = await db()
+    .selectFrom("explore_views as v")
+    .selectAll("v")
+    .select(tagNames(EXPLORE_VIEW_TAGS, "v").as("tags"))
+    .select((eb) =>
+      eb
+        .exists(eb.selectFrom("explore_view_pins as p").select("p.view_id").whereRef("p.view_id", "=", "v.id").where("p.user_id", "=", userId))
+        .as("pinned"),
+    )
+    .where((eb) => eb.or([eb("v.shared", "=", 1), eb("v.owner_id", "=", userId)]))
+    .$if(!!connectionId, (qb) => qb.where(jsonArrayHasAny("v.connections", [connectionId!])))
+    .orderBy("v.updated_at", "desc")
+    .orderBy("v.id", "desc")
+    .execute();
   return rows.map(rowToExploreView);
 }
 

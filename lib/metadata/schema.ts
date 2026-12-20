@@ -148,6 +148,23 @@ export interface UserIdentitiesTable {
   created_at: Generated<string>;
 }
 
+export interface ExploreViewsTable {
+  id: string;
+  owner_id: string;
+  shared: Generated<number>;
+  name: string;
+  connections: Generated<string>;
+  spec: string;
+  created_at: Generated<string>;
+  updated_at: Generated<string>;
+}
+
+export interface ExploreViewPinsTable {
+  user_id: string;
+  view_id: string;
+  created_at: Generated<string>;
+}
+
 export interface Database {
   user_identities: UserIdentitiesTable;
   connections: ConnectionsTable;
@@ -161,6 +178,8 @@ export interface Database {
   connection_tags: ConnectionTagsTable;
   dashboard_tags: DashboardTagsTable;
   team_tags: TeamTagsTable;
+  explore_views: ExploreViewsTable;
+  explore_view_pins: ExploreViewPinsTable;
   explore_view_tags: ExploreViewTagsTable;
   users: UsersTable;
   teams: TeamsTable;

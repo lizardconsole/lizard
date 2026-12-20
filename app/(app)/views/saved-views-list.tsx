@@ -14,14 +14,14 @@ import { range } from "@/lib/utils";
 import { tagChipStyle, tagColorFor } from "@/lib/data/tag-colors";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DataSelect } from "@/components/ui/data-select";
 import { TagsFilter } from "@/components/ui/tags-filter";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth, canManage } from "@/components/auth-context";
 import { useExploreViews } from "@/components/hooks";
-import { useConnectionNames } from "@/components/connections/hooks";
+import { useConnection, useConnectionNames } from "@/components/connections/hooks";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { ViewPinButton } from "./view-pin-button";
 import { filterViews, viewConnections, viewTags } from "./filter-views";
 
@@ -30,9 +30,6 @@ const useViewFilterParams = createQuerySchema({
   connection: z.string().default(""),
   tags: z.array(z.string()).default([]),
 });
-
-const ALL_CONNECTIONS = "__all__";
-const ALL_CONNECTIONS_ITEM = { value: ALL_CONNECTIONS, label: "All connections" };
 
 interface ViewCardProps {
   view: ExploreView;
@@ -95,16 +92,13 @@ function ViewCard({ view, nameById, deletable, activeTags, onToggleTag, onDelete
 export function SavedViewsList() {
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
-  const { data: views, isLoading } = useExploreViews();
-  const confirmDelete = useConfirm({ confirmLabel: "Delete view" });
   const [filters, setFilters] = useViewFilterParams();
+  const { data: views, isLoading } = useExploreViews(filters.connection);
+  const { connection: selectedConnection } = useConnection(filters.connection || undefined);
+  const confirmDelete = useConfirm({ confirmLabel: "Delete view" });
   const visible = useMemo(() => filterViews(views ?? [], filters), [views, filters]);
   const connectionIds = useMemo(() => viewConnections(views ?? []), [views]);
   const nameById = useConnectionNames(connectionIds);
-  const connectionItems = useMemo(
-    () => [ALL_CONNECTIONS_ITEM, ...connectionIds.map((id) => ({ value: id, label: nameById.get(id) ?? id }))],
-    [connectionIds, nameById],
-  );
   const filtering = !!filters.q.trim() || !!filters.connection || filters.tags.length > 0;
 
   function toggleTag(tag: string) {
@@ -132,11 +126,12 @@ export function SavedViewsList() {
           </InputGroupAddon>
           <InputGroupInput placeholder="Search views…" value={filters.q} onChange={(e) => setFilters({ q: e.target.value })} />
         </InputGroup>
-        <DataSelect
-          items={connectionItems}
-          value={connectionItems.find((i) => i.value === filters.connection) ?? ALL_CONNECTIONS_ITEM}
-          onChange={(item) => setFilters({ connection: !item || item.value === ALL_CONNECTIONS ? null : item.value })}
-          className="w-56 bg-card dark:bg-input/30"
+        <ConnectionPicker
+          value={selectedConnection}
+          onChange={(c) => setFilters({ connection: c?.id ?? null })}
+          placeholder="All connections"
+          clearable
+          className="h-8 w-56 bg-card"
         />
         <Button size="sm" className="ml-auto" nativeButton={false} render={<Link href="/explore/sql" />}>
           <Plus className="size-3.5" /> New view
