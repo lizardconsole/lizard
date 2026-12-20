@@ -226,6 +226,7 @@ The defaults suit most installs. Every one of these can be changed the same way.
 | `LIZARD_CATALOG_INTROSPECT_CONCURRENCY` | `8`       | connections read at once when building catalogs                                                     |
 | `LIZARD_CATALOG_INTROSPECT_TIMEOUT`     | `20000`   | longest reading one connection's schema may take                                                    |
 | `LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS`  | `14400`   | how long a storage connection's discovered tables are cached (`60`–`2592000`); **Refresh** rebuilds |
+| `LIZARD_LAKE_SNAPSHOT_TTL_SECONDS`      | `3600`    | how long browse keeps reading the same Delta table version before picking up new commits (`10`–`86400`); **Refresh** reloads now |
 | `LIZARD_STORAGE_TIMEOUT`                | `120000`  | longest one storage operation (listing, download, test) may run (`1000`–`3600000`)                  |
 | `LIZARD_FILE_CACHE_BUILD_TIMEOUT`       | `1800000` | longest building a file connection's DuckDB copy may take                                           |
 

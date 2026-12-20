@@ -12,7 +12,14 @@ import { PoolRegistry } from "../pool/registry";
 import { attachFileCache, removeFileCaches, versionedSignature } from "./file/cache";
 import { checkStorageFile, fileColumnWidgets, widgetSignature } from "./file/tables";
 import { storageFileVersion } from "./storage/file-source";
-import { attachStorageTables, isStorageConnection, lockdownSql, storageReader, usesFileCache } from "./storage/tables";
+import {
+  attachStorageTables,
+  isStorageConnection,
+  pinnedSnapshotSignature,
+  lockdownSQL,
+  storageReader,
+  usesFileCache,
+} from "./storage/tables";
 
 const storageConnections = createGlobal("duckdb.storage-connections", () => new Set<string>());
 
@@ -55,7 +62,7 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
       let signature = "";
       if (isStorageConnection(conn)) {
         const access = await attachStorageTables(setup, conn, { signal });
-        for (const statement of lockdownSql(access)) await setup.run(statement);
+        for (const statement of lockdownSQL(access)) await setup.run(statement);
         signature = access.signature;
         storageConnections.add(conn.id);
       } else {
@@ -92,6 +99,7 @@ function waitForLoad(conn: ConnectionConfig, opts: AbortOptions): Promise<Loaded
 }
 
 async function expectedSignature(conn: ConnectionConfig, opts: AbortOptions): Promise<string> {
+  if (isStorageConnection(conn) && storageReader(conn.host) === "lake") return pinnedSnapshotSignature(conn);
   const widgets = widgetSignature(await fileColumnWidgets(conn));
   if (!isStorageConnection(conn) || storageReader(conn.host) !== "copy") return widgets;
   return versionedSignature(widgets, await storageFileVersion(conn, opts));

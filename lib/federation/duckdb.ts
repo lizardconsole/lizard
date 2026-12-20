@@ -14,7 +14,7 @@ import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file
 import {
   attachStorageTables,
   isStorageConnection,
-  lockdownSql,
+  lockdownSQL,
   usesFileCache,
   type StorageAccess,
 } from "@/app/api/database/duckdb/storage/tables";
@@ -153,7 +153,7 @@ export async function runFederated(
     if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);
 
     if (!remote) {
-      const lockdown = lockdownSql(access);
+      const lockdown = lockdownSQL(access);
       if (lockdown.length > 0) {
         for (const statement of lockdown) await db.run(statement);
         await db.run("SET enable_external_access=false");

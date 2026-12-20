@@ -44,7 +44,7 @@ export async function* generateDashboardPanel(opts: PanelOptions): AsyncGenerato
     schemas,
     maxExplorationSteps: opts.maxExplorationSteps,
     temperature: opts.temperature,
-    prepareSql: (sql, dialect) => substituteVariables(sql, probes, dialect),
+    prepareSQL: (sql, dialect) => substituteVariables(sql, probes, dialect),
   });
   let step = await planning.next();
   while (!step.done) {

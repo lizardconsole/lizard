@@ -12,7 +12,7 @@ import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type 
 import { prepareStorage } from "./helpers";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { cache, cached, hashKey, type CacheKey } from "@/lib/cache";
-import { CATALOG_CACHE_TTL, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
+import { CATALOG_CACHE_TTL, LAKE_SNAPSHOT_TTL_SECONDS, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
@@ -37,6 +37,11 @@ interface ViewSource {
   schema: string;
   name: string;
   source: string;
+}
+
+interface PreparedViewSource extends ViewSource {
+  prepare?: string;
+  cleanup?: string;
 }
 
 type LakeTables = Record<string, ViewSource>;
@@ -230,7 +235,7 @@ function isNoMatch(err: unknown): boolean {
 async function createViews(
   session: DuckDBConnection,
   conn: ConnectionConfig,
-  sources: ViewSource[],
+  sources: PreparedViewSource[],
   { signal }: AbortOptions,
 ): Promise<string[]> {
   const catalog = ident(conn.name, "duckdb");
@@ -240,12 +245,14 @@ async function createViews(
   }
   const created: string[] = [];
   let firstError: unknown = null;
-  for (const { schema, name, source } of sources) {
+  for (const { schema, name, source, prepare, cleanup } of sources) {
     signal.throwIfAborted();
     try {
+      if (prepare) await session.run(prepare);
       await session.run(`CREATE VIEW ${catalog}.${ident(schema, "duckdb")}.${ident(name, "duckdb")} AS SELECT * FROM ${source}`);
       created.push(`${schema}.${name}`);
     } catch (err) {
+      if (cleanup) await session.run(cleanup).catch(() => {});
       signal.throwIfAborted();
       if (isTransient(err)) throw err;
       if (source.includes("*") && isNoMatch(err)) continue;
@@ -314,16 +321,27 @@ async function attachLakeTables(
   await session.run(`INSTALL ${lake.duckdbExtension}; LOAD ${lake.duckdbExtension};`);
   for (const statement of lake.setup) await session.run(statement);
   const tables = await lakeTables(session, conn, format, root, base);
-  await createViews(
-    session,
-    conn,
-    Object.values(tables).map((t) => ({ ...t, source: `${lake.scan}(${quote(t.source, "duckdb")})` })),
-    opts,
-  );
-  return { directories: [root], paths: [], signature: "" };
+  const sources = Object.entries(tables).map(([key, t]): PreparedViewSource => {
+    if (!lake.attachType) return { ...t, source: `${lake.scan}(${quote(t.source, "duckdb")})` };
+    const alias = ident(`${conn.name}__${key}`, "duckdb");
+    const options = lake.pinSnapshot ? `TYPE ${lake.attachType}, PIN_SNAPSHOT` : `TYPE ${lake.attachType}`;
+    return {
+      ...t,
+      prepare: `ATTACH ${quote(t.source, "duckdb")} AS ${alias} (${options})`,
+      cleanup: `DETACH DATABASE IF EXISTS ${alias}`,
+      source: alias,
+    };
+  });
+  await createViews(session, conn, sources, opts);
+  return { directories: [root], paths: [], signature: pinnedSnapshotSignature(conn) };
 }
 
-export function lockdownSql({ directories, paths }: StorageAccess): string[] {
+export function pinnedSnapshotSignature(conn: ConnectionConfig): string {
+  if (!lakeStorageFormat(conn.host)?.lake.pinSnapshot) return "";
+  return `pinned-snapshot:${Math.floor(Date.now() / (LAKE_SNAPSHOT_TTL_SECONDS * 1000))}`;
+}
+
+export function lockdownSQL({ directories, paths }: StorageAccess): string[] {
   const statements: string[] = [];
   if (directories.length > 0) statements.push(`SET allowed_directories=[${quote(directories, "duckdb")}]`);
   if (paths.length > 0) statements.push(`SET allowed_paths=[${quote(paths, "duckdb")}]`);
