@@ -197,44 +197,44 @@ The defaults suit most installs. Every one of these can be changed the same way.
 
 **Queries and connections**
 
-| Env var                                          | Default  | What it does                                                                      |
-| ------------------------------------------------ | -------- | --------------------------------------------------------------------------------- |
-| `LIZARD_RESULT_MAX_ROWS`                         | `1000`   | most rows a read query returns                                                    |
-| `LIZARD_QUERY_BATCH_MAX_SIZE`                    | `100`    | most queries in one batch request (a dashboard's panels are sent in batches)      |
-| `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION` | `8`      | queries run at once against one connection; the rest wait                         |
-| `LIZARD_DATABASE_ACQUIRE_TIMEOUT`                | `7000`   | longest a query waits for a free database connection                              |
-| `LIZARD_DATABASE_CANCEL_TIMEOUT`                 | `2000`   | longest a cancel request to the database may take                                 |
+| Env var                                          | Default   | What it does                                                                                                                                                                             |
+| ------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_RESULT_MAX_ROWS`                         | `1000`    | most rows a read query returns                                                                                                                                                           |
+| `LIZARD_QUERY_BATCH_MAX_SIZE`                    | `100`     | most queries in one batch request (a dashboard's panels are sent in batches)                                                                                                             |
+| `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION` | `8`       | queries run at once against one connection; the rest wait                                                                                                                                |
+| `LIZARD_DATABASE_ACQUIRE_TIMEOUT`                | `7000`    | longest a query waits for a free database connection                                                                                                                                     |
+| `LIZARD_DATABASE_CANCEL_TIMEOUT`                 | `2000`    | longest a cancel request to the database may take                                                                                                                                        |
 | `LIZARD_POOL_IDLE_TTL`                           | `1800000` | a connection's pool (or DuckDB) is closed after going unused this long; Postgres, MySQL and MongoDB keep `LIZARD_POOL_MIN_SIZE` sockets open until then and close extras after 30 s idle |
-| `LIZARD_POOL_MIN_SIZE`                           | `1`      | sockets each pool keeps open while idle, so the next query skips connecting       |
-| `LIZARD_POOL_READ_MAX_SIZE`                      | `12`     | most read sockets one connection opens (per Lizard process); must exceed `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION` |
-| `LIZARD_POOL_WRITE_MAX_SIZE`                     | `5`      | most write sockets one connection opens (per Lizard process)                      |
-| `LIZARD_DUCKDB_MEMORY_LIMIT_MB`                  | `2048`   | memory cap for each embedded DuckDB                                               |
-| `LIZARD_DUCKDB_THREADS`                          | `4`      | threads for each embedded DuckDB                                                  |
-| `LIZARD_DUCKDB_MAX_INSTANCES`                    | `50`     | most file/storage DuckDBs (and, separately, MongoDB-SQL DuckDBs) kept open         |
-| `LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT`         | `30000`  | Postgres `statement_timeout` for reads                                            |
-| `LIZARD_POSTGRES_WRITE_STATEMENT_TIMEOUT`        | `15000`  | Postgres `statement_timeout` for writes                                           |
-| `LIZARD_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT`    | `15000`  | Postgres `idle_in_transaction_session_timeout`                                    |
-| `LIZARD_POSTGRES_CONNECT_TIMEOUT`                | `8000`   | longest opening a Postgres connection may take                                    |
-| `LIZARD_MYSQL_READ_MAX_EXECUTION_TIME`           | `30000`  | MySQL `max_execution_time` for reads                                              |
-| `LIZARD_MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS`   | `15`     | MySQL `innodb_lock_wait_timeout` for writes                                       |
-| `LIZARD_FEDERATED_QUERY_TIMEOUT`                 | `45000`  | longest a cross-connection (DuckDB) query may run                                 |
-| `LIZARD_FEDERATED_QUERY_CONCURRENCY`             | `8`      | cross-connection queries run at once                                              |
-| `LIZARD_EXACT_COUNT_ROW_LIMIT`                   | `100000` | tables estimated below this get an exact row count; bigger ones show the estimate |
-| `LIZARD_MONGO_COLLECTION_INTROSPECT_CONCURRENCY` | `6`      | MongoDB collections sampled at once when reading a database's shape               |
-| `LIZARD_MONGO_MAX_DISTINCT_CHILD_KEYS`           | `50`     | keys listed under one nested MongoDB field before the rest are left out           |
+| `LIZARD_POOL_MIN_SIZE`                           | `1`       | sockets each pool keeps open while idle, so the next query skips connecting                                                                                                              |
+| `LIZARD_POOL_READ_MAX_SIZE`                      | `12`      | most read sockets one connection opens (per Lizard process); must exceed `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION`                                                                |
+| `LIZARD_POOL_WRITE_MAX_SIZE`                     | `5`       | most write sockets one connection opens (per Lizard process)                                                                                                                             |
+| `LIZARD_DUCKDB_MEMORY_LIMIT_MB`                  | `2048`    | memory cap for each embedded DuckDB                                                                                                                                                      |
+| `LIZARD_DUCKDB_THREADS`                          | `4`       | threads for each embedded DuckDB                                                                                                                                                         |
+| `LIZARD_DUCKDB_MAX_INSTANCES`                    | `50`      | most file/storage DuckDBs (and, separately, MongoDB-SQL DuckDBs) kept open                                                                                                               |
+| `LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT`         | `30000`   | Postgres `statement_timeout` for reads                                                                                                                                                   |
+| `LIZARD_POSTGRES_WRITE_STATEMENT_TIMEOUT`        | `15000`   | Postgres `statement_timeout` for writes                                                                                                                                                  |
+| `LIZARD_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT`    | `15000`   | Postgres `idle_in_transaction_session_timeout`                                                                                                                                           |
+| `LIZARD_POSTGRES_CONNECT_TIMEOUT`                | `8000`    | longest opening a Postgres connection may take                                                                                                                                           |
+| `LIZARD_MYSQL_READ_MAX_EXECUTION_TIME`           | `30000`   | MySQL `max_execution_time` for reads                                                                                                                                                     |
+| `LIZARD_MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS`   | `15`      | MySQL `innodb_lock_wait_timeout` for writes                                                                                                                                              |
+| `LIZARD_FEDERATED_QUERY_TIMEOUT`                 | `45000`   | longest a cross-connection (DuckDB) query may run                                                                                                                                        |
+| `LIZARD_FEDERATED_QUERY_CONCURRENCY`             | `8`       | cross-connection queries run at once                                                                                                                                                     |
+| `LIZARD_EXACT_COUNT_ROW_LIMIT`                   | `100000`  | tables estimated below this get an exact row count; bigger ones show the estimate                                                                                                        |
+| `LIZARD_MONGO_COLLECTION_INTROSPECT_CONCURRENCY` | `6`       | MongoDB collections sampled at once when reading a database's shape                                                                                                                      |
+| `LIZARD_MONGO_MAX_DISTINCT_CHILD_KEYS`           | `50`      | keys listed under one nested MongoDB field before the rest are left out                                                                                                                  |
 
 **Schemas, storage and files**
 
-| Env var                                 | Default   | What it does                                                                                        |
-| --------------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
-| `LIZARD_CATALOG_CACHE_TTL`              | `300000`  | how long a connection's schema catalog is cached on the server                                      |
-| `LIZARD_CATALOG_CACHE_MAX_COLUMNS`      | `400000`  | columns kept in the in-memory catalog cache, across all connections                                 |
-| `LIZARD_CATALOG_INTROSPECT_CONCURRENCY` | `8`       | connections read at once when building catalogs                                                     |
-| `LIZARD_CATALOG_INTROSPECT_TIMEOUT`     | `20000`   | longest reading one connection's schema may take                                                    |
-| `LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS`  | `14400`   | how long a storage connection's discovered tables are cached (`60`–`2592000`); **Refresh** rebuilds |
+| Env var                                 | Default   | What it does                                                                                                                     |
+| --------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_CATALOG_CACHE_TTL`              | `300000`  | how long a connection's schema catalog is cached on the server                                                                   |
+| `LIZARD_CATALOG_CACHE_MAX_COLUMNS`      | `400000`  | columns kept in the in-memory catalog cache, across all connections                                                              |
+| `LIZARD_CATALOG_INTROSPECT_CONCURRENCY` | `8`       | connections read at once when building catalogs                                                                                  |
+| `LIZARD_CATALOG_INTROSPECT_TIMEOUT`     | `20000`   | longest reading one connection's schema may take                                                                                 |
+| `LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS`  | `14400`   | how long a storage connection's discovered tables are cached (`60`–`2592000`); **Refresh** rebuilds                              |
 | `LIZARD_LAKE_SNAPSHOT_TTL_SECONDS`      | `3600`    | how long browse keeps reading the same Delta table version before picking up new commits (`10`–`86400`); **Refresh** reloads now |
-| `LIZARD_STORAGE_TIMEOUT`                | `120000`  | longest one storage operation (listing, download, test) may run (`1000`–`3600000`)                  |
-| `LIZARD_FILE_CACHE_BUILD_TIMEOUT`       | `1800000` | longest building a file connection's DuckDB copy may take                                           |
+| `LIZARD_STORAGE_TIMEOUT`                | `120000`  | longest one storage operation (listing, download, test) may run (`1000`–`3600000`)                                               |
+| `LIZARD_FILE_CACHE_BUILD_TIMEOUT`       | `1800000` | longest building a file connection's DuckDB copy may take                                                                        |
 
 **Pages, pickers and the browser**
 
@@ -438,7 +438,7 @@ Table discovery is cached per connection; refreshing the connection re-scans the
 
 | Value                                                     | Mode                                                                                                                                                                      |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen); large queries spill to the system temp directory          |
+| `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen); large queries spill to the system temp directory              |
 | `file:///var/lib/lizard/duckdb` or `file://./data/duckdb` | Embedded, but large queries **spill to disk** in that directory (`temp_directory`) instead of running out of memory; relative paths resolve against the working directory |
 | `http://:<token>@localhost:9494`                          | A **DuckDB server** (DuckDB ≥ 2.0, Quack protocol) over plain HTTP                                                                                                        |
 | `https://:<token>@duck.internal:9494`                     | The same over HTTPS                                                                                                                                                       |

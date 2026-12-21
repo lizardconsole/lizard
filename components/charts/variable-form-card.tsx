@@ -393,18 +393,19 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
 
             {draft.type === "multiselect" && (
               <p className="text-[11.5px] text-muted-foreground-faint">
-                Quote a multi-select&apos;s values with the quote filter: <span className="code">{`in (\${${draft.name || "name"} | quote})`}</span>.
+                Quote a multi-select&apos;s values with the quote filter:{" "}
+                <span className="code">{`in (\${${draft.name || "name"} | quote})`}</span>.
               </p>
             )}
             <p className="text-[11.5px] text-muted-foreground-faint">
-              Wrap the clause in <span className="code">[[ ]]</span> to drop it when nothing is selected. A panel that uses this
-              variable outside <span className="code">[[ ]]</span> waits until a value is selected.
+              Wrap the clause in <span className="code">[[ ]]</span> to drop it when nothing is selected. A panel that uses this variable
+              outside <span className="code">[[ ]]</span> waits until a value is selected.
             </p>
             {sqlShapeChanged && (
               <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="size-3.5 shrink-0 mt-px" />
-                Panels using this variable need their SQL changed: a select goes in as one value ({`= \${${draft.name} | quote}`}), a multi-select
-                as a quoted list ({`in (\${${draft.name} | quote})`}).
+                Panels using this variable need their SQL changed: a select goes in as one value ({`= \${${draft.name} | quote}`}), a
+                multi-select as a quoted list ({`in (\${${draft.name} | quote})`}).
               </p>
             )}
 

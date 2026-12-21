@@ -301,7 +301,14 @@ export function AuditTab() {
         onChange={(p) => setParams({ page: p })}
         total={data?.total}
         pageSize={config.DEFAULT_PAGE_SIZE}
-        suffix={data && <> · {data.total.toLocaleString()} {filtered ? "matching entries" : "entries"}</>}
+        suffix={
+          data && (
+            <>
+              {" "}
+              · {data.total.toLocaleString()} {filtered ? "matching entries" : "entries"}
+            </>
+          )
+        }
         className="mt-3"
       />
     </div>

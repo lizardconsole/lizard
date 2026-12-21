@@ -77,7 +77,7 @@ const SQL_DATE_RANGE_USAGE =
   "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable) — ALWAYS with quote, no exceptions: col BETWEEN ${datetime.from | quote} AND ${datetime.to | quote}. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";
 
 const MONGO_DATE_RANGE_USAGE = lines(
-  "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable). They substitute as JSON strings like \"2023-10-10 12:00:00\", so:",
+  'The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable). They substitute as JSON strings like "2023-10-10 12:00:00", so:',
   "- Date-typed field: wrap in ISODate — { $match: { createdAt: { $gte: ISODate(${datetime.from | quote}), $lte: ISODate(${datetime.to | quote}) } } }.",
   "- Field stored as a date string (check with preview_data): compare as strings — { createdAt: { $gte: ${datetime.from | quote}, $lte: ${datetime.to | quote} } }.",
   "A string compared with a Date never matches — it silently returns nothing.",

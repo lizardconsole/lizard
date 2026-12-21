@@ -53,7 +53,9 @@ export async function listExploreViews(userId: string, connectionId?: string): P
     .select(tagNames(EXPLORE_VIEW_TAGS, "v").as("tags"))
     .select((eb) =>
       eb
-        .exists(eb.selectFrom("explore_view_pins as p").select("p.view_id").whereRef("p.view_id", "=", "v.id").where("p.user_id", "=", userId))
+        .exists(
+          eb.selectFrom("explore_view_pins as p").select("p.view_id").whereRef("p.view_id", "=", "v.id").where("p.user_id", "=", userId),
+        )
         .as("pinned"),
     )
     .where((eb) => eb.or([eb("v.shared", "=", 1), eb("v.owner_id", "=", userId)]))

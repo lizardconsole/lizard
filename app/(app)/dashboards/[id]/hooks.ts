@@ -22,9 +22,7 @@ const START_GRACE_MS = 1_500;
 const IDLE_TIMEOUT_MS = 2_000;
 const dashboardDraftSchema = z.object({
   base: z.string(),
-  panels: z.array(
-    z.custom<Panel>((value) => isPlainObject(value) && typeof value.title === "string" && Array.isArray(value.connections)),
-  ),
+  panels: z.array(z.custom<Panel>((value) => isPlainObject(value) && typeof value.title === "string" && Array.isArray(value.connections))),
   rows: z.array(dashboardRowSchema),
 });
 

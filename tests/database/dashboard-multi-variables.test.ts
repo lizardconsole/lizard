@@ -102,8 +102,6 @@ describe("multi-select variables", () => {
   });
 
   it("asks for a value instead of substituting NULL for a bare empty variable", () => {
-    expect(() => substituteVariables("select * from t where status = ${status}", [select({ value: "" })])).toThrow(
-      /^Select .* first\.$/,
-    );
+    expect(() => substituteVariables("select * from t where status = ${status}", [select({ value: "" })])).toThrow(/^Select .* first\.$/);
   });
 });

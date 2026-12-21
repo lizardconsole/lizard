@@ -89,12 +89,7 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
         </CardContent>
         {exporting && <ExportDialog source={{ kind: "result", result, filename: "ai-result.csv" }} onClose={() => setExporting(false)} />}
         {saving && (
-          <SaveViewDialog
-            spec={spec}
-            connections={plan.connections}
-            defaultName={question.slice(0, 60)}
-            onClose={() => setSaving(false)}
-          />
+          <SaveViewDialog spec={spec} connections={plan.connections} defaultName={question.slice(0, 60)} onClose={() => setSaving(false)} />
         )}
       </Card>
       <div className="flex gap-3 mt-1.5 px-1 text-[12px] text-muted-foreground-faint">

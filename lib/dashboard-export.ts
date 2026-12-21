@@ -53,7 +53,12 @@ export function toDashboardExport(dash: Dashboard, nameById: ReadonlyMap<string,
     version: 1,
     name: dash.name,
     refreshSeconds: dash.refreshSeconds,
-    variables: dash.variables.map((v) => withVariableConnections(v, variableConnections(v).map((key) => nameById.get(key) ?? key))),
+    variables: dash.variables.map((v) =>
+      withVariableConnections(
+        v,
+        variableConnections(v).map((key) => nameById.get(key) ?? key),
+      ),
+    ),
     panels: dash.panels.map((panel) => {
       const exported: PanelExport = { ...toPanelExport(panel), connections: panel.connections.map((id) => nameById.get(id) ?? id) };
       const row = rowOfPanel.get(panel.id);

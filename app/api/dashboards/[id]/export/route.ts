@@ -7,7 +7,12 @@ import { v7 } from "@/lib/uuid";
 import { logAudit } from "@/lib/metadata/audit";
 import { dashboardExport, getDashboard, panelsFromExport, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { dashboardExportSchema, rowsFromExport } from "@/lib/dashboard-export";
-import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardAccess, assertDashboardEditAccess } from "@/lib/auth/session";
+import {
+  assertCanReadPanels,
+  assertCanReadVariableConnections,
+  assertDashboardAccess,
+  assertDashboardEditAccess,
+} from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 export async function GET(_req: Request, { params }: ParamsProps<IdParams>) {

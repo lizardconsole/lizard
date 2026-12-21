@@ -16,7 +16,10 @@ interface StoredViewSpec {
 }
 
 export async function up(db: Kysely<unknown>): Promise<void> {
-  await db.schema.alterTable("explore_views").addColumn("connections", "text", (c) => c.notNull().defaultTo("[]")).execute();
+  await db.schema
+    .alterTable("explore_views")
+    .addColumn("connections", "text", (c) => c.notNull().defaultTo("[]"))
+    .execute();
   if (DIALECT === "postgres") {
     await sql`CREATE INDEX IF NOT EXISTS idx_explore_views_connections ON explore_views USING GIN ((connections::jsonb))`.execute(db);
   }

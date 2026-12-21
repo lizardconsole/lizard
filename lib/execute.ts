@@ -204,8 +204,7 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
   return {
     action: "query",
     sql: guarded.cleanSql,
-    run: (signal) =>
-      withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, signal, timezone, req.params)),
+    run: (signal) => withConnectionPermit(primary, signal, () => runSingle(primary, guarded.wrappedSql, signal, timezone, req.params)),
   };
 }
 
@@ -489,9 +488,9 @@ async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | u
   const federatedWork = items
     .filter((p) => p.spec.target === "federated")
     .map((p) =>
-      runStandalone(p, actor, "federated_query", (timezone) =>
-        runFederated(p.conns, p.guarded.wrappedSql, { signal, timezone }),
-      ).then(emit),
+      runStandalone(p, actor, "federated_query", (timezone) => runFederated(p.conns, p.guarded.wrappedSql, { signal, timezone })).then(
+        emit,
+      ),
     );
   const mongoWork = items
     .filter((p) => p.dialect === "mongo" && p.conns[0])

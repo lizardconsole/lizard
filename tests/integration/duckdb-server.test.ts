@@ -151,8 +151,6 @@ describe.skipIf(!SERVER_URL)("federation on a remote DuckDB server", () => {
 
   it("rejects file access on the server", async () => {
     const sql = "SELECT * FROM read_text('/etc/hosts')";
-    await expect(runFederated([orders], sql, { signal: NEVER_ABORTED, timezone: "UTC" })).rejects.toThrow(
-      /read_text\(\) is not allowed/,
-    );
+    await expect(runFederated([orders], sql, { signal: NEVER_ABORTED, timezone: "UTC" })).rejects.toThrow(/read_text\(\) is not allowed/);
   });
 });

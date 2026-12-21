@@ -218,7 +218,14 @@ async function connectionIdsByKey(keys: string[]): Promise<Map<string, string>> 
 
 async function storedVariables(variables: DashboardVariable[]): Promise<string> {
   const idByKey = await connectionIdsByKey(variables.flatMap(variableConnections));
-  return JSON.stringify(variables.map((v) => withVariableConnections(v, variableConnections(v).map((key) => idByKey.get(key) ?? key))));
+  return JSON.stringify(
+    variables.map((v) =>
+      withVariableConnections(
+        v,
+        variableConnections(v).map((key) => idByKey.get(key) ?? key),
+      ),
+    ),
+  );
 }
 
 export async function assertKnownConnections(ids: string[]): Promise<void> {

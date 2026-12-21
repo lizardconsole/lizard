@@ -274,7 +274,11 @@ function buildTreemapOption(view: ChartView, result: QueryResult, t: ChartTheme)
         bottom: view.seriesField ? 28 : 4,
         roam: false,
         nodeClick: view.seriesField ? ("zoomToNode" as const) : (false as const),
-        breadcrumb: { show: !!view.seriesField, itemStyle: { color: t.tooltipBg, borderColor: t.tooltipBorder }, textStyle: { color: t.textDim } },
+        breadcrumb: {
+          show: !!view.seriesField,
+          itemStyle: { color: t.tooltipBg, borderColor: t.tooltipBorder },
+          textStyle: { color: t.textDim },
+        },
         label: { color: "#fff", fontSize: 11 },
         upperLabel: { show: !!view.seriesField, height: 18, color: "#fff", fontSize: 11 },
         itemStyle: { borderColor: t.surface, borderWidth: 1, gapWidth: 1 },

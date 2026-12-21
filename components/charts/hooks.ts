@@ -39,8 +39,18 @@ export interface DashboardsPage {
 }
 
 export function useDashboards(options?: UseDashboardsOptions) {
-  const { enabled, q = "", tags = [], owner = "", audience = "", connection = "", sort, limit, offset = 0, pinnedOnly = false } =
-    options ?? {};
+  const {
+    enabled,
+    q = "",
+    tags = [],
+    owner = "",
+    audience = "",
+    connection = "",
+    sort,
+    limit,
+    offset = 0,
+    pinnedOnly = false,
+  } = options ?? {};
   return useQuery<DashboardsPage>({
     queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner, audience, connection, sort),
     queryFn: ({ signal }) =>

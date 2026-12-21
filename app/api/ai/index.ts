@@ -53,7 +53,9 @@ export async function* planQuery(
   let step = await gen.next();
   while (!step.done) {
     const event = step.value;
-    yield event.type === "plan" ? { type: "plan", plan: { ...event.plan, connections: await connectionIds(event.plan.connections) } } : event;
+    yield event.type === "plan"
+      ? { type: "plan", plan: { ...event.plan, connections: await connectionIds(event.plan.connections) } }
+      : event;
     step = await gen.next();
   }
   return step.value;
@@ -74,7 +76,17 @@ export interface PlanChartOptions {
 export async function* planChart(
   prompt: string,
   scope: string[],
-  { variables, autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature, viewType }: PlanChartOptions,
+  {
+    variables,
+    autoDetectRelations = false,
+    signal,
+    actor,
+    initialMessages,
+    schemas,
+    maxExplorationSteps,
+    temperature,
+    viewType,
+  }: PlanChartOptions,
 ): AsyncGenerator<AiAgentEvent<PanelDraft>, PlanChartResult> {
   const gen = runPlanningAgent({
     question: viewType ? `${prompt}\n\nviewType: ${viewType}` : prompt,

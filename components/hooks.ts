@@ -18,8 +18,7 @@ function exploreViewListKey(connection?: string) {
 export function useExploreViews(connection = "", enabled = true) {
   return useQuery<ExploreView[]>({
     queryKey: exploreViewListKey(connection),
-    queryFn: ({ signal }) =>
-      request<ExploreView[]>("/api/explore/views", { params: { connection: connection || undefined }, signal }),
+    queryFn: ({ signal }) => request<ExploreView[]>("/api/explore/views", { params: { connection: connection || undefined }, signal }),
     enabled,
   });
 }

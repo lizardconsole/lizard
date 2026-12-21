@@ -341,7 +341,8 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
   }
 
   const insertDashboard = "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')";
-  const insertPanel = "INSERT INTO panels (id, dashboard_id, title, connections, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+  const insertPanel =
+    "INSERT INTO panels (id, dashboard_id, title, connections, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
   async function createDashboard(def: DashboardDef): Promise<void> {
     if (await db.get("SELECT id FROM dashboards WHERE name = ?", def.name)) {

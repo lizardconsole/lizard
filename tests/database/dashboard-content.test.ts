@@ -107,9 +107,21 @@ describe("variable connections", () => {
 
   it("stores ids whether a variable names its connection by id or by name, and exports names", async () => {
     const owner = await auth.createUser({ email: "variables-a@corp.com", password: "pw12345678" });
-    const source = { kind: "query" as const, target: "single" as const, sql: "SELECT 1 AS v", dialect: "postgres" as const, valueField: "v" };
+    const source = {
+      kind: "query" as const,
+      target: "single" as const,
+      sql: "SELECT 1 AS v",
+      dialect: "postgres" as const,
+      valueField: "v",
+    };
     const byName: DashboardVariable = { name: "a", label: "A", type: "select", value: "", source: { ...source, connections: ["c"] } };
-    const byId: DashboardVariable = { name: "b", label: "B", type: "select", value: "", source: { ...source, connections: [connectionId] } };
+    const byId: DashboardVariable = {
+      name: "b",
+      label: "B",
+      type: "select",
+      value: "",
+      source: { ...source, connections: [connectionId] },
+    };
     const d = await dashboard.addDashboard({ name: "Vars", ownerId: owner.id, variables: [byName, byId] });
 
     const saved = (await dashboard.getDashboard(d.id))!;

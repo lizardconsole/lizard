@@ -26,9 +26,7 @@ export async function POST(req: Request) {
   try {
     const user = await permission.anyTeam("editor");
     const body = bodySchema.parse(await req.json());
-    const connections = [
-      ...new Set([...body.panels.flatMap((p) => p.connections), ...body.variables.flatMap(variableConnections)]),
-    ];
+    const connections = [...new Set([...body.panels.flatMap((p) => p.connections), ...body.variables.flatMap(variableConnections)])];
     if (connections.length > 0) await permission.connections(connections);
 
     const dashboard = await importDashboard({

@@ -127,7 +127,13 @@ export interface VariableValueControlProps {
   variables?: DashboardVariable[];
 }
 
-export function VariableValueControl({ variable, onChange, className = "", dashboardId = null, variables = [] }: VariableValueControlProps) {
+export function VariableValueControl({
+  variable,
+  onChange,
+  className = "",
+  dashboardId = null,
+  variables = [],
+}: VariableValueControlProps) {
   if (variable.type === "text" || variable.type === "number") {
     return (
       <TextVariableInput type={variable.type} value={variable.value} onChange={(value) => onChange({ value })} className={className} />
