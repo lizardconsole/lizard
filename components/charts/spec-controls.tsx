@@ -1,12 +1,26 @@
 "use client";
 
 import type { ChildrenProps } from "@/lib/types";
-import { useId, useMemo } from "react";
-import type { BlockSpec, ChartView, GalleryView, KanbanView, QueryResult, TableView, RecordView } from "@/lib/types";
-import { CHART_TYPES } from "@/lib/types";
+import { useId, useMemo, type ReactNode } from "react";
+import { BarChart3, FileText, LayoutGrid, Sheet, SquareKanban, Table2, type LucideIcon } from "lucide-react";
+import type {
+  BlockSpec,
+  BlockView,
+  ChartType,
+  ChartView,
+  GalleryView,
+  KanbanView,
+  PivotView,
+  QueryResult,
+  TableView,
+  RecordView,
+  ViewHint,
+} from "@/lib/types";
+import { CHART_TYPES, PIVOT_AGGREGATES } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { classifyColumns } from "@/lib/charts/suggest";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Chip } from "@/components/ui/chip";
 import { Switch } from "@/components/ui/switch";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import { ChartTypeSelect } from "@/components/charts/chart-type-select";
@@ -58,6 +72,94 @@ export function groupableColumns(result: QueryResult): string[] {
     });
 }
 
+export function defaultPivotView(result: QueryResult): PivotView | null {
+  const roles = classifyColumns(result);
+  const names = result.columns.map((c) => c.name);
+  const rowField = names.find((n) => roles[n] === "categorical" || roles[n] === "temporal") ?? names[0];
+  if (!rowField) return null;
+  const valueField = names.find((n) => n !== rowField && roles[n] === "numeric");
+  return { kind: "pivot", rowField, valueField, aggregate: valueField ? "sum" : "count" };
+}
+
+const VIEW_TILES: Record<Exclude<ViewHint, ChartType>, { label: string; icon: LucideIcon }> = {
+  table: { label: "Table", icon: Table2 },
+  kanban: { label: "Kanban", icon: SquareKanban },
+  gallery: { label: "Gallery", icon: LayoutGrid },
+  record: { label: "Details", icon: FileText },
+  pivot: { label: "Pivot", icon: Sheet },
+};
+
+const TILE_ORDER = ["table", "chart", "pivot", "kanban", "gallery", "record"] as const;
+
+function isChartType(hint: ViewHint): hint is ChartType {
+  return hint in CHART_TYPES;
+}
+
+export function viewTypeLabel(hint: ViewHint): string {
+  return isChartType(hint) ? CHART_TYPES[hint].label : VIEW_TILES[hint].label;
+}
+
+interface PanelViewSectionProps {
+  value: ViewHint | undefined;
+  onChange(hint: ViewHint | undefined): void;
+  kanbanDisabled?: boolean;
+  clearable?: boolean;
+  footer?: ReactNode;
+}
+
+export function PanelViewSection({ value, onChange, kanbanDisabled = false, clearable = false, footer }: PanelViewSectionProps) {
+  const chartType = value && isChartType(value) ? value : null;
+
+  function pick(tile: (typeof TILE_ORDER)[number]) {
+    const active = tile === "chart" ? chartType !== null : value === tile;
+    if (active) {
+      if (clearable) onChange(undefined);
+      return;
+    }
+    onChange(tile === "chart" ? DEFAULT_CHART_VIEW.chartType : tile);
+  }
+
+  return (
+    <Section title="Panel">
+      <div>
+        <label className="label">View</label>
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(4rem,1fr))] gap-1.5">
+          {TILE_ORDER.map((tile) => {
+            const { label, icon: Icon } = tile === "chart" ? { label: "Chart", icon: BarChart3 } : VIEW_TILES[tile];
+            const active = tile === "chart" ? chartType !== null : value === tile;
+            const disabled = tile === "kanban" && kanbanDisabled;
+            return (
+              <button
+                key={tile}
+                type="button"
+                disabled={disabled}
+                aria-pressed={active}
+                title={disabled ? "No column with a few repeating values to group by" : label}
+                onClick={() => pick(tile)}
+                className={cn(
+                  "flex flex-col items-center gap-1 rounded-md border bg-card px-1 py-2 text-[11px] text-muted-foreground transition-colors",
+                  "hover:border-foreground/20 hover:text-foreground disabled:pointer-events-none disabled:opacity-40",
+                  active && "border-primary/40 bg-primary/10 text-primary hover:border-primary/40 hover:text-primary",
+                )}
+              >
+                <Icon className="size-4" />
+                {label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {chartType && (
+        <div>
+          <label className="label">Chart type</label>
+          <ChartTypeSelect value={chartType} onChange={onChange} />
+        </div>
+      )}
+      {footer}
+    </Section>
+  );
+}
+
 export interface SpecControlsProps {
   spec: BlockSpec;
   result: QueryResult;
@@ -79,8 +181,22 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const galleryTitle = gallery ? galleryTitleField(cols, gallery.titleField) : "";
   const galleryFields = gallery ? galleryCardFields(cols, gallery) : [];
   const record = spec.view.kind === "record" ? spec.view : null;
+  const pivot = spec.view.kind === "pivot" ? spec.view : null;
+  const setPivot = (patch: Partial<PivotView>) => {
+    if (pivot) onChange({ ...spec, view: { ...pivot, ...patch } });
+  };
 
   const groupable = useMemo(() => groupableColumns(result), [result]);
+
+  function viewFromHint(hint: ViewHint): BlockView {
+    if (hint === "table") return DEFAULT_TABLE_VIEW;
+    if (hint === "gallery") return DEFAULT_GALLERY_VIEW;
+    if (hint === "record") return DEFAULT_RECORD_VIEW;
+    if (hint === "kanban") return groupable[0] ? defaultKanbanView(groupable[0]) : spec.view;
+    if (hint === "pivot") return defaultPivotView(result) ?? spec.view;
+    if (!chart) return { ...DEFAULT_CHART_VIEW, chartType: hint };
+    return { ...chart, chartType: hint, yFields: CHART_TYPES[hint].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields };
+  }
 
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
@@ -106,59 +222,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
 
   return (
     <div className="space-y-4">
-      <Section title="Panel">
-        <div>
-          <label className="label">View</label>
-          <div className="flex gap-1.5 flex-wrap">
-            <Chip
-              active={spec.view.kind === "table"}
-              onClick={() => spec.view.kind !== "table" && onChange({ ...spec, view: DEFAULT_TABLE_VIEW })}
-            >
-              Table
-            </Chip>
-            <Chip
-              active={spec.view.kind === "chart"}
-              onClick={() => spec.view.kind !== "chart" && onChange({ ...spec, view: DEFAULT_CHART_VIEW })}
-            >
-              Chart
-            </Chip>
-            {groupable.length > 0 && (
-              <Chip
-                active={spec.view.kind === "kanban"}
-                onClick={() => spec.view.kind !== "kanban" && groupable[0] && onChange({ ...spec, view: defaultKanbanView(groupable[0]) })}
-              >
-                Kanban
-              </Chip>
-            )}
-            <Chip
-              active={spec.view.kind === "gallery"}
-              onClick={() => spec.view.kind !== "gallery" && onChange({ ...spec, view: DEFAULT_GALLERY_VIEW })}
-            >
-              Gallery
-            </Chip>
-            <Chip
-              active={spec.view.kind === "record"}
-              onClick={() => spec.view.kind !== "record" && onChange({ ...spec, view: DEFAULT_RECORD_VIEW })}
-            >
-              Details
-            </Chip>
-          </div>
-        </div>
-        {chart && (
-          <div>
-            <label className="label">Chart type</label>
-            <ChartTypeSelect
-              value={chart.chartType}
-              onChange={(chartType) =>
-                setChart({
-                  chartType,
-                  yFields: CHART_TYPES[chartType].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields,
-                })
-              }
-            />
-          </div>
-        )}
-      </Section>
+      <PanelViewSection
+        value={spec.view.kind === "chart" ? spec.view.chartType : spec.view.kind}
+        kanbanDisabled={groupable.length === 0}
+        onChange={(hint) => hint && onChange({ ...spec, view: viewFromHint(hint) })}
+      />
 
       {chart && (
         <Section title="Fields">
@@ -175,7 +243,13 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             </div>
           )}
           <div>
-            <label className="label">{CHART_TYPES[chart.chartType].singleValueField ? "Value field" : "Y fields"}</label>
+            <label className="label">
+              {chart.chartType === "combo"
+                ? "Y fields (first = bars, rest = lines)"
+                : CHART_TYPES[chart.chartType].singleValueField
+                  ? "Value field"
+                  : "Y fields"}
+            </label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
                 const active = chart.yFields.includes(c);
@@ -208,10 +282,17 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             </div>
           </div>
           {(chart.chartType === "heatmap" ||
+            chart.chartType === "treemap" ||
             (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(chart.chartType) &&
               chart.yFields.length === 1)) && (
             <div>
-              <label className="label">{chart.chartType === "heatmap" ? "Y field (rows)" : "Split into series by (optional)"}</label>
+              <label className="label">
+                {chart.chartType === "heatmap"
+                  ? "Y field (rows)"
+                  : chart.chartType === "treemap"
+                    ? "Group into parents by (optional)"
+                    : "Split into series by (optional)"}
+              </label>
               <ColumnsSelect
                 items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
                 value={(chart.seriesField ? columnsByName.get(chart.seriesField) : null) ?? null}
@@ -219,6 +300,56 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 placeholder="—"
                 className="w-full"
               />
+            </div>
+          )}
+        </Section>
+      )}
+
+      {pivot && (
+        <Section title="Fields">
+          <div>
+            <label className="label">Rows</label>
+            <ColumnsSelect
+              items={result.columns}
+              value={columnsByName.get(pivot.rowField) ?? null}
+              onChange={(col) => col && setPivot({ rowField: col.name })}
+              placeholder="—"
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="label">Columns</label>
+            <ColumnsSelect
+              items={result.columns.filter((c) => c.name !== pivot.rowField)}
+              value={(pivot.columnField ? columnsByName.get(pivot.columnField) : null) ?? null}
+              onChange={(col) => setPivot({ columnField: col?.name ?? undefined })}
+              placeholder="— one total column —"
+              className="w-full"
+            />
+          </div>
+          <div>
+            <label className="label">Value</label>
+            <ColumnsSelect
+              items={result.columns.filter((c) => c.name !== pivot.rowField && c.name !== pivot.columnField)}
+              value={(pivot.valueField ? columnsByName.get(pivot.valueField) : null) ?? null}
+              onChange={(col) => setPivot({ valueField: col?.name ?? undefined, aggregate: col ? pivot.aggregate : "count" })}
+              placeholder="— count rows —"
+              className="w-full"
+            />
+          </div>
+          {pivot.valueField && (
+            <div>
+              <label className="label">Summarize by</label>
+              <div className="flex gap-1.5 flex-wrap">
+                {PIVOT_AGGREGATES.map((aggregate) => (
+                  <Badge
+                    key={aggregate}
+                    variant={pivot.aggregate === aggregate ? "default" : "outline"}
+                    className={pivot.aggregate === aggregate ? undefined : "bg-muted"}
+                    render={<button onClick={() => setPivot({ aggregate })}>{aggregate}</button>}
+                  />
+                ))}
+              </div>
             </div>
           )}
         </Section>

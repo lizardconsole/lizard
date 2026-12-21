@@ -8,7 +8,7 @@ import {
   LLM_MAX_EXPLORATION_STEPS_CEILING,
   LLM_DEFAULT_TEMPERATURE,
 } from "@/config";
-import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
+import { VIEW_HINTS, type AiChartEvent, type DashboardVariable, type PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { MissingVariablesError, substituteVariables } from "@/lib/dashboard-variables";
 import { permission } from "@/lib/auth/permission";
@@ -38,6 +38,7 @@ const bodySchema = z
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
+    viewType: z.enum(VIEW_HINTS).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",
@@ -65,6 +66,7 @@ async function* runChart(
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,
       temperature: body.temperature,
+      viewType: body.viewType,
     });
 
     yield { type: "phase", phase: "executing" };

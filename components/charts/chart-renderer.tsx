@@ -8,7 +8,7 @@ import { ResultGrid } from "@/components/charts/result-grid";
 import { recordHref } from "@/components/browse/hooks";
 import { useTheme, type ThemeName } from "@/components/theme";
 
-const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
+const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut", "combo", "funnel"]);
 
 const TIME_BRUSH_TYPES = new Set<ChartView["chartType"]>(["line", "area", "area-stacked", "scatter"]);
 
@@ -215,6 +215,76 @@ function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme)
   };
 }
 
+function buildFunnelOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  const x = view.xField ?? result.columns[0]?.name;
+  const y = view.yFields[0] ?? result.columns[1]?.name;
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "funnel",
+        sort: "none" as const,
+        left: "10%",
+        width: "80%",
+        top: 8,
+        bottom: 8,
+        gap: 2,
+        minSize: "8%",
+        itemStyle: { borderColor: t.surface, borderWidth: 1 },
+        label: { color: t.tooltipText, fontSize: 11, formatter: "{b}: {c}" },
+        data: result.rows.slice(0, 20).map((r) => ({ name: String(x ? r[x] : ""), value: Number(y ? r[y] : NaN) })),
+      },
+    ],
+  };
+}
+
+interface TreemapNode {
+  name: string;
+  value: number;
+  children?: TreemapNode[];
+}
+
+function treemapData(view: ChartView, result: QueryResult): TreemapNode[] {
+  const x = view.xField ?? result.columns[0]?.name ?? "";
+  const y = view.yFields[0] ?? result.columns[1]?.name ?? "";
+  const leaf = (r: Record<string, unknown>): TreemapNode => ({ name: String(r[x] ?? "∅"), value: Number(r[y]) || 0 });
+  const parentField = view.seriesField;
+  if (!parentField) return result.rows.map(leaf);
+  const parents = new Map<string, TreemapNode[]>();
+  for (const r of result.rows) {
+    const parent = String(r[parentField] ?? "∅");
+    const children = parents.get(parent) ?? [];
+    children.push(leaf(r));
+    parents.set(parent, children);
+  }
+  return [...parents].map(([name, children]) => ({ name, value: children.reduce((s, c) => s + c.value, 0), children }));
+}
+
+function buildTreemapOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "treemap",
+        top: 4,
+        left: 4,
+        right: 4,
+        bottom: view.seriesField ? 28 : 4,
+        roam: false,
+        nodeClick: view.seriesField ? ("zoomToNode" as const) : (false as const),
+        breadcrumb: { show: !!view.seriesField, itemStyle: { color: t.tooltipBg, borderColor: t.tooltipBorder }, textStyle: { color: t.textDim } },
+        label: { color: "#fff", fontSize: 11 },
+        upperLabel: { show: !!view.seriesField, height: 18, color: "#fff", fontSize: 11 },
+        itemStyle: { borderColor: t.surface, borderWidth: 1, gapWidth: 1 },
+        levels: [{ itemStyle: { borderColor: t.surface, borderWidth: 2, gapWidth: 2 } }],
+        data: treemapData(view, result),
+      },
+    ],
+  };
+}
+
 function buildSeriesData(view: ChartView, result: QueryResult) {
   const xField = view.xField;
   const rows = [...result.rows];
@@ -271,6 +341,8 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     }
     if (view.chartType === "gauge") return buildGaugeOption(view, result, t);
     if (view.chartType === "heatmap") return buildHeatmapOption(view, result, t);
+    if (view.chartType === "funnel") return buildFunnelOption(view, result, t);
+    if (view.chartType === "treemap") return buildTreemapOption(view, result, t);
 
     const { xValues, series } = seriesData;
     const multi = series.length > 1;
@@ -315,6 +387,27 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
         })),
       };
     }
+    if (view.chartType === "combo") {
+      const dualAxis = series.length > 1;
+      return {
+        ...common,
+        legend: { top: 0, left: 0, textStyle: { color: t.textDim, fontSize: 11 }, icon: "circle" },
+        yAxis: dualAxis ? [valueAxis, { ...valueAxis, splitLine: { show: false } }] : valueAxis,
+        series: series.map((s, i) =>
+          i === 0
+            ? { name: s.name, type: "bar", data: s.data, barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] } }
+            : {
+                name: s.name,
+                type: "line",
+                data: s.data,
+                yAxisIndex: 1,
+                showSymbol: xValues.length <= 40,
+                symbolSize: 6,
+                lineStyle: { width: 2 },
+              },
+        ),
+      };
+    }
     if (view.chartType === "scatter") {
       return {
         ...common,
@@ -349,7 +442,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
   }, [option, enableTimeBrush]);
 
-  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(view.chartType);
+  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter", "combo"].includes(view.chartType);
   const emptyReason = isAxisChart && !view.xField ? "No X field selected" : result.rows.length === 0 ? "No data" : null;
   if (emptyReason) {
     return (
@@ -450,7 +543,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
 
   const crossFilterField = !CROSS_FILTER_TYPES.has(view.chartType)
     ? null
-    : view.chartType === "pie" || view.chartType === "donut"
+    : view.chartType === "pie" || view.chartType === "donut" || view.chartType === "funnel"
       ? (view.xField ?? result.columns[0]?.name ?? null)
       : view.xField;
 

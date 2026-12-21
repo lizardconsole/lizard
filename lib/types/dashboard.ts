@@ -15,6 +15,9 @@ export const CHART_TYPES = {
   heatmap: { label: "Heatmap", needsXField: true, singleValueField: true, aiHint: false },
   gauge: { label: "Gauge", needsXField: false, singleValueField: true, aiHint: false },
   stat: { label: "Stat", needsXField: false, singleValueField: true, aiHint: true },
+  combo: { label: "Combo (bar + line)", needsXField: true, singleValueField: false, aiHint: false },
+  funnel: { label: "Funnel", needsXField: true, singleValueField: true, aiHint: false },
+  treemap: { label: "Treemap", needsXField: true, singleValueField: true, aiHint: false },
 } as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }>;
 
 export type ChartType = keyof typeof CHART_TYPES;
@@ -78,7 +81,19 @@ export interface RecordView {
   imageField?: string | undefined;
 }
 
-export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView;
+export const PIVOT_AGGREGATES = ["sum", "count", "avg", "min", "max"] as const;
+
+export type PivotAggregate = (typeof PIVOT_AGGREGATES)[number];
+
+export interface PivotView {
+  kind: "pivot";
+  rowField: string;
+  columnField?: string | undefined;
+  valueField?: string | undefined;
+  aggregate: PivotAggregate;
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | PivotView;
 
 export function blockViewKey(view: BlockView): string {
   return view.kind === "chart" ? view.chartType : view.kind;
@@ -89,6 +104,7 @@ const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
   kanban: "Kanban",
   gallery: "Gallery",
   record: "Details",
+  pivot: "Pivot",
 };
 
 export function blockViewLabel(view: BlockView): string {

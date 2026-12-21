@@ -58,7 +58,7 @@ const SQL_PANEL_RULES = lines(
 );
 
 const MONGO_PANEL_RULES = lines(
-  '- stat: one aggregate — the command returns one document with one numeric field; chartType="stat", yFields=[that field].',
+  '- stat: one aggregate — the command returns one document with one numeric field; viewType="stat", yFields=[that field].',
   "- xField/yFields/seriesField: top-level field names of the documents the command returns. After $group, $project the key out of _id into a named field — { $project: { _id: 0, status: '$_id', total: 1 } } — never chart _id.",
   "- pie only ≤8 categories. Bucket time with $dateTrunc to a sensible grain, then $sort by the x field.",
   TEMPLATE_RULE,

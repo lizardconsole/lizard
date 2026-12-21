@@ -1,4 +1,11 @@
-import { type AiAgentEvent, type AiPromptVariable, type PanelDraft, type PlanChartResult, type PlanQueryResult } from "@/lib/types";
+import {
+  type AiAgentEvent,
+  type AiPromptVariable,
+  type PanelDraft,
+  type PlanChartResult,
+  type PlanQueryResult,
+  type ViewHint,
+} from "@/lib/types";
 import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, variableRules } from "./prompts";
@@ -61,15 +68,16 @@ export interface PlanChartOptions {
   schemas: string[] | undefined;
   maxExplorationSteps: number;
   temperature: number | undefined;
+  viewType: ViewHint | undefined;
 }
 
 export async function* planChart(
   prompt: string,
   scope: string[],
-  { variables, autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature }: PlanChartOptions,
+  { variables, autoDetectRelations = false, signal, actor, initialMessages, schemas, maxExplorationSteps, temperature, viewType }: PlanChartOptions,
 ): AsyncGenerator<AiAgentEvent<PanelDraft>, PlanChartResult> {
   const gen = runPlanningAgent({
-    question: prompt,
+    question: viewType ? `${prompt}\n\nviewType: ${viewType}` : prompt,
     scope: await connectionNames(scope),
     autoDetectRelations,
     buildExtraRules: (forced) =>

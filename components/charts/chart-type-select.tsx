@@ -13,6 +13,9 @@ import {
   Grid3x3,
   CircleGauge,
   Gauge,
+  ChartNoAxesCombined,
+  Funnel,
+  LayoutPanelLeft,
   type LucideIcon,
 } from "lucide-react";
 import type { ChartType } from "@/lib/types";
@@ -33,6 +36,9 @@ const CHART_TYPE_ICONS: Record<ChartType, LucideIcon> = {
   heatmap: Grid3x3,
   gauge: CircleGauge,
   stat: Gauge,
+  combo: ChartNoAxesCombined,
+  funnel: Funnel,
+  treemap: LayoutPanelLeft,
 };
 
 const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
@@ -48,6 +54,9 @@ const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
   heatmap: { dark: "#c44fd9", light: "#a730ba" },
   gauge: { dark: "#22b8cf", light: "#0e7490" },
   stat: { dark: "#64748b", light: "#475569" },
+  combo: { dark: "#5b8def", light: "#3567c9" },
+  funnel: { dark: "#f08c4a", light: "#d06a1f" },
+  treemap: { dark: "#4fb38a", light: "#23855d" },
 };
 
 const TYPES = Object.keys(CHART_TYPES) as ChartType[];

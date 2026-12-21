@@ -110,7 +110,7 @@ function EditPanelForm({ panel, variables, onClose, onSave }: EditPanelModalProp
     <div className="min-h-0 flex-1 flex flex-col p-5">
       <PanelShell
         header={<div className="text-[14px] font-semibold">Edit panel</div>}
-        title={<Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-7 max-w-48 text-[13px] font-medium" />}
+        title={<Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-7 w-full text-[13px] font-medium" />}
         connections={ranConnections}
         preview={<PanelPreview spec={spec} connections={ranConnections} preview={preview} />}
         composer={

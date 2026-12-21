@@ -3,6 +3,7 @@
 import { memo } from "react";
 import type { BlockSpec, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
+import { pivotResult } from "@/lib/charts/pivot";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
 import { recordHref, useResultRowClick } from "@/components/browse/hooks";
@@ -103,6 +104,15 @@ export const BlockRenderer = memo(function BlockRenderer({
           titleField={spec.view.titleField}
           subtitleField={spec.view.subtitleField}
           imageField={spec.view.imageField}
+        />
+      );
+    case "pivot":
+      return (
+        <ResultGrid
+          result={pivotResult(result, spec.view)}
+          maxRows={200}
+          {...(typeof height === "number" && { maxHeight: height - GRID_FOOTER_PX })}
+          showFooter={!hideTableFooter}
         />
       );
     case "chart":

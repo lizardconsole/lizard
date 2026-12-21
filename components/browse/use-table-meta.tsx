@@ -30,6 +30,7 @@ import { PercentCell } from "./percent-cell";
 import { MarkdownCell } from "./markdown-cell";
 import { AvatarCell } from "./avatar-cell";
 import { TimezoneCell } from "./timezone-cell";
+import { ImageCell } from "./image-cell";
 import { TagCell } from "./tag-cell";
 import { parseCsvLine } from "@/lib/csv";
 import { BooleanValue, isBooleanField } from "./boolean-value";
@@ -231,6 +232,13 @@ export function formatCell(value: unknown, widget?: Widget, optionLabels?: Recor
       text: String(value),
       muted: false,
       icon: <TimezoneCell value={value} />,
+    };
+  }
+  if (widget === "image") {
+    return {
+      text: String(value),
+      muted: false,
+      icon: <ImageCell value={value} />,
     };
   }
   if (widget === "tag" || widget === "csv") {

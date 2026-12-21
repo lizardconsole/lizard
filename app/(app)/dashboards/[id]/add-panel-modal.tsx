@@ -7,6 +7,8 @@ import { Sparkles } from "lucide-react";
 import type {
   AiChartEvent,
   BlockSpec,
+  BlockView,
+  ViewHint,
   DashboardVariable,
   PanelDraft,
   QueryLanguage,
@@ -36,7 +38,8 @@ import { useSignal } from "@/hooks/signal";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
-import { SpecControls } from "@/components/charts/spec-controls";
+import { PanelViewSection, SpecControls, defaultPivotView, groupableColumns, viewTypeLabel } from "@/components/charts/spec-controls";
+import { suggestCharts } from "@/lib/charts/suggest";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { SectionLabel } from "@/components/charts/panel-editor-sections";
 import { PanelShell } from "@/components/charts/panel-shell";
@@ -49,6 +52,41 @@ interface BlockPreview {
   connections: string[];
   result?: QueryResult;
   error?: string;
+  hint?: string | undefined;
+}
+
+interface ChosenView {
+  view: BlockView;
+  hint?: string | undefined;
+}
+
+function viewMatches(viewType: ViewHint, view: BlockView): boolean {
+  return view.kind === "chart" ? view.chartType === viewType : view.kind === viewType;
+}
+
+function mismatchHint(viewType: ViewHint, view: BlockView): string | undefined {
+  if (viewMatches(viewType, view)) return undefined;
+  return `This result doesn't fit a ${viewTypeLabel(viewType).toLowerCase()} view, so it's shown as ${viewTypeLabel(view.kind === "chart" ? view.chartType : view.kind).toLowerCase()}.`;
+}
+
+function viewFor(viewType: ViewHint, result: QueryResult): ChosenView {
+  const table: BlockView = { kind: "table" };
+  if (viewType === "table") return { view: table };
+  if (viewType === "gallery") return { view: { kind: "gallery", fields: [] } };
+  if (viewType === "record") return { view: { kind: "record" } };
+  if (viewType === "kanban") {
+    const [groupBy] = groupableColumns(result);
+    const view: BlockView = groupBy ? { kind: "kanban", groupBy } : table;
+    return { view, hint: mismatchHint(viewType, view) };
+  }
+  if (viewType === "pivot") {
+    const view: BlockView = defaultPivotView(result) ?? table;
+    return { view, hint: mismatchHint(viewType, view) };
+  }
+  const charts = suggestCharts(result).flatMap((s) => (s.view.kind === "chart" ? [s.view] : []));
+  const fields = charts.find((c) => c.chartType === viewType) ?? charts[0];
+  const view: BlockView = fields ? { ...fields, chartType: viewType } : table;
+  return { view, hint: mismatchHint(viewType, view) };
 }
 
 interface Draft {
@@ -75,6 +113,7 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
   if (preview?.result) {
     return (
       <div className="flex-1 min-h-0 flex flex-col">
+        {preview.hint && <div className="mb-2 shrink-0 text-[12px] text-muted-foreground">{preview.hint}</div>}
         <div className="flex-1 min-h-0 min-w-0">
           <BlockRenderer spec={preview.spec} connections={preview.connections} result={preview.result} height="100%" />
         </div>
@@ -93,16 +132,20 @@ function PreviewBody({ preview, emptyMessage }: PreviewBodyProps) {
 
 interface OptionsSidebarProps {
   preview: BlockPreview | null;
+  viewType: ViewHint | undefined;
+  onViewTypeChange(viewType: ViewHint | undefined): void;
   onChange(spec: BlockSpec): void;
 }
 
-function OptionsSidebar({ preview, onChange }: OptionsSidebarProps) {
-  return preview?.result ? (
-    <SpecControls spec={preview.spec} result={preview.result} onChange={onChange} />
-  ) : (
-    <div className="h-full flex items-center justify-center text-center text-[12px] text-muted-foreground-faint">
-      Options appear here once a preview has run.
-    </div>
+function OptionsSidebar({ preview, viewType, onViewTypeChange, onChange }: OptionsSidebarProps) {
+  if (preview?.result) return <SpecControls spec={preview.spec} result={preview.result} onChange={onChange} />;
+  return (
+    <PanelViewSection
+      value={viewType}
+      onChange={onViewTypeChange}
+      clearable
+      footer={<p className="text-[12px] text-muted-foreground-faint">Field options appear once a preview has run.</p>}
+    />
   );
 }
 
@@ -119,6 +162,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
   const [draft, setDraft] = useImmerState<Draft>({ sql: "", sqlConns: [], language: "mongo", title: "New panel" });
   const [busy, setBusy] = useState(false);
+  const [viewType, setViewType] = useState<ViewHint>();
   const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
   const [dbml, setDbml] = useState<string>("");
@@ -154,6 +198,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
           variables: variables.length ? variables : undefined,
           ...settings,
           schemas: schemaScope.length ? schemaScope : undefined,
+          viewType,
         },
         { signal: generateSignal() },
       )) {
@@ -178,6 +223,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         } else if (event.type === "plan") {
           const { title, connections, spec } = event.plan;
           const next: BlockPreview = { spec, connections };
+          if (viewType) next.hint = mismatchHint(viewType, spec.view);
           planned = next;
           setPreview(() => next);
           setDraft((d) => {
@@ -221,7 +267,13 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   }
 
   function onQueryResult(result: QueryResult, query: QueryRequest) {
-    setPreview(() => ({ ...ranPreview(query), result }));
+    const next: BlockPreview = { ...ranPreview(query), result };
+    if (!preview && viewType) {
+      const { view, hint } = viewFor(viewType, result);
+      next.spec = { ...next.spec, view };
+      if (hint) next.hint = hint;
+    }
+    setPreview(() => next);
   }
 
   function onQueryError(error: string, query: QueryRequest) {
@@ -266,7 +318,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 )
               }
               title={
-                <Input value={draft.title} onChange={(e) => updateTitle(e.target.value)} className="h-7 max-w-48 text-[13px] font-medium" />
+                <Input value={draft.title} onChange={(e) => updateTitle(e.target.value)} className="h-7 w-full text-[13px] font-medium" />
               }
               connections={tab === "ai" ? (preview?.connections ?? EMPTY_ARRAY) : draft.sqlConns}
               preview={
@@ -352,6 +404,8 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
               sidebar={
                 <OptionsSidebar
                   preview={preview}
+                  viewType={viewType}
+                  onViewTypeChange={setViewType}
                   onChange={(spec) =>
                     setPreview((p) => {
                       if (p) p.spec = spec;

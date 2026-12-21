@@ -106,14 +106,9 @@ export function HomeContent() {
         ))}
       </div>
 
-      <div className="flex items-center justify-between mb-3">
-        <h2 className="text-[13px] font-semibold uppercase tracking-wider text-muted-foreground-faint">Your databases</h2>
-        <Button variant="secondary" size="sm" nativeButton={false} render={<Link href="/settings/connections" />}>
-          Manage connections
-        </Button>
-      </div>
+      <h2 className="mb-3 text-[13px] font-semibold uppercase tracking-wider text-muted-foreground-faint">Your databases</h2>
 
-      <div className="mb-3">
+      <div className="mb-3 flex items-center gap-3">
         <InputGroup className="w-full sm:max-w-96">
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
@@ -127,6 +122,9 @@ export function HomeContent() {
             </InputGroupAddon>
           )}
         </InputGroup>
+        <Button variant="secondary" className="ml-auto shrink-0" nativeButton={false} render={<Link href="/settings/connections" />}>
+          Manage connections
+        </Button>
       </div>
 
       <TagsFilter tags={allTags} value={tagFilter} onChange={(next) => setParams({ tags: next })} />

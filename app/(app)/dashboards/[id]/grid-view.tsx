@@ -573,7 +573,7 @@ export function GridDashboardView({
               <Copy className="size-3.5" />
             </Button>
           )}
-          {canChange && (
+          {canChange && !editMode && (
             <ButtonGroup className="print:hidden">
               <Button
                 size="sm"
@@ -585,33 +585,30 @@ export function GridDashboardView({
               >
                 <Settings2 className="size-3.5" />
               </Button>
-              {editMode ? (
-                canEdit && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    aria-label="Duplicate this dashboard"
-                    title="Duplicate this dashboard"
-                    onClick={() => setDuplicating(true)}
-                  >
-                    <Copy className="size-3.5" />
-                  </Button>
-                )
-              ) : (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  aria-label="Edit this dashboard"
-                  title="Edit this dashboard"
-                  onClick={() => setEditParam({ edit: true })}
-                >
-                  <Edit className="size-3.5" />
-                </Button>
-              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label="Edit this dashboard"
+                title="Edit this dashboard"
+                onClick={() => setEditParam({ edit: true })}
+              >
+                <Edit className="size-3.5" />
+              </Button>
             </ButtonGroup>
           )}
           {editMode && (
             <ButtonGroup className="print:hidden">
+              {canEdit && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  aria-label="Duplicate this dashboard"
+                  title="Duplicate this dashboard"
+                  onClick={() => setDuplicating(true)}
+                >
+                  <Copy className="size-3.5" />
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="secondary"

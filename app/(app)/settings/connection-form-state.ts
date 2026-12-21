@@ -138,7 +138,7 @@ function blankForKind(kind: ConnectionKind | undefined): FormState {
 }
 
 function connectionSlug(label: string): string {
-  return slugify(label).slice(0, 40) || "connection";
+  return slugify(label).slice(0, 40);
 }
 
 function toCurrentFile(initial: ConnectionRow): CurrentConnectionFile {
@@ -222,9 +222,9 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
-  function onNameChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function onNameChange(name: string) {
     setNameTouched(true);
-    setForm((f) => ({ ...f, name: e.target.value }));
+    setForm((f) => ({ ...f, name }));
   }
 
   function onLabelChange(e: React.ChangeEvent<HTMLInputElement>) {
