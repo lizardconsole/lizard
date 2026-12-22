@@ -53,9 +53,9 @@ export async function PUT(req: Request, { params }: ParamsProps<IdParams>) {
         options: {
           showDatetime: incoming.showDatetime ?? false,
           datetimeDefault: incoming.datetimeDefault ?? null,
-          rows: rowsFromExport(incoming, panelIds),
+          rows: rowsFromExport(incoming.rows),
         },
-        panels: panels.map(({ row: _row, ...panel }, i) => ({ ...panel, id: panelIds[i]! })),
+        panels: panels.map((panel, i) => ({ ...panel, id: panelIds[i]! })),
       },
       user.id,
     );

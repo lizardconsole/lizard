@@ -16,7 +16,7 @@ import type { Dashboard, DashboardRow, DashboardVariable, Panel, PanelDraft } fr
 import type { TimeRange } from "@/lib/date-presets";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
-import { appendRow, collapseRow, expandRow, hiddenPanelIds, insertPanelInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
+import { appendRow, hiddenPanelIds, insertPanelInRow, panelsInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";
 import { PanelCard } from "./panel-card";
 import { SavedPanel } from "./saved-panel";
 import type { DashboardPanelProps } from "./base-panel";
@@ -127,15 +127,6 @@ export function GridDashboardView({
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
 
   const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(`dashboard.rows.collapsed.${dash.id}`, EMPTY_OBJECT);
-  const viewRows = useMemo(() => {
-    let state = { rows: savedRows, panels: sortedPanels };
-    for (const [rowId, wantCollapsed] of Object.entries(rowCollapsePrefs)) {
-      const row = state.rows.find((r) => r.id === rowId);
-      if (!row || row.collapsed === wantCollapsed) continue;
-      state = wantCollapsed ? collapseRow(state, rowId) : expandRow(state, rowId);
-    }
-    return state.rows;
-  }, [savedRows, sortedPanels, rowCollapsePrefs]);
   const [storedDraft, setStoredDraft] = useDashboardDraft(dash.id);
   const draftBase = useMemo(() => JSON.stringify({ panels: sortedPanels, rows: savedRows }), [sortedPanels, savedRows]);
 
@@ -179,7 +170,7 @@ export function GridDashboardView({
 
   const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
   const editingPanel = editMode && editingPanelId ? (panels.find((p) => p.id === editingPanelId) ?? null) : null;
-  const rows = editMode ? (draftRows ?? savedRows) : viewRows;
+  const rows = editMode ? (draftRows ?? savedRows) : savedRows;
   const usesDatetimeToken = useMemo(() => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)), [panels]);
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
   const variablesDirty = editMode && variablesChanged(dash.variables, variables);
@@ -198,18 +189,19 @@ export function GridDashboardView({
     setStoredDraft({ base: draftBase, panels: draftPanels, rows: draftRows ?? savedRows });
   }, [draftPanels, draftRows]);
 
+  const isRowCollapsed = (row: DashboardRow) => !editMode && (rowCollapsePrefs[row.id] ?? row.collapsed);
+
   const toggleRow = (row: DashboardRow) => {
-    if (editMode) {
-      const state = { rows, panels };
-      const next = row.collapsed ? expandRow(state, row.id) : collapseRow(state, row.id);
-      setDraftRows(next.rows);
-      setDraftPanels(next.panels);
-    } else {
-      setRowCollapsePrefs({ ...rowCollapsePrefs, [row.id]: !row.collapsed });
-    }
+    if (!editMode) setRowCollapsePrefs({ ...rowCollapsePrefs, [row.id]: !isRowCollapsed(row) });
   };
 
-  const hiddenIds = useMemo(() => hiddenPanelIds(rows), [rows]);
+  const updateRowDraft = (rowId: string, patch: Partial<DashboardRow>) =>
+    setDraftRows((prev) => (prev ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)));
+
+  const hiddenIds = useMemo(
+    () => (editMode ? new Set<string>() : hiddenPanelIds(rows, panels, (row) => rowCollapsePrefs[row.id] ?? row.collapsed)),
+    [editMode, rows, panels, rowCollapsePrefs],
+  );
   const visiblePanels = useMemo(() => panels.filter((p) => !hiddenIds.has(p.id)), [panels, hiddenIds]);
 
   useEffect(() => {
@@ -307,12 +299,22 @@ export function GridDashboardView({
 
   const handleAddRow = () => setDraftRows(appendRow({ rows, panels }, "New row").rows);
 
-  const deleteRowDraft = (row: DashboardRow) => {
-    const next = removeRow({ rows, panels }, row.id);
+  const deleteRowDraft = (row: DashboardRow, withPanels: boolean) => {
+    const before = { rows: draftRows ?? savedRows, panels: draftPanels ?? [] };
+    const session = editSession.current;
+    const next = removeRow(before, row.id, withPanels);
     setDraftRows(next.rows);
     setDraftPanels(next.panels);
     toast(`Deleted row "${row.title || "Untitled row"}"`, {
-      description: "Its panels are still here.",
+      description: withPanels ? "Its panels were deleted too." : "Its panels are still here.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          if (session !== editSession.current) return;
+          setDraftRows(before.rows);
+          setDraftPanels(before.panels);
+        },
+      },
     });
   };
 
@@ -462,16 +464,18 @@ export function GridDashboardView({
   const renderRow = (row: DashboardRow) => (
     <RowHeader
       row={row}
-      panelCount={row.panelIds.length}
+      collapsed={isRowCollapsed(row)}
+      panelCount={panelsInRow(rows, panels, row).length}
       editable={editMode}
       onToggle={() => toggleRow(row)}
-      onRename={(title) => setDraftRows((prev) => (prev ?? []).map((r) => (r.id === row.id ? { ...r, title } : r)))}
+      onRename={(title) => updateRowDraft(row.id, { title })}
+      onStartCollapsedChange={(collapsed) => updateRowDraft(row.id, { collapsed })}
       onAddPanel={() => {
         setAddingToRow(row.id);
         setAdding(true);
       }}
       onPastePanel={() => pastePanelFromClipboard(row.id)}
-      onDelete={() => deleteRowDraft(row)}
+      onDelete={(withPanels) => deleteRowDraft(row, withPanels)}
     />
   );
 

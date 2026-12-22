@@ -59,18 +59,6 @@ describe("saveDashboardContent", () => {
     expect(versions[0]?.snapshot.panels.map((p) => p.connections)).toEqual([[connectionId], [connectionId]]);
   });
 
-  it("drops removed panels from collapsed rows", async () => {
-    const owner = await auth.createUser({ email: "content-b@corp.com", password: "pw12345678" });
-    const a = panel("A");
-    const b = panel("B");
-    const row = { id: v7(), title: "Row", y: 0, collapsed: true, panelIds: [a.id, b.id] };
-    const d = await dashboard.addDashboard({ name: "B", ownerId: owner.id, options: { rows: [row] }, panels: [a, b] });
-
-    await dashboard.saveDashboardContent(d.id, { panels: [a], options: { rows: [row] } }, owner.id);
-
-    expect((await dashboard.getDashboard(d.id))?.options.rows?.[0]?.panelIds).toEqual([a.id]);
-  });
-
   it("leaves everything as it was when a save fails part-way", async () => {
     const owner = await auth.createUser({ email: "content-c@corp.com", password: "pw12345678" });
     const first = panel("First");

@@ -18,7 +18,6 @@ import {
   type PanelWithSpec,
 } from "@/lib/types";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
-import { rowsWithPanels } from "@/lib/dashboard-rows";
 import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 import { v7 } from "@/lib/uuid";
 import { CrudError } from "@/lib/errors";
@@ -545,7 +544,6 @@ export async function updateDashboard(id: string, fields: UpdateDashboardFields,
     const existing = await getDashboard(id);
     if (!existing) return;
     const options = { ...existing.options, ...fields.options };
-    if (options.rows) options.rows = rowsWithPanels(options.rows, new Set(existing.panels.map((p) => p.id)));
     await db()
       .updateTable("dashboards")
       .set({
@@ -605,7 +603,6 @@ export async function saveDashboardContent(id: string, content: DashboardContent
       }
     }
     const options = { ...existing.options, ...content.options };
-    if (options.rows) options.rows = rowsWithPanels(options.rows, kept);
     await db()
       .updateTable("dashboards")
       .set({
@@ -719,7 +716,7 @@ export async function restoreDashboardVersion(dashboardId: string, versionId: nu
     const existing = await getDashboard(dashboardId);
     if (!existing) return false;
     const panelIds = snapshot.panels.map(() => v7());
-    const options: DashboardOptions = { ...existing.options, rows: rowsFromExport(snapshot, panelIds) };
+    const options: DashboardOptions = { ...existing.options, rows: rowsFromExport(snapshot.rows) };
     if (snapshot.showDatetime !== undefined) options.showDatetime = snapshot.showDatetime;
     if (snapshot.datetimeDefault !== undefined) options.datetimeDefault = snapshot.datetimeDefault;
     await db()
@@ -743,7 +740,7 @@ export async function importDashboard(input: ImportDashboardInput): Promise<Dash
   const id = v7();
   await transaction(async () => {
     const panelIds = input.panels.map(() => v7());
-    const rows = rowsFromExport(input, panelIds);
+    const rows = rowsFromExport(input.rows);
     await db()
       .insertInto("dashboards")
       .values({

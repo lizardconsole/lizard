@@ -1,13 +1,13 @@
 "use client";
 
-import type { Dashboard, DashboardVariable, Panel } from "@/lib/types";
+import type { Dashboard, DashboardVariable } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
 import { z } from "zod";
 import { createLocalStorage } from "@/hooks/localstorage";
 import { dashboardRowSchema } from "@/lib/schemas/dashboard";
-import { isPlainObject } from "@/lib/utils";
+import { panelSchema } from "@/lib/schemas/block-spec";
 import {
   applySearchParamsToDatetime,
   applySearchParamsToVariables,
@@ -20,9 +20,11 @@ import {
 
 const START_GRACE_MS = 1_500;
 const IDLE_TIMEOUT_MS = 2_000;
+const draftPanelSchema = z.object({ id: z.string(), dashboardId: z.string() }).and(panelSchema);
+
 const dashboardDraftSchema = z.object({
   base: z.string(),
-  panels: z.array(z.custom<Panel>((value) => isPlainObject(value) && typeof value.title === "string" && Array.isArray(value.connections))),
+  panels: z.array(draftPanelSchema),
   rows: z.array(dashboardRowSchema),
 });
 

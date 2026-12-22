@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
+import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
 import { useTheme, type ThemeName } from "@/components/theme";
 
@@ -460,66 +461,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   }
 
   if (view.chartType === "stat") {
-    const y = view.yFields[0] ?? result.columns[0]?.name;
-    const values = result.rows.map((r) => Number(r[y ?? ""]));
-    const v = result.rows[result.rows.length - 1]?.[y ?? ""];
-    const numV = Number(v);
-    const first = values[0] ?? NaN;
-    const last = values.at(-1) ?? NaN;
-    const hasDelta = values.length > 1 && Number.isFinite(first) && Number.isFinite(last);
-    const delta = hasDelta ? last - first : null;
-    const deltaPct = hasDelta && delta !== null && first !== 0 ? (delta / Math.abs(first)) * 100 : null;
-
-    let valueColor = "var(--foreground)";
-    if (view.thresholds && (view.thresholds.warn !== undefined || view.thresholds.crit !== undefined)) {
-      const { warn, crit, highIsBad } = view.thresholds;
-      const isBad = (threshold: number) => (highIsBad ? numV >= threshold : numV <= threshold);
-      if (crit !== undefined && isBad(crit)) valueColor = "var(--destructive)";
-      else if (warn !== undefined && isBad(warn)) valueColor = "var(--warning)";
-      else valueColor = "var(--success)";
-    }
-    const highIsBad = view.thresholds?.highIsBad ?? false;
-    const deltaGood = delta === null ? null : highIsBad ? delta <= 0 : delta >= 0;
-
-    const sparklineOption =
-      values.length > 1
-        ? {
-            grid: { left: 0, right: 0, top: 2, bottom: 2 },
-            xAxis: { type: "category" as const, show: false, data: values.map((_, i) => i) },
-            yAxis: { type: "value" as const, show: false },
-            series: [
-              {
-                type: "line",
-                data: values,
-                showSymbol: false,
-                lineStyle: { width: 1.5, color: t.palette[0] },
-                areaStyle: { opacity: 0.12, color: t.palette[0] },
-              },
-            ],
-          }
-        : null;
-
-    return (
-      <div
-        className="flex flex-col items-center justify-center h-full px-2 gap-1 text-center"
-        style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
-      >
-        <div className="flex items-baseline gap-2">
-          <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
-            {formatNumber(v)}
-          </div>
-          {deltaPct !== null && (
-            <span className="text-[12px] font-medium" style={{ color: deltaGood ? "var(--success)" : "var(--destructive)" }}>
-              {delta! >= 0 ? "▲" : "▼"} {Math.abs(deltaPct).toFixed(1)}%
-            </span>
-          )}
-        </div>
-        <div className="text-[12px] text-muted-foreground">{y}</div>
-        {sparklineOption && (
-          <ReactECharts option={sparklineOption} style={{ height: 32, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
-        )}
-      </div>
-    );
+    return <Stat view={view} result={result} height={height} format={formatNumber} />;
   }
   if (!option) {
     const onRowClick = linkTo

@@ -8,6 +8,7 @@ import { request } from "@/lib/request";
 import type { DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import {
   autocompleteSuggestSql,
+  valueLookupSql,
   DEFAULT_AUTOCOMPLETE_LIMIT,
   missingVariables,
   optionLookupSql,
@@ -110,7 +111,7 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
   return (
     <Input
       type={type}
-      className={cn("field-sizing-content min-w-24 max-w-64 px-2 rounded-md", CONTROL_BASE, className)}
+      className={cn("field-sizing-content min-w-24 max-w-64 px-2.5", CONTROL_BASE, className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -193,7 +194,7 @@ function OptionListControl({ variable, options, onChange, className, loading = f
   return (
     <SearchableSelect
       items={options}
-      value={options.find((o) => o.value === variable.value) ?? null}
+      value={knownOption(options, variable.value)}
       onChange={(o) => onChange({ value: o?.value ?? "" })}
       className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
       loading={loading}
@@ -203,10 +204,14 @@ function OptionListControl({ variable, options, onChange, className, loading = f
   );
 }
 
+function knownOption(options: VariableOption[], value: string): VariableOption | null {
+  if (!value) return null;
+  return options.find((o) => o.value === value) ?? { value, label: value };
+}
+
 function selectionSummary(chosen: VariableOption[], loading: boolean | undefined): string {
-  if (loading) return "loading…";
   const [first] = chosen;
-  if (!first) return "Any";
+  if (!first) return loading ? "loading…" : "Any";
   if (chosen.length === 1) return first.label;
   return `${first.label} +${chosen.length - 1}`;
 }
@@ -240,7 +245,7 @@ function MultiValueSelect({ options, selected: committed, onChange: commit, load
       setDraft(null);
     }
   };
-  const chosen = options.filter((o) => selected.includes(o.value));
+  const chosen = selected.flatMap((value) => knownOption(options, value) ?? []);
   const summary = selectionSummary(chosen, loading);
 
   function toggle(value: string) {
@@ -303,6 +308,8 @@ interface AutocompleteSearch {
 }
 
 function autocompleteDraftSql(variable: AutocompleteVariable, parents: DashboardVariable[], { q, value }: AutocompleteSearch): string {
+  const lookup = value === undefined ? null : valueLookupSql(variable.sql, value, variable.dialect, parents);
+  if (lookup) return lookup;
   if (value === undefined || !variable.valueField || variable.dialect === "mongo") {
     return autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents);
   }

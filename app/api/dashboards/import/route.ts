@@ -19,7 +19,7 @@ const bodySchema = z.object({
   datetimeDefault: datetimeRangeSchema.nullable().optional(),
   variables: dashboardVariablesSchema,
   rows: z.array(rowExportSchema).optional(),
-  panels: z.array(panelSchema.and(z.object({ row: z.number().int().min(0).optional() }))),
+  panels: z.array(panelSchema),
 });
 
 export async function POST(req: Request) {

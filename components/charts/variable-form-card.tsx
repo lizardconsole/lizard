@@ -470,7 +470,9 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
             <p className="text-[11.5px] mb-3 text-muted-foreground-faint">
               Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term — the typed text is
               available as <span className="code">{"${q}"}</span>, e.g.{" "}
-              <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE {"${q | append: '%' | quote}"} ]]</span>.
+              <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE {"${q | append: '%' | quote}"} ]]</span>. To show the
+              selected item's label even when it's past the limit, add a lookup on <span className="code">{"${value}"}</span>, e.g.{" "}
+              <span className="code">[[ WHERE id = {"${value | quote}"} ]]</span>.
             </p>
             <QuerySourceEditor
               fields={draft}

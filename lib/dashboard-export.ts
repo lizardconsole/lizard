@@ -12,9 +12,7 @@ export interface RowExport {
   collapsed: boolean;
 }
 
-export interface PanelExport extends PanelWithSpec {
-  row?: number | undefined;
-}
+export type PanelExport = PanelWithSpec;
 
 export interface DashboardExport {
   version: 1;
@@ -47,8 +45,6 @@ export namespace toPanelExport {
 
 export function toDashboardExport(dash: Dashboard, nameById: ReadonlyMap<string, string>): DashboardExport {
   const rows = dash.options.rows ?? [];
-  const rowOfPanel = new Map<string, number>();
-  rows.forEach((row, index) => row.panelIds.forEach((panelId) => rowOfPanel.set(panelId, index)));
   const exp: DashboardExport = {
     version: 1,
     name: dash.name,
@@ -59,12 +55,7 @@ export function toDashboardExport(dash: Dashboard, nameById: ReadonlyMap<string,
         variableConnections(v).map((key) => nameById.get(key) ?? key),
       ),
     ),
-    panels: dash.panels.map((panel) => {
-      const exported: PanelExport = { ...toPanelExport(panel), connections: panel.connections.map((id) => nameById.get(id) ?? id) };
-      const row = rowOfPanel.get(panel.id);
-      if (row !== undefined) exported.row = row;
-      return exported;
-    }),
+    panels: dash.panels.map((panel) => ({ ...toPanelExport(panel), connections: panel.connections.map((id) => nameById.get(id) ?? id) })),
   };
   if (rows.length > 0) {
     exp.rows = rows.map(({ title, y, collapsed }) => ({ title, y, collapsed }));
@@ -98,7 +89,6 @@ const panelExportSchema = z.object({
   y: z.number(),
   w: z.number(),
   h: z.number(),
-  row: z.number().int().min(0).optional(),
 });
 
 export const dashboardExportSchema = z.object({
@@ -145,20 +135,6 @@ export function readDashboardExport(json: string): DashboardExportRead {
   return { parsed: result.data as unknown as DashboardExport, error: null };
 }
 
-export interface RowsExportSource {
-  rows?: RowExport[] | undefined;
-  panels: Pick<PanelExport, "row">[];
-}
-
-export function rowsFromExport({ rows = [], panels }: RowsExportSource, panelIds: (string | null)[]): DashboardRow[] {
-  return rows.map((row, index) => ({
-    id: v7(),
-    title: row.title,
-    y: row.y,
-    collapsed: row.collapsed,
-    panelIds: panels.flatMap((panel, i) => {
-      const panelId = panelIds[i];
-      return panel.row === index && panelId ? [panelId] : [];
-    }),
-  }));
+export function rowsFromExport(rows: RowExport[] = []): DashboardRow[] {
+  return rows.map((row) => ({ id: v7(), title: row.title, y: row.y, collapsed: row.collapsed }));
 }

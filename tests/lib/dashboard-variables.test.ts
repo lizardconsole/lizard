@@ -5,6 +5,7 @@ import {
   missingVariables,
   optionLookupSql,
   optionParents,
+  valueLookupSql,
   substituteVariables,
   usedVariables,
   variablesProblem,
@@ -267,6 +268,13 @@ describe("required, dependent and number variables", () => {
     expect(optionLookupSql("SELECT id FROM t", "id", "1", "mysql")).toBe(
       "SELECT * FROM (SELECT id FROM t) AS option_lookup WHERE CAST(`id` AS CHAR) = '1'",
     );
+  });
+
+  it("looks up the selected value through ${value} with the search clause dropped", () => {
+    const sql = "SELECT id FROM courses [[WHERE title LIKE ${q | quote}]] [[WHERE id = ${value | quote}]] LIMIT 50";
+    expect(valueLookupSql(sql, "785", "mysql", [])).toBe("SELECT id FROM courses  WHERE id = '785' LIMIT 50");
+    expect(autocompleteSuggestSql(sql, "In", "mysql")).toBe("SELECT id FROM courses WHERE title LIKE 'In'  LIMIT 50");
+    expect(valueLookupSql("SELECT id FROM courses LIMIT 50", "785", "mysql", [])).toBeNull();
   });
 
   it("fills parent values into autocomplete SQL after the search term", () => {

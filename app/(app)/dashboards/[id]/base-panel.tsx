@@ -9,7 +9,9 @@ import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitter } from "@/lib/jitter";
 import { BlockRenderer } from "@/components/charts/block-renderer";
-import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
+import { formatNumber, type EchartsExportHandle } from "@/components/charts/chart-renderer";
+import { StatIcon } from "@/components/charts/stat";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog } from "@/components/dialog";
@@ -111,7 +113,8 @@ export function BasePanel({
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const [expanded, setExpanded] = useState(false);
 
-  const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
+  const statView = spec.view.kind === "chart" && spec.view.chartType === "stat" ? spec.view : null;
+  const canExportImage = spec.view.kind === "chart" && !statView;
   const frame = spec.view.kind === "gallery" ? "p-3" : "panel p-3";
   const refresh = () => qc.invalidateQueries({ queryKey: ["panel", panel.id] });
   const exportCsv = () => {
@@ -142,7 +145,8 @@ export function BasePanel({
             <GripVertical className="size-3.5" />
           </span>
         )}
-        <span className="text-[13px] font-medium truncate" title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}>
+        {statView && data && <StatIcon view={statView} result={data} format={formatNumber} />}
+        <span className={cn("truncate", statView ? "text-sm font-semibold" : "text-[13px] font-medium")} title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}>
           {title}
         </span>
         <span className="flex-1" />
@@ -202,7 +206,7 @@ export function BasePanel({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div className={cn("flex-1 min-h-0 min-w-0 overflow-hidden", statView && "-mx-3 -mb-3")}>
         {waitingFor.length > 0 ? (
           <p className="text-[12.5px] px-1 text-muted-foreground">{selectFirstMessage(waitingFor)}</p>
         ) : (

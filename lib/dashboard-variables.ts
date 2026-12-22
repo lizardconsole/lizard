@@ -111,7 +111,19 @@ export function dependentVariableNames(name: string, variables: DashboardVariabl
   return dependents;
 }
 
-export const RESERVED_VARIABLE_NAMES = new Set([DATETIME_VARIABLE_NAME, "q", "empty", "blank", "nil", "null", "true", "false"]);
+export const LOOKUP_VARIABLE_NAME = "value";
+
+export const RESERVED_VARIABLE_NAMES = new Set([
+  DATETIME_VARIABLE_NAME,
+  "q",
+  LOOKUP_VARIABLE_NAME,
+  "empty",
+  "blank",
+  "nil",
+  "null",
+  "true",
+  "false",
+]);
 
 export function variablesProblem(variables: DashboardVariable[]): string | null {
   const seen = new Set<string>();
@@ -273,6 +285,11 @@ export function autocompleteSuggestSql(
 ): string {
   return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }, ...variables], dialect);
 }
+export function valueLookupSql(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
+  if (!referencesVariable(sql, LOOKUP_VARIABLE_NAME)) return null;
+  return autocompleteSuggestSql(sql, "", dialect, [{ name: LOOKUP_VARIABLE_NAME, label: "Selected value", type: "text", value }, ...parents]);
+}
+
 function withoutTrailingSemicolons(sql: string): string {
   let out = sql.trimEnd();
   while (out.endsWith(";")) out = out.slice(0, -1).trimEnd();

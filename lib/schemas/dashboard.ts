@@ -111,7 +111,6 @@ export const dashboardRowSchema = z.object({
   title: z.string(),
   y: z.number().int().min(0),
   collapsed: z.boolean(),
-  panelIds: z.array(z.string()),
 });
 
 export const dashboardOptionsSchema = z.object({

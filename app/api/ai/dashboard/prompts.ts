@@ -24,7 +24,7 @@ const BRIEF_RULES = lines(
 
 const SQL_VARIABLE_SOURCE_RULES = lines(
   "- source.valueField/labelField must be exact output column names of source.sql (alias with AS if the raw column/expression name differs) — a mismatch means the dropdown can't read its own options.",
-  "- Autocomplete source SQL: filter on ${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE ${q | prepend: '%' | append: '%' | quote}]] — never ${q} bare, so it's a no-op before any search text is typed.",
+  "- Autocomplete source SQL: filter on ${q} wrapped in [[ ... ]] — e.g. [[WHERE name ILIKE ${q | prepend: '%' | append: '%' | quote}]] — never ${q} bare, so it's a no-op before any search text is typed. Add a second optional clause looking up the selected value by its value column, e.g. [[WHERE id = ${value | quote}]]; ${q} and ${value} are never set together.",
 );
 
 const MONGO_VARIABLE_SOURCE_RULES = lines(

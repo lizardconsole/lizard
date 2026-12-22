@@ -147,7 +147,6 @@ export interface DashboardRow {
   title: string;
   y: number;
   collapsed: boolean;
-  panelIds: string[];
 }
 
 export interface VariableOption {

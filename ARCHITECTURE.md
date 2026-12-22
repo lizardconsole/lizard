@@ -124,7 +124,7 @@ The provider is picked from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`). The mod
 
 ## Charts and dashboards
 
-A chart spec is declarative and serializable — query, connection set, chart type, fields — so it survives reloads and can be edited by hand or by the AI. One-click charts are picked from the result's shape (time series, comparison, single value, or a table). Dashboards are pages of blocks (table, chart, pivot, kanban, gallery, details) with URL-backed variables, an optional date range, tags, versions (capped at 100, restorable) and JSON import/export. A pivot block reshapes the query result in the browser (`lib/charts/pivot.ts`, capped at 50 columns) and renders it with the table grid; it runs no extra query.
+A chart spec is declarative and serializable — query, connection set, chart type, fields — so it survives reloads and can be edited by hand or by the AI. One-click charts are picked from the result's shape (time series, comparison, single value, or a table). Dashboards are pages of blocks (table, chart, pivot, kanban, gallery, details) with URL-backed variables, an optional date range, tags, versions (capped at 100, restorable) and JSON import/export. A pivot block reshapes the query result in the browser (`lib/charts/pivot.ts`, capped at 50 columns) and renders it with the table grid; it runs no extra query. Rows are section headers stored as `{ id, title, y, collapsed }`: a row owns the panels between its `y` and the next row's (`lib/dashboard-rows.ts`), so nothing lists panel ids and collapsing only hides panels, never moves them. `collapsed` is the starting state; each viewer's own toggles are a user pref keyed by row id, and edit mode always shows every row expanded.
 
 Saving — keep these properties when changing it:
 
