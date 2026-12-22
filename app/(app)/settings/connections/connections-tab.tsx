@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
+import { EngineFilter, engineParamSchema } from "@/components/connections/engine-filter";
 import { invalidateConnections } from "@/components/connections/hooks";
 import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConnectionTags, useConnections } from "../hooks";
@@ -31,6 +32,7 @@ import { useInView } from "@/hooks/in-view";
 const useConnectionsParams = createQuerySchema({
   q: z.string().default(""),
   tags: z.array(z.string()).default([]),
+  engine: engineParamSchema,
   page: z.coerce.number().default(0),
 });
 
@@ -217,7 +219,7 @@ export function ConnectionsTab() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
 
-  const [{ q: search, tags: tagFilter, page: pageParam }, setParams] = useConnectionsParams({
+  const [{ q: search, tags: tagFilter, engine, page: pageParam }, setParams] = useConnectionsParams({
     debounce: TYPING_DEBOUNCE_MS,
   });
   const page = Math.max(1, pageParam || 1);
@@ -227,6 +229,7 @@ export function ConnectionsTab() {
   const { data: connectionsPage, isLoading } = useConnections({
     q: search,
     tags: tagFilter,
+    engine,
     limit: config.DEFAULT_PAGE_SIZE,
     offset: pageIndex * config.DEFAULT_PAGE_SIZE,
   });
@@ -254,7 +257,7 @@ export function ConnectionsTab() {
         Lizard introspects every schema and makes the whole fleet browsable, editable, and queryable.
       </p>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-center gap-3 mb-4">
         <InputGroup className="max-w-96">
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
@@ -265,8 +268,9 @@ export function ConnectionsTab() {
             onChange={(e) => handleSearchChange(e.target.value)}
           />
         </InputGroup>
+        <EngineFilter value={engine} onChange={(next) => setParams({ engine: next, page: null })} />
         {isAdmin && (
-          <Button nativeButton={false} render={<Link href="/settings/connections/create" />}>
+          <Button className="ml-auto" nativeButton={false} render={<Link href="/settings/connections/create" />}>
             + Add connection
           </Button>
         )}
@@ -289,6 +293,8 @@ export function ConnectionsTab() {
             </Card>
           ))}
         </div>
+      ) : connections?.length === 0 && (search || engine || tagFilter.length > 0) ? (
+        <p className="text-[13px] py-6 text-center text-muted-foreground">No connections match these filters.</p>
       ) : connections?.length === 0 ? (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>

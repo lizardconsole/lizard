@@ -2,6 +2,7 @@
 
 import type { EnabledOptions } from "@/lib/types/options";
 import type { OwnedResourceCounts } from "@/lib/metadata/store";
+import type { DbEngine } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -34,6 +35,7 @@ export interface UseConnectionsOptions {
   tags?: string[];
   limit?: number;
   offset?: number;
+  engine?: DbEngine | null;
 }
 
 export interface DeletableUser {
@@ -147,12 +149,12 @@ useConnection.invalidate = (qc: QueryClient, id?: string) =>
   qc.invalidateQueries({ queryKey: id ? [...CONNECTION_QUERY_KEY, id] : CONNECTION_QUERY_KEY });
 
 export function useConnections(options?: UseConnectionsOptions) {
-  const { enabled, q = "", tags = [], limit = config.DEFAULT_PAGE_SIZE, offset = 0 } = options ?? {};
+  const { enabled, q = "", tags = [], limit = config.DEFAULT_PAGE_SIZE, offset = 0, engine = null } = options ?? {};
   return useQuery<ConnectionsPage>({
-    queryKey: [...CONNECTIONS_QUERY_KEY, q, tags, limit, offset],
+    queryKey: [...CONNECTIONS_QUERY_KEY, q, tags, limit, offset, engine],
     queryFn: ({ signal }) =>
       request.page<ConnectionRow>("/api/settings/connections", {
-        params: { q, tags, limit, offset },
+        params: { q, tags, limit, offset, engine },
         signal,
       }),
     enabled: enabled ?? true,

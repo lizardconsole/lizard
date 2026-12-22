@@ -11,6 +11,7 @@ import { useConnectionTags } from "./settings/hooks";
 import { useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
+import { EngineFilter, engineParamSchema } from "@/components/connections/engine-filter";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -57,18 +58,31 @@ const QUICK_LINKS: QuickLink[] = [
   },
 ];
 
-const useHomeParams = createQuerySchema({ q: z.string().default(""), tags: z.array(z.string()).default([]) });
+const useHomeParams = createQuerySchema({
+  q: z.string().default(""),
+  tags: z.array(z.string()).default([]),
+  engine: engineParamSchema,
+});
 
 export function HomeContent() {
   const { user } = useAuth();
   const aiEnabled = config.features.ai;
-  const [{ q: search, tags: tagFilter }, setParams] = useHomeParams({ debounce: 200 });
-  const { data: visible = [], isLoading, isFetching } = useConnections({ term: search, tags: tagFilter, limit: config.DEFAULT_PAGE_SIZE });
+  const [{ q: search, tags: tagFilter, engine }, setParams] = useHomeParams({ debounce: 200 });
+  const {
+    data: visible = [],
+    isLoading,
+    isFetching,
+  } = useConnections({
+    term: search,
+    tags: tagFilter,
+    engine,
+    limit: config.DEFAULT_PAGE_SIZE,
+  });
   const [totalVisible, setTotalVisible] = useState<number | null>(null);
   useEffect(() => {
-    if (search === "" && !isFetching) setTotalVisible(visible.length);
-  }, [search, isFetching, visible]);
-  const truncated = search === "" && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
+    if (search === "" && !engine && !isFetching) setTotalVisible(visible.length);
+  }, [search, engine, isFetching, visible]);
+  const truncated = search === "" && !engine && totalVisible !== null && totalVisible >= config.DEFAULT_PAGE_SIZE;
   const allTags = useConnectionTags();
   const quickLinks = QUICK_LINKS.filter((q) => aiEnabled || q.href !== "/ai");
   const dashboardsHref = useDashboardsHref();
@@ -122,6 +136,7 @@ export function HomeContent() {
             </InputGroupAddon>
           )}
         </InputGroup>
+        <EngineFilter value={engine} onChange={(next) => setParams({ engine: next })} />
         <Button variant="secondary" className="ml-auto shrink-0" nativeButton={false} render={<Link href="/settings/connections" />}>
           Manage connections
         </Button>
@@ -137,7 +152,7 @@ export function HomeContent() {
         </div>
       )}
 
-      {!isLoading && tagFilter.length === 0 && !search && visible.length === 0 && (
+      {!isLoading && tagFilter.length === 0 && !search && !engine && visible.length === 0 && (
         <Card className="px-6 py-10 text-center">
           <p className="text-[14px] mb-1">No connections yet</p>
           <p className="text-[13px] mb-4 text-muted-foreground">
@@ -154,11 +169,8 @@ export function HomeContent() {
           <ConnectionCard key={c.id} connection={c} onTagClick={handleTagClick} />
         ))}
       </div>
-      {visible.length === 0 && (tagFilter.length > 0 || search) && (
-        <p className="text-[13px] py-6 text-center text-muted-foreground">
-          No connections match
-          {tagFilter.length > 0 ? ` ${tagFilter.map((t) => `"${t}"`).join(" and ")}` : " your search"}.
-        </p>
+      {!isLoading && visible.length === 0 && (tagFilter.length > 0 || search || engine) && (
+        <p className="text-[13px] py-6 text-center text-muted-foreground">No connections match these filters.</p>
       )}
       {truncated && (
         <p className="text-[12px] pt-3 text-center text-muted-foreground-faint">

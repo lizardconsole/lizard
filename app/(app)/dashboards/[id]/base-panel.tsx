@@ -146,7 +146,10 @@ export function BasePanel({
           </span>
         )}
         {statView && data && <StatIcon view={statView} result={data} format={formatNumber} />}
-        <span className={cn("truncate", statView ? "text-sm font-semibold" : "text-[13px] font-medium")} title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}>
+        <span
+          className={cn("truncate", statView ? "text-sm font-semibold" : "text-[13px] font-medium")}
+          title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}
+        >
           {title}
         </span>
         <span className="flex-1" />

@@ -30,7 +30,7 @@ export const FEDERATED_QUERY_CONCURRENCY = env.int("LIZARD_FEDERATED_QUERY_CONCU
 
 export const DUCKDB_URL = env.url("LIZARD_DUCKDB_URL", "memory://");
 
-export const DUCKDB_MEMORY_LIMIT_MB = env.int("LIZARD_DUCKDB_MEMORY_LIMIT_MB", 2048, { min: 64, max: 1_048_576 });
+export const DUCKDB_MEMORY_LIMIT = env.str("LIZARD_DUCKDB_MEMORY_LIMIT", "2GB");
 export const DUCKDB_THREADS = env.int("LIZARD_DUCKDB_THREADS", 4, { min: 1, max: 256 });
 export const DUCKDB_MAX_INSTANCES = env.int("LIZARD_DUCKDB_MAX_INSTANCES", 50, { min: 1, max: 10_000 });
 

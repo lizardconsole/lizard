@@ -8,6 +8,7 @@ import { connectionSchema, redact } from "@/lib/connections-shared";
 import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
+import { DB_ENGINES, type DbEngine } from "@/lib/types";
 import { assertStoredFile, claimStorageKey } from "./file-connection";
 import { storageConnectionFormat } from "@/lib/storage-formats";
 import { assertStorageConnection } from "@/app/api/database/duckdb/storage/tables";
@@ -17,13 +18,16 @@ const getQuery = createSearchParams({
   limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
   offset: z.coerce.number().int().min(0).default(0),
   tags: z.array(z.string()).default([]),
+  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
 });
 
-export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags }) {
+export const GET = handler.schema(getQuery, async function GET(_req, { q, limit, offset, tags, engine }) {
   const user = await permission();
   const [readable, managed] = await Promise.all([readableConnectionIds(user), permission.managed(user)]);
 
-  let conns = (await listConnectionsByTags(tags)).filter((c) => readable === "all" || readable.has(c.id));
+  let conns = (await listConnectionsByTags(tags)).filter(
+    (c) => (readable === "all" || readable.has(c.id)) && (!engine || c.engine === engine),
+  );
 
   if (q) {
     const term = q.trim().toLowerCase();

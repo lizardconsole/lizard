@@ -2,8 +2,8 @@ export const ME_QUERY_KEY = ["me"] as const;
 
 export const CONNECTIONS_QUERY_KEY = ["connections"] as const;
 
-export const connectionListKey = (term: string, tags: string[], limit: number) =>
-  [...CONNECTIONS_QUERY_KEY, "list", term, tags.toSorted(), limit] as const;
+export const connectionListKey = (term: string, tags: string[], limit: number, engine: string | null = null) =>
+  [...CONNECTIONS_QUERY_KEY, "list", term, tags.toSorted(), limit, engine] as const;
 
 export const connectionByNameKey = (name: string) => [...CONNECTIONS_QUERY_KEY, "by-name", name] as const;
 

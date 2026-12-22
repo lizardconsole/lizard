@@ -287,7 +287,10 @@ export function autocompleteSuggestSql(
 }
 export function valueLookupSql(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
   if (!referencesVariable(sql, LOOKUP_VARIABLE_NAME)) return null;
-  return autocompleteSuggestSql(sql, "", dialect, [{ name: LOOKUP_VARIABLE_NAME, label: "Selected value", type: "text", value }, ...parents]);
+  return autocompleteSuggestSql(sql, "", dialect, [
+    { name: LOOKUP_VARIABLE_NAME, label: "Selected value", type: "text", value },
+    ...parents,
+  ]);
 }
 
 function withoutTrailingSemicolons(sql: string): string {

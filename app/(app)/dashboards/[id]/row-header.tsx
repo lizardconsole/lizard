@@ -134,46 +134,52 @@ export function RowHeader({
   return (
     <div className="group flex h-full w-full min-w-0 items-end px-1">
       <div className="flex w-full min-w-0 items-center gap-2">
-      <span
-        className="drag-handle flex size-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-primary/10 text-primary active:cursor-grabbing print:hidden"
-        aria-label="Drag to move row"
-      >
-        <GripVertical className="size-3.5" />
-      </span>
-      <RowTitleEditor title={row.title} onRename={onRename} />
-      {panelCount === 0 && <span className="truncate text-xs text-muted-foreground-faint">Add a panel, or drag one below this bar</span>}
-      <RowDivider />
-      <span className="flex shrink-0 items-center gap-0.5 print:hidden">
-        <Button variant="ghost" size="icon-xs" aria-label={`Add a panel to ${label}`} title="Add a panel to this row" onClick={onAddPanel}>
-          <Plus className="size-3.5" />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`Options for ${label}`} />}>
-            <MoreVertical className="size-3.5" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={onAddPanel}>
-              <Plus className="size-3.5" /> Add panel
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={onPastePanel}>
-              <ClipboardPaste className="size-3.5" /> Paste panel
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={row.collapsed} onCheckedChange={(checked) => onStartCollapsedChange(checked)}>
-              Start collapsed
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onClick={() => onDelete(false)}>
-              <Trash2 className="size-3.5" /> Delete row, keep panels
-            </DropdownMenuItem>
-            {panelCount > 0 && (
-              <DropdownMenuItem variant="destructive" onClick={() => onDelete(true)}>
-                <Trash2 className="size-3.5" /> Delete row and {panelCount} {panelCount === 1 ? "panel" : "panels"}
+        <span
+          className="drag-handle flex size-5 shrink-0 cursor-grab touch-none items-center justify-center rounded-full bg-primary/10 text-primary active:cursor-grabbing print:hidden"
+          aria-label="Drag to move row"
+        >
+          <GripVertical className="size-3.5" />
+        </span>
+        <RowTitleEditor title={row.title} onRename={onRename} />
+        {panelCount === 0 && <span className="truncate text-xs text-muted-foreground-faint">Add a panel, or drag one below this bar</span>}
+        <RowDivider />
+        <span className="flex shrink-0 items-center gap-0.5 print:hidden">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={`Add a panel to ${label}`}
+            title="Add a panel to this row"
+            onClick={onAddPanel}
+          >
+            <Plus className="size-3.5" />
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-xs" aria-label={`Options for ${label}`} />}>
+              <MoreVertical className="size-3.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={onAddPanel}>
+                <Plus className="size-3.5" /> Add panel
               </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </span>
+              <DropdownMenuItem onClick={onPastePanel}>
+                <ClipboardPaste className="size-3.5" /> Paste panel
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuCheckboxItem checked={row.collapsed} onCheckedChange={(checked) => onStartCollapsedChange(checked)}>
+                Start collapsed
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" onClick={() => onDelete(false)}>
+                <Trash2 className="size-3.5" /> Delete row, keep panels
+              </DropdownMenuItem>
+              {panelCount > 0 && (
+                <DropdownMenuItem variant="destructive" onClick={() => onDelete(true)}>
+                  <Trash2 className="size-3.5" /> Delete row and {panelCount} {panelCount === 1 ? "panel" : "panels"}
+                </DropdownMenuItem>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </span>
       </div>
     </div>
   );

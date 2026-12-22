@@ -39,6 +39,7 @@ export interface ConnectionOptionQuery {
   q: string | undefined;
   tags: string[];
   limit: number;
+  engine?: DbEngine | undefined;
 }
 
 interface PickerSelection {
@@ -103,6 +104,7 @@ function connectionOptionConditions(
       sql<SqlBool>`(connections.name ${like} ${pattern} ESCAPE '\\' OR connections.label ${like} ${pattern} ESCAPE '\\' OR connections.database ${like} ${pattern} ESCAPE '\\')`,
     );
   }
+  if (opts.engine) conditions.push(eb("connections.engine", "=", opts.engine));
   for (const tag of opts.tags.filter(Boolean)) conditions.push(hasTag(CONNECTION_TAGS, "connections", tag));
   if (!opts.user.isAdmin) conditions.push(permission.granted(eb, opts.user.id, "read"));
   return conditions;

@@ -187,78 +187,80 @@ export default function DashboardsPage() {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <InputGroup className="w-full sm:w-96">
-            <InputGroupAddon align="inline-start">
-              <Search className="size-3.5" />
-            </InputGroupAddon>
-            <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
-          </InputGroup>
-          {owners.length > 1 && (
-            <Combobox<DashboardOwner>
-              items={owners}
-              value={selectedOwner}
-              isItemEqualToValue={(a, b) => a.id === b.id}
-              onValueChange={(owner) => applyFilter({ owner: owner?.id ?? "" })}
-              itemToStringLabel={(owner) => owner.name ?? owner.email}
-              filter={(owner, query) => ownerLabel(owner).toLowerCase().includes(query.trim().toLowerCase())}
-              autoHighlight
-            >
-              <ComboboxInput placeholder={ownersLoading ? "Loading…" : "All creators"} className="w-full bg-card sm:w-64" showClear />
-              <ComboboxContent>
-                <ComboboxEmpty>No matching creators</ComboboxEmpty>
-                <ComboboxList>
-                  {(owner: DashboardOwner) => (
-                    <ComboboxItem key={owner.id} value={owner}>
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate">{owner.name ?? owner.email}</span>
-                        {owner.name && <span className="truncate text-[11px] text-muted-foreground">{owner.email}</span>}
-                      </span>
-                    </ComboboxItem>
-                  )}
-                </ComboboxList>
-              </ComboboxContent>
-            </Combobox>
-          )}
-          <Combobox<AudienceOption>
-            items={audiences}
-            value={selectedAudience}
+        <InputGroup className="min-w-0 flex-[0_1_24rem] max-sm:grow">
+          <InputGroupAddon align="inline-start">
+            <Search className="size-3.5" />
+          </InputGroupAddon>
+          <InputGroupInput placeholder="Search dashboards…" value={search} onChange={(e) => handleSearchChange(e.target.value)} />
+        </InputGroup>
+        {owners.length > 1 && (
+          <Combobox<DashboardOwner>
+            items={owners}
+            value={selectedOwner}
             isItemEqualToValue={(a, b) => a.id === b.id}
-            onValueChange={(audience) => applyFilter({ audience: audience?.id ?? "" })}
-            itemToStringLabel={(audience) => audience.label}
-            filter={(audience, query) => audience.label.toLowerCase().includes(query.trim().toLowerCase())}
+            onValueChange={(owner) => applyFilter({ owner: owner?.id ?? "" })}
+            itemToStringLabel={(owner) => owner.name ?? owner.email}
+            filter={(owner, query) => ownerLabel(owner).toLowerCase().includes(query.trim().toLowerCase())}
             autoHighlight
           >
-            <ComboboxInput placeholder="Everyone" className="w-full bg-card sm:w-48" showClear />
+            <ComboboxInput
+              placeholder={ownersLoading ? "Loading…" : "All creators"}
+              className="min-w-0 flex-[0_1_13rem] bg-card max-sm:grow"
+              showClear
+            />
             <ComboboxContent>
-              <ComboboxEmpty>No matching teams</ComboboxEmpty>
+              <ComboboxEmpty>No matching creators</ComboboxEmpty>
               <ComboboxList>
-                {(audience: AudienceOption) => {
-                  const Icon = AUDIENCE_ICONS[audience.kind];
-                  return (
-                    <ComboboxItem key={audience.id} value={audience}>
-                      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
-                      <span className="truncate">{audience.label}</span>
-                    </ComboboxItem>
-                  );
-                }}
+                {(owner: DashboardOwner) => (
+                  <ComboboxItem key={owner.id} value={owner}>
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{owner.name ?? owner.email}</span>
+                      {owner.name && <span className="truncate text-[11px] text-muted-foreground">{owner.email}</span>}
+                    </span>
+                  </ComboboxItem>
+                )}
               </ComboboxList>
             </ComboboxContent>
           </Combobox>
-          <ConnectionPicker
-            value={selectedConnection}
-            onChange={(c) => applyFilter({ connection: c?.id ?? "" })}
-            placeholder="Any connection"
-            clearable
-            className="h-8 w-full bg-card sm:w-56"
-          />
-        </div>
+        )}
+        <ConnectionPicker
+          value={selectedConnection}
+          onChange={(c) => applyFilter({ connection: c?.id ?? "" })}
+          placeholder="Any connection"
+          clearable
+          className="h-8 min-w-0 flex-[0_1_13rem] bg-card max-sm:grow"
+        />
+        <Combobox<AudienceOption>
+          items={audiences}
+          value={selectedAudience}
+          isItemEqualToValue={(a, b) => a.id === b.id}
+          onValueChange={(audience) => applyFilter({ audience: audience?.id ?? "" })}
+          itemToStringLabel={(audience) => audience.label}
+          filter={(audience, query) => audience.label.toLowerCase().includes(query.trim().toLowerCase())}
+          autoHighlight
+        >
+          <ComboboxInput placeholder="Everyone" className="min-w-0 flex-[0_1_11rem] bg-card max-sm:grow" showClear />
+          <ComboboxContent>
+            <ComboboxEmpty>No matching teams</ComboboxEmpty>
+            <ComboboxList>
+              {(audience: AudienceOption) => {
+                const Icon = AUDIENCE_ICONS[audience.kind];
+                return (
+                  <ComboboxItem key={audience.id} value={audience}>
+                    <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{audience.label}</span>
+                  </ComboboxItem>
+                );
+              }}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
         <DataSelect
           items={SORT_OPTIONS}
           value={SORT_OPTIONS.find((o) => o.value === sort) ?? null}
           onChange={(o) => setParams({ sort: o && o.value !== DEFAULT_DASHBOARD_SORT ? o.value : null, page: null })}
           size="sm"
-          className="w-36 bg-card sm:ml-auto"
+          className="ml-auto w-36 shrink-0 bg-card"
         />
       </div>
 

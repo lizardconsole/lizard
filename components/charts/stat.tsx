@@ -65,7 +65,11 @@ export function StatIcon({ view, result, format }: StatPartProps) {
   const style = level ? LEVELS[level] : null;
   const Icon = style?.icon ?? Activity;
   const limit = level && view.thresholds ? breachedLimit(level, view.thresholds) : undefined;
-  const label = !style ? undefined : limit === undefined ? style.label : `${style.label}: ${view.thresholds?.highIsBad ? "≥" : "≤"} ${format(limit)}`;
+  const label = !style
+    ? undefined
+    : limit === undefined
+      ? style.label
+      : `${style.label}: ${view.thresholds?.highIsBad ? "≥" : "≤"} ${format(limit)}`;
   return (
     <span
       role={label ? "img" : undefined}
@@ -104,7 +108,8 @@ export function Stat({ view, result, height, format }: StatProps) {
   const areaOption = {
     grid: { left: 0, right: 0, top: 4, bottom: 0 },
     xAxis: { type: "category" as const, show: false, boundaryGap: false, data: trend.map((_, i) => i) },
-    yAxis: values.length > 1 ? { type: "value" as const, show: false, scale: true } : { type: "value" as const, show: false, min: 0, max: 1 },
+    yAxis:
+      values.length > 1 ? { type: "value" as const, show: false, scale: true } : { type: "value" as const, show: false, min: 0, max: 1 },
     series: [
       {
         type: "line",
