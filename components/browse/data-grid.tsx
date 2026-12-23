@@ -169,7 +169,7 @@ function DataGridImpl({
               </>
             ) : (
               (() => {
-                const f = formatCell(v, cm.widget, cm.optionLabels);
+                const f = formatCell(v, cm.widget, cm.options);
                 return <span className={f.muted ? "text-muted-foreground" : undefined}>{f.icon ?? f.text}</span>;
               })()
             );

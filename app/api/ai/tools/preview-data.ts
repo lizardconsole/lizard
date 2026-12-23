@@ -3,14 +3,14 @@ import Papa from "papaparse";
 import { tool } from "ai";
 import { z } from "zod";
 import { getClient } from "@/app/api/database";
-import { getDriver } from "@/app/api/database/registry";
-import { getConnection } from "@/lib/metadata/store";
 import type { Catalog } from "@/lib/types";
+import { optional } from "@/lib/zod";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { normalizeCellValue } from "@/lib/csv-value";
 import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
 import { cached, hashKey } from "@/lib/cache";
+import { qualifiedName } from "@/lib/utils";
 import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 import { previewDocuments, topFieldValues, TOP_VALUES_SAMPLE } from "@/app/api/database/mongo/field-tree";
 import { shellLiteral } from "@/lib/mongo";
@@ -30,7 +30,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
     description: `Sample rows of a table/collection (limit/offset, up to ${MAX_PAGE_SIZE}/page) on any engine — check column formats/values. On a MongoDB collection, one column (dotted path, items[].field) with no offset returns its most common stored values instead.`,
     inputSchema: z.object({
       connection: z.string(),
-      schema: z.string().optional(),
+      schema: optional(z.string()),
       table: z.string(),
       columns: z.array(z.string()).optional(),
       limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
@@ -46,7 +46,8 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
       }
 
       const native = conn.engine === "mongo" && isMongoScope(catalog);
-      const s = schema || getDriver(conn.engine).defaultSchema(conn);
+      const s = schema ?? null;
+      const name = qualifiedName(s, table);
       const pageSize = limit ?? DEFAULT_PAGE_SIZE;
       const start = offset ?? 0;
 
@@ -68,7 +69,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
                 const values = await topFieldValues(mongoConn, table, onlyColumn, { signal });
                 if (values.length === 0) return `No values for ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${table}.`;
                 const lines = values.map(({ value, count }) => `${shellLiteral(value)} ×${count}`);
-                return `Most common stored values of ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${s}.${table}:\n${lines.join("\n")}`;
+                return `Most common stored values of ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${name}:\n${lines.join("\n")}`;
               },
               { ttl: AI_TOOL_CACHE_TTL_SECONDS },
             );
@@ -82,7 +83,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
                   ? `No documents returned from ${table} at offset ${start} — the offset may be past the end. Try offset 0.`
                   : `Collection ${table} is empty (0 documents found).`;
               }
-              return `Rows ${start}-${start + docs.length - 1} from ${s}.${table} (one document per line, in shell syntax):\n${docs.map(shellLiteral).join("\n")}`;
+              return `Rows ${start}-${start + docs.length - 1} from ${name} (one document per line, in shell syntax):\n${docs.map(shellLiteral).join("\n")}`;
             },
             { ttl: AI_TOOL_CACHE_TTL_SECONDS },
           );
@@ -93,7 +94,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
 
       const quotedCols = columns && columns.length > 0 ? columns.map((c) => quoteTableIdent(conn.engine, c)).join(", ") : "*";
       const qualifiedTable =
-        conn.engine === "mysql"
+        conn.engine === "mysql" || !s
           ? quoteTableIdent(conn.engine, table)
           : `${quoteTableIdent(conn.engine, s)}.${quoteTableIdent(conn.engine, table)}`;
       const dataSql = `SELECT ${quotedCols} FROM ${qualifiedTable} LIMIT ${pageSize} OFFSET ${start}`;
@@ -113,10 +114,10 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
 
             if (dataRows.length === 0) {
               return start > 0
-                ? `No rows returned from ${s}.${table} at offset ${start} — the offset may be past the end. Try offset 0.`
-                : `Table ${s}.${table} is empty (0 rows found).`;
+                ? `No rows returned from ${name} at offset ${start} — the offset may be past the end. Try offset 0.`
+                : `Table ${name} is empty (0 rows found).`;
             }
-            return `Rows ${start}-${start + dataRows.length - 1} from ${s}.${table}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
+            return `Rows ${start}-${start + dataRows.length - 1} from ${name}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
           },
           { ttl: AI_TOOL_CACHE_TTL_SECONDS },
         );
@@ -128,10 +129,9 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
 }
 
 export async function previewDataLabel(input: any): Promise<string> {
-  const conn = await getConnection(input.connection);
-  const s = input.schema || (conn ? getDriver(conn.engine).defaultSchema(conn) : "public");
   const offset = input.offset ?? 0;
-  return offset > 0 ? `Previewing ${s}.${input.table} (offset ${offset})` : `Previewing sample data from ${s}.${input.table}`;
+  const name = qualifiedName(input.schema, input.table);
+  return offset > 0 ? `Previewing ${name} (offset ${offset})` : `Previewing sample data from ${name}`;
 }
 
 export function previewDataSummary(output: unknown): string {

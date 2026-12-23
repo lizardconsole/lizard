@@ -1,15 +1,20 @@
 import type { Dialect, MappedError } from "@/app/api/database/driver";
-import { ident } from "@/lib/database/query";
+import { ident, quote } from "@/lib/database/query";
 
 export const duckdbDialect: Dialect = {
   engine: "duckdb",
 
-  quoteIdent(name) {
+  ident(name) {
     return ident(name, "duckdb");
   },
 
+  quote(text) {
+    return quote(text, "duckdb");
+  },
+
   tableRef(catalog, schema, table) {
-    return `${this.quoteIdent(catalog)}.${this.quoteIdent(schema)}.${this.quoteIdent(table)}`;
+    if (!schema) return `${this.ident(catalog)}.${this.ident(table)}`;
+    return `${this.ident(catalog)}.${this.ident(schema)}.${this.ident(table)}`;
   },
 
   placeholder(i) {

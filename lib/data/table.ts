@@ -1,5 +1,5 @@
 import type { Dialect } from "@/app/api/database/driver";
-import type { ColumnInfo, ColumnNumericInfo, TableInfo, ForeignKeyInfo, CheckConstraintInfo, IndexInfo } from "@/lib/types";
+import type { ColumnInfo, ColumnNumericInfo, SchemaTable, ForeignKeyInfo, CheckConstraintInfo, IndexInfo } from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
 
@@ -46,17 +46,17 @@ export class Column implements ColumnInfo {
 
   ref(tableAlias?: string): string {
     if (this.virtual) return `(${assertSafeFragment(this.name)})`;
-    const ident = this.dialect.quoteIdent(this.name);
+    const ident = this.dialect.ident(this.name);
     return tableAlias ? `${tableAlias}.${ident}` : ident;
   }
 
   toSelect(tableAlias?: string): string {
     if (!this.virtual) {
-      const ident = this.dialect.quoteIdent(this.name);
+      const ident = this.dialect.ident(this.name);
       const ref = tableAlias ? `${tableAlias}.${ident}` : ident;
       return this.arrayElementEnumSchema ? `${ref}::text[] AS ${ident}` : ref;
     }
-    return `(${assertSafeFragment(this.name)}) AS ${this.dialect.quoteIdent(this.name)}`;
+    return `(${assertSafeFragment(this.name)}) AS ${this.dialect.ident(this.name)}`;
   }
 
   toString(): string {
@@ -76,8 +76,8 @@ export class Column implements ColumnInfo {
   }
 }
 
-export class Table implements TableInfo {
-  schema: string;
+export class Table implements SchemaTable {
+  schema: string | null;
   name: string;
   kind: "table" | "view";
   comment: string | null;
@@ -92,7 +92,7 @@ export class Table implements TableInfo {
 
   #index: Map<string, Column>;
 
-  constructor(info: TableInfo, dialect: Dialect | null) {
+  constructor(info: SchemaTable, dialect: Dialect | null) {
     this.schema = info.schema;
     this.name = info.name;
     this.kind = info.kind;

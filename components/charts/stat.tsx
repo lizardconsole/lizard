@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import dynamic from "next/dynamic";
 import { Activity, ArrowDown, ArrowUp, CircleCheck, OctagonAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ChartThresholds, ChartView, QueryResult } from "@/lib/types";
@@ -9,7 +10,38 @@ import { CHART_THEMES } from "@/components/charts/chart-renderer";
 
 const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
 
-const FLAT_WAVE = [0.35, 0.55, 0.45, 0.3, 0.42, 0.62, 0.5, 0.36, 0.48];
+const WAVE_POINTS = 10;
+
+function randomWave(seed: string): number[] {
+  let state = [...seed].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261);
+  return Array.from({ length: WAVE_POINTS }, (_, i) => {
+    state = Math.imul(state ^ (state >>> 15), 2246822507) + 0x6d2b79f5;
+    const jitter = ((state >>> 0) % 1000) / 1000;
+    return i % 2 === 0 ? 0.1 + jitter * 0.35 : 0.45 + jitter * 0.45;
+  });
+}
+
+function waveOption(values: number[], seed: string, color: string) {
+  const hasTrend = values.length > 1;
+  const trend = hasTrend ? values : randomWave(seed);
+  return {
+    grid: { left: 0, right: 0, top: 4, bottom: 0 },
+    xAxis: { type: "category" as const, show: false, boundaryGap: false, data: trend.map((_, i) => i) },
+    yAxis: hasTrend ? { type: "value" as const, show: false, scale: true } : { type: "value" as const, show: false, min: 0, max: 1 },
+    series: [
+      {
+        type: "line",
+        data: trend,
+        showSymbol: false,
+        smooth: 0.15,
+        silent: true,
+        lineStyle: { width: 1.5, color, opacity: 0.45 },
+        areaStyle: { color, opacity: 0.1 },
+      },
+    ],
+  };
+}
+
 type StatLevel = "ok" | "warn" | "crit";
 
 interface StatLevelStyle {
@@ -102,50 +134,36 @@ export function Stat({ view, result, height, format }: StatProps) {
 
   const level = currentLevel(view, result);
   const color = useStatColor(level);
+  const waveSeed = `${field}${useId()}`;
   const ArrowIcon = delta !== null && delta < 0 ? ArrowDown : ArrowUp;
 
-  const trend = values.length > 1 ? values : FLAT_WAVE;
-  const areaOption = {
-    grid: { left: 0, right: 0, top: 4, bottom: 0 },
-    xAxis: { type: "category" as const, show: false, boundaryGap: false, data: trend.map((_, i) => i) },
-    yAxis:
-      values.length > 1 ? { type: "value" as const, show: false, scale: true } : { type: "value" as const, show: false, min: 0, max: 1 },
-    series: [
-      {
-        type: "line",
-        data: trend,
-        showSymbol: false,
-        smooth: true,
-        silent: true,
-        lineStyle: { width: 1.5, color, opacity: 0.45 },
-        areaStyle: { color, opacity: 0.1 },
-      },
-    ],
-  };
-
   return (
-    <div
-      className="relative flex h-full flex-col items-center justify-center gap-1 overflow-hidden px-3 pb-10 text-center"
-      style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
-    >
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3" aria-hidden>
-        <ReactECharts option={areaOption} style={{ height: "100%", width: "100%" }} notMerge opts={{ renderer: "svg" }} />
+    <div className="@container-size relative overflow-hidden" style={{ height }}>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[min(3.5rem,35cqh)]" aria-hidden>
+        <ReactECharts
+          option={waveOption(values, waveSeed, color)}
+          style={{ height: "100%", width: "100%" }}
+          notMerge
+          opts={{ renderer: "svg" }}
+        />
       </div>
-      <div className="relative text-4xl font-bold tracking-tight tabular-nums">{format(raw)}</div>
-      {deltaPct !== null ? (
-        <div
-          className={cn(
-            "relative inline-flex items-center gap-1 text-xs font-medium tabular-nums",
-            deltaGood ? "text-success" : "text-destructive",
-          )}
-        >
-          <ArrowIcon className="size-3" />
-          {delta! >= 0 ? "+" : "−"}
-          {Math.abs(deltaPct).toFixed(1)}%<span className="font-normal text-muted-foreground">vs first row</span>
-        </div>
-      ) : (
-        <div className="relative text-xs text-muted-foreground">{field}</div>
-      )}
+      <div className="relative flex h-full flex-col items-center justify-[safe_center] gap-1 px-3 pb-[min(3.5rem,35cqh)] text-center">
+        <div className="text-[clamp(1rem,30cqh,2.25rem)] leading-tight font-bold tracking-tight tabular-nums">{format(raw)}</div>
+        {deltaPct !== null ? (
+          <div
+            className={cn(
+              "relative inline-flex items-center gap-1 text-xs font-medium tabular-nums",
+              deltaGood ? "text-success" : "text-destructive",
+            )}
+          >
+            <ArrowIcon className="size-3" />
+            {delta! >= 0 ? "+" : "−"}
+            {Math.abs(deltaPct).toFixed(1)}%<span className="font-normal text-muted-foreground">vs first row</span>
+          </div>
+        ) : (
+          <div className="relative text-xs text-muted-foreground">{field}</div>
+        )}
+      </div>
     </div>
   );
 }

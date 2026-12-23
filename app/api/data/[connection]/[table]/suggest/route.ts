@@ -1,37 +1,27 @@
-import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { createSearchParams } from "@/lib/handler";
+import { createParams, createSearchParams, handler } from "@/lib/handler";
 import { columnSuggestions } from "@/app/api/data/crud";
 import { permission } from "@/lib/auth/permission";
 import { cachedDistinctValues } from "@/lib/data/distinct-values-cache";
 
-type Params = ParamsProps<ConnectionTableParams>;
-
 const getQuery = createSearchParams({
-  schema: z.string().optional(),
-  column: z.string().optional(),
+  schema: z.string().nullable().default(null),
+  column: z.string().min(1),
   mode: z.string().optional(),
   limit: z.coerce.number().optional().catch(undefined),
   q: z.string().default(""),
 });
 
-export async function GET(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.connection(connection, "read");
-    const query = getQuery(req);
-    if (!query.column) return fail(new Error("column query param is required"));
-    const mode = query.mode === "prefix" ? "prefix" : "contains";
-    const column = query.column;
-    const options = await cachedDistinctValues(
-      connection,
-      table,
-      ["column-suggest", query.schema ?? null, column, query.q, mode, query.limit ?? null],
-      () => columnSuggestions(connection, query.schema, table, column, query.q, { mode, limit: query.limit, signal: req.signal }),
-    );
-    return ok(options);
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getRouteParams = createParams({ connection: z.string(), table: z.string() });
+
+export const GET = handler(getQuery, getRouteParams, async function GET(req, query, { connection, table }) {
+  await permission.connection(connection, "read");
+  const mode = query.mode === "prefix" ? "prefix" : "contains";
+  const { column } = query;
+  return await cachedDistinctValues(
+    connection,
+    table,
+    ["column-suggest", query.schema ?? null, column, query.q, mode, query.limit ?? null],
+    () => columnSuggestions(connection, query.schema, table, column, query.q, { mode, limit: query.limit, signal: req.signal }),
+  );
+});

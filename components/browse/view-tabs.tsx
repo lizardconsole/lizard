@@ -27,7 +27,7 @@ type SwitchItem = { kind: "builtin"; viewType: ViewType } | { kind: "saved"; vie
 interface ViewTabsProps {
   connectionId: string;
   connectionName: string;
-  schema: string;
+  schema: string | null;
   table: string;
   builtInTypes: ViewType[];
   viewType: ViewType;

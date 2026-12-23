@@ -24,7 +24,7 @@ function connectionFilesDisk() {
   });
 }
 
-export const POST = handler.schema(uploadQuery, async function POST(req, { filename }): Promise<UploadedConnectionFile> {
+export const POST = handler(uploadQuery, async function POST(req, { filename }): Promise<UploadedConnectionFile> {
   await permission.admin();
   const extension = connectionFileExtension(filename);
   if (!extension) throw new CrudError(UNSUPPORTED_FILE_MESSAGE);
@@ -46,7 +46,7 @@ const discardQuery = createSearchParams({
   key: z.string().min(1),
 });
 
-export const DELETE = handler.schema(discardQuery, async function DELETE(_req, { key }) {
+export const DELETE = handler(discardQuery, async function DELETE(_req, { key }) {
   await permission.admin();
   assertStorageKeyShape(key);
   await deleteStoredFileIfUnused(key);

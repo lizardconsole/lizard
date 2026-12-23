@@ -1,5 +1,5 @@
 import type { DuckDBValue } from "@duckdb/node-api";
-import { FILE_CONNECTION_SCHEMA, type ConnectionConfig, type AbortOptions } from "@/lib/types";
+import { sqlSchema, type ConnectionConfig, type AbortOptions } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { deadlineSignal, withTimeout } from "@/lib/timeout";
 import { ident } from "@/lib/database/query";
@@ -21,7 +21,7 @@ export class DuckdbFileClient implements DBClient {
           session.interrupt();
         } catch {}
       });
-      await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(FILE_CONNECTION_SCHEMA, "duckdb")}`);
+      await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(sqlSchema(this.conn, null), "duckdb")}`);
       if (signal.aborted) throw new QueryCancelledError();
       const run = session.runAndReadAll(sql, params as DuckDBValue[] | undefined);
       const reader = await withTimeout(run, FEDERATED_QUERY_TIMEOUT, `Query on "${this.conn.name}" timed out`, opts);

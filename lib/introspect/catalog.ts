@@ -1,5 +1,4 @@
 import {
-  singleSchemaName,
   type Catalog,
   type ConnectionCatalog,
   type ConnectionConfig,
@@ -12,7 +11,7 @@ import {
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listConnections, listVirtualFks, onConnectionChange } from "@/lib/metadata/store";
+import { listConnections, listVirtualFksForConnections, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
@@ -20,6 +19,7 @@ import { bus } from "@/lib/bus";
 import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
+import { supportsSchemas } from "@/lib/connection-files";
 import { CATALOG_CACHE_TTL, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
@@ -48,7 +48,7 @@ interface CatalogInvalidation {
 
 const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
 
-const SHARED_CATALOG_NAMESPACE = "catalog";
+const SHARED_CATALOG_NAMESPACE = "catalog-v6";
 
 function sharedCatalogs() {
   return cacheNamespace(SHARED_CATALOG_NAMESPACE);
@@ -78,13 +78,30 @@ async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetc
   const generation = catalogGeneration(connectionId);
   const shared = refresh ? undefined : await readSharedCatalog(connectionId);
   if (shared) return shared;
-  const catalog = await introspectWithTimeout(conn);
+  const introspected = await introspectWithTimeout(conn);
+  const catalog = supportsSchemas(conn) ? introspected : withoutSchemas(introspected);
   if (!catalog.error && generation === catalogGeneration(connectionId)) {
     await sharedCatalogs()
       .set(connectionId, catalog, CATALOG_CACHE_TTL)
       .catch((err: unknown) => logger.warn({ err, connectionId }, "shared catalog write failed"));
   }
   return catalog;
+}
+
+function withoutSchemas(catalog: ConnectionCatalog): ConnectionCatalog {
+  const tables = catalog.schemas.flatMap((s) => s.tables);
+  return {
+    ...catalog,
+    schemas: [
+      {
+        name: null,
+        tables: tables.map((t) => ({
+          ...t,
+          foreignKeys: t.foreignKeys.map((fk) => ({ ...fk, referencedSchema: null })),
+        })),
+      },
+    ],
+  };
 }
 
 const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
@@ -130,7 +147,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
       const conn = byId.get(r.connectionId);
       return { ...r, tags: conn?.tags ?? [], description: conn?.description ?? null };
     }),
-    virtualFks: await listVirtualFks(),
+    virtualFks: await listVirtualFksForConnections(conns.map((c) => c.id)),
   };
 }
 
@@ -213,8 +230,12 @@ function sharedSchemaNames() {
 }
 
 export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]> {
-  if (conn.engine === "duckdb") return (await getConnectionCatalog(conn)).schemas.map((s) => s.name);
-  if (conn.engine !== "postgres") return [singleSchemaName(conn)];
+  if (conn.engine === "duckdb") return (await getConnectionCatalog(conn)).schemas.flatMap((s) => s.name ?? []);
+  if (conn.engine !== "postgres") return [];
+  return cachedPostgresSchemaNames(conn);
+}
+
+export async function cachedPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   const allowed = hashKey(conn.allowedSchemas ?? null);
   const namespace = sharedSchemaNames();
   const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);
@@ -379,10 +400,11 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
     [schemaNames],
   );
 
+  const bySchema = new Map<string, SchemaCatalog>();
+  for (const name of schemaNames) bySchema.set(name, { name, tables: [] });
   const tableMap = new Map<string, TableInfo>();
   for (const t of tablesRes.rows) {
-    tableMap.set(`${t.schema}.${t.name}`, {
-      schema: t.schema,
+    const table: TableInfo = {
       name: t.name,
       kind: t.kind,
       comment: t.comment,
@@ -395,7 +417,9 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       checkConstraints: [],
       indexedColumns: [],
       indexes: [],
-    });
+    };
+    tableMap.set(`${t.schema}.${t.name}`, table);
+    bySchema.get(t.schema)?.tables.push(table);
   }
 
   for (const c of columnsRes.rows) {
@@ -456,10 +480,6 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   for (const table of tableMap.values()) {
     table.indexedColumns = leadingIndexColumns(table.indexes);
   }
-
-  const bySchema = new Map<string, SchemaCatalog>();
-  for (const name of schemaNames) bySchema.set(name, { name, tables: [] });
-  for (const t of tableMap.values()) bySchema.get(t.schema)?.tables.push(t);
 
   return {
     connectionId: conn.id,

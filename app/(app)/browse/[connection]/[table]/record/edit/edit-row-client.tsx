@@ -31,9 +31,9 @@ function EditRowView() {
     }
   }, [search]);
 
-  const { data: row, error, isFetching } = useFreshRow(params.connection, meta?.schema, params.table, pk, !!meta);
+  const { data: row, error, isFetching } = useFreshRow(params.connection, schema, params.table, pk, !!meta);
 
-  const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
+  const backHref = tableHref({ connection: params.connection, schema: schema, table: params.table });
   const currentLocation = useCurrentLocation();
   const redirect = useRedirect();
   const cancelHref = useRedirectTarget(backHref);

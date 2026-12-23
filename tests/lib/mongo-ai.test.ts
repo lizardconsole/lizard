@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Catalog, ConnectionCatalog, DbEngine, TableInfo } from "@/lib/types";
+import type { Catalog, ConnectionCatalog, DbEngine, SchemaTable } from "@/lib/types";
 import { collectionFieldColumns, collectionFieldTable } from "@/app/api/database/mongo/field-tree";
 import { resolveForcedConnection } from "@/app/api/ai/agent";
 import { isMongoScope } from "@/app/api/ai/mongo";
@@ -26,9 +26,9 @@ function names(depth: number): string[] {
   return collectionFieldColumns(docs, depth).map((c) => c.name);
 }
 
-function collection(name: string): TableInfo {
+function collection(name: string): SchemaTable {
   return {
-    schema: "shop",
+    schema: null,
     name,
     kind: "table",
     comment: null,

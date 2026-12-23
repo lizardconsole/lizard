@@ -1,18 +1,19 @@
 import type { TableOverride, ColumnOverride } from "@/lib/types";
 import { matchesGlob } from "./virtual-fk";
 
-function nameScore(pattern: string, value: string): number {
+function nameScore(pattern: string | null, value: string | null): number {
   if (pattern === value) return 10_000;
+  if (pattern === null || value === null) return -1;
   if (matchesGlob(pattern, value)) return pattern.replace(/[*?]/g, "").length;
   return -1;
 }
 
 interface OverridePattern {
-  schema: string;
+  schema: string | null;
   table: string;
 }
 
-function overrideScore(pattern: OverridePattern, schema: string, table: string): number {
+function overrideScore(pattern: OverridePattern, schema: string | null, table: string): number {
   const sc = nameScore(pattern.schema, schema);
   if (sc < 0) return -1;
   const tc = nameScore(pattern.table, table);
@@ -20,7 +21,7 @@ function overrideScore(pattern: OverridePattern, schema: string, table: string):
   return sc + tc;
 }
 
-export function resolveTableOverride(all: TableOverride[], connectionId: string, schema: string, table: string): TableOverride | null {
+export function resolveTableOverride(all: TableOverride[], connectionId: string, schema: string | null, table: string): TableOverride | null {
   let best: TableOverride | null = null;
   let bestScore = -1;
   for (const o of all) {
@@ -34,7 +35,7 @@ export function resolveTableOverride(all: TableOverride[], connectionId: string,
   return best;
 }
 
-export function resolveColumnOverrides(all: ColumnOverride[], connectionId: string, schema: string, table: string): ColumnOverride[] {
+export function resolveColumnOverrides(all: ColumnOverride[], connectionId: string, schema: string | null, table: string): ColumnOverride[] {
   const byCol = new Map<string, { o: ColumnOverride; score: number }>();
   for (const o of all) {
     if (o.connectionId !== connectionId) continue;

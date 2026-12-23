@@ -1,5 +1,5 @@
-import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
+import type { Catalog, ConnectionCatalog, SchemaTable } from "@/lib/types";
+import { catalogIndex, findTableIn, schemaTables } from "@/lib/introspect/catalog-index";
 import { listConnections } from "@/lib/metadata/store";
 
 export function inScope(name: string, scope?: string[]): boolean {
@@ -26,17 +26,17 @@ export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?
   return {
     ...catalog,
     connections: catalog.connections.map((c) =>
-      c.connectionName === connectionName ? { ...c, schemas: c.schemas.filter((s) => schemas.includes(s.name)) } : c,
+      c.connectionName === connectionName ? { ...c, schemas: c.schemas.filter((s) => s.name !== null && schemas.includes(s.name)) } : c,
     ),
   };
 }
 
 export interface FoundTable {
   conn: ConnectionCatalog;
-  table: TableInfo;
+  table: SchemaTable;
 }
 
-export function findTable(catalog: Catalog, connection: string, schema: string, table: string): FoundTable | null {
+export function findTable(catalog: Catalog, connection: string, schema: string | null, table: string): FoundTable | null {
   const conn = catalogIndex(catalog).byName.get(connection);
   if (!conn) return null;
   const t = findTableIn(conn, schema, table);
@@ -57,8 +57,6 @@ export async function connectionNameResolver(catalog: Catalog): Promise<(id: str
 export function* scopedTables(catalog: Catalog, scope?: string[]): Generator<FoundTable> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    for (const schema of conn.schemas) {
-      for (const table of schema.tables) yield { conn, table };
-    }
+    for (const table of schemaTables(conn)) yield { conn, table };
   }
 }

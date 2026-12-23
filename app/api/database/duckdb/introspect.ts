@@ -5,7 +5,7 @@ import {
   type ConnectionCatalog,
   type ConnectionConfig,
   type SchemaCatalog,
-  type TableInfo,
+  type SchemaTable,
 } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { deadlineSignal } from "@/lib/timeout";
@@ -78,11 +78,14 @@ function tableKey(row: TableKeyRow): string {
   return `${row.table_schema}.${row.table_name}`;
 }
 
-function groupBySchema(tables: TableInfo[]): SchemaCatalog[] {
-  const names = [...new Set(tables.map((t) => t.schema))].sort((a, b) =>
+function groupBySchema(tables: SchemaTable[]): SchemaCatalog[] {
+  const names = [...new Set(tables.map((t) => t.schema ?? ""))].sort((a, b) =>
     a === FILE_CONNECTION_SCHEMA ? -1 : b === FILE_CONNECTION_SCHEMA ? 1 : a.localeCompare(b),
   );
-  return names.map((name) => ({ name, tables: tables.filter((t) => t.schema === name) }));
+  return names.map((name) => ({
+    name,
+    tables: tables.filter((t) => t.schema === name).map(({ schema: _schema, ...table }) => table),
+  }));
 }
 
 function udtFor(dataType: string): string {
@@ -144,7 +147,7 @@ export async function introspectFile(conn: ConnectionConfig, opts: AbortOptions)
       [conn.name],
     );
 
-    const tables = new Map<string, TableInfo>();
+    const tables = new Map<string, SchemaTable>();
     for (const row of tablesReader.getRowObjectsJson() as unknown as TableRow[]) {
       tables.set(tableKey(row), {
         schema: row.table_schema,

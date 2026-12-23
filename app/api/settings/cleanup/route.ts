@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { createBody, createSearchParams } from "@/lib/handler";
+import { abort, createBody, createSearchParams, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { getConnectionCleanupStats, cleanMetadata } from "@/lib/metadata/store";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
@@ -31,49 +30,34 @@ const cleanupBodySchema = z.object({
 
 const getBody = createBody(cleanupBodySchema);
 
-export async function GET(req: Request) {
-  try {
-    const user = await permission.admin();
-    const query = getQuery(req);
-    const connectionIds = query.connection?.length
-      ? query.connection
-      : query.connectionIds?.length
-        ? query.connectionIds
-        : query.connectionId
-          ? [query.connectionId]
-          : undefined;
-    const stats = await getConnectionCleanupStats(connectionIds, user.id);
-    return ok(stats);
-  } catch (e) {
-    return fail(e);
-  }
+function targetConnectionIds(ids: string[] | undefined, id: string | undefined): string[] {
+  if (ids?.length) return ids;
+  return id ? [id] : [];
 }
 
-export async function POST(req: Request) {
-  try {
-    const user = await permission.admin();
-    const body = await getBody(req);
+export const GET = handler(getQuery, async function GET(_req, query) {
+  const user = await permission.admin();
+  const ids = targetConnectionIds(query.connection?.length ? query.connection : query.connectionIds, query.connectionId);
+  return await getConnectionCleanupStats(ids.length > 0 ? ids : undefined, user.id);
+});
 
-    const targetIds = body.connectionIds?.length ? body.connectionIds : body.connectionId ? [body.connectionId] : [];
-
-    if (body.scope === "connection" && targetIds.length === 0) {
-      return fail(new Error("At least one connection is required when scope is connection"));
-    }
-
-    const result = await cleanMetadata({
-      ...body,
-      connectionIds: targetIds,
-      userId: user.id,
-    });
-
-    if (targetIds.length > 0) {
-      for (const id of targetIds) invalidateCatalog(id);
-    } else {
-      invalidateCatalog();
-    }
-
-    return ok(result);
-  } catch (e) {
-    return fail(e);
+export const POST = handler(getBody, async function POST(_req, body) {
+  const user = await permission.admin();
+  const targetIds = targetConnectionIds(body.connectionIds, body.connectionId);
+  if (body.scope === "connection" && targetIds.length === 0) {
+    abort.badRequest("At least one connection is required when scope is connection");
   }
-}
+
+  const result = await cleanMetadata({
+    ...body,
+    connectionIds: targetIds,
+    userId: user.id,
+  });
+
+  if (targetIds.length > 0) {
+    for (const id of targetIds) invalidateCatalog(id);
+  } else {
+    invalidateCatalog();
+  }
+  return result;
+});

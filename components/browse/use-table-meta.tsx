@@ -3,26 +3,13 @@
 import { range } from "@/lib/utils";
 import type { ColumnTarget } from "./hooks";
 import { config } from "@/config/client";
-import { schemaMetaKey } from "@/lib/query-keys";
+import { schemaMetaKey, tableDetailKey } from "@/lib/query-keys";
 import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type { TableInfo, ResolvedVirtualFk, TableOverride, ColumnInfo, SchemaDetail, DbEngine } from "@/lib/types";
-import {
-  findUpdatedAtColumn,
-  guessWidget,
-  guessReadonly,
-  guessRedacted,
-  guessDisplayColumn,
-  resolveOptions,
-  humanize,
-  isArrayColumn,
-  promoteColumns,
-  type Widget,
-} from "@/lib/introspect/heuristics";
-import { vfkMatchesSource, resolveToSchema, vfkDisplayColumn, vfkTargetColumn } from "@/lib/introspect/virtual-fk";
-import { resolveTableOverride, resolveColumnOverrides } from "@/lib/introspect/overrides";
+import type { CatalogColumn, CatalogTable, ColumnOptionEntry, Relation, RelationEnd, CatalogResponse, DbEngine, TableInfo } from "@/lib/types";
+import { humanize, optionLabelFor, type Widget } from "@/lib/introspect/heuristics";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
 import { splitDateAndTime } from "@/lib/date";
 import { CurrencyCell } from "./currency-cell";
@@ -35,12 +22,12 @@ import { TagCell } from "./tag-cell";
 import { parseCsvLine } from "@/lib/csv";
 import { BooleanValue, isBooleanField } from "./boolean-value";
 import { NullValue } from "./null-value";
-import { useConnection, type ConnectionOption } from "@/components/connections/hooks";
+import { useConnection, useConnectionNames, type ConnectionOption } from "@/components/connections/hooks";
 
-export type { SchemaDetail } from "@/lib/types";
+export type { CatalogResponse } from "@/lib/types";
 
 export interface ColumnMeta {
-  col: ColumnInfo;
+  col: CatalogColumn;
   label: string;
   widget: Widget;
   hidden: boolean;
@@ -49,8 +36,7 @@ export interface ColumnMeta {
   readonly: boolean;
   redacted: boolean;
   help: string | null;
-  options: string[] | null;
-  optionLabels: Record<string, string> | null;
+  options: ColumnOptionEntry[] | null;
   ref: ColumnTarget | null;
   required: boolean;
 }
@@ -59,16 +45,15 @@ export interface TableMeta {
   connection: string;
   connectionId: string;
   engine: DbEngine;
-  schema: string | undefined;
-  resolvedSchema: string;
-  table: TableInfo;
+  schema: string | null;
+  table: CatalogTable;
   label: string;
   isView: boolean;
   writable: boolean;
   columns: ColumnMeta[];
   displayColumn: string | null;
-  tableOverride: TableOverride | null;
-  virtualFks: ResolvedVirtualFk[];
+  relations: Relation[];
+  connectionNames: ReadonlyMap<string, string>;
   updatedAtColumn: string | null;
   hasRealKey: boolean;
 }
@@ -79,103 +64,70 @@ interface CellDisplay {
   icon?: ReactNode;
 }
 
-export function buildTableMeta(conn: ConnectionOption, schemaMeta: SchemaDetail, tableName: string, rawTable: TableInfo): TableMeta | null {
-  if (!rawTable) return null;
-  const connection = conn.name;
+export function buildTableMeta(
+  conn: ConnectionOption,
+  schemaMeta: CatalogResponse,
+  table: CatalogTable,
+  otherNames: ReadonlyMap<string, string>,
+): TableMeta {
+  const { schema } = schemaMeta;
+  const connectionNames = new Map([...otherNames, [conn.id, conn.name]]);
+  const isThisTable = (end: RelationEnd) => end.connectionId === conn.id && end.schema === schema && end.table === table.name;
+  const relations = schemaMeta.relations.filter((r) => isThisTable(r.from) || isThisTable(r.to));
+  const outgoing = relations
+    .filter((r) => isThisTable(r.from))
+    .toSorted((a, b) => Number(a.virtualId !== null) - Number(b.virtualId !== null));
 
-  const schema = schemaMeta.name;
-  const tOverride = resolveTableOverride(schemaMeta.tableOverrides, conn.id, schema, tableName);
-  const cOverrides = resolveColumnOverrides(schemaMeta.columnOverrides, conn.id, schema, tableName);
-  const vfks = schemaMeta.virtualFks.filter((v) => vfkMatchesSource(v, conn.id, schema, tableName));
-
-  const hasSchema = conn.hasSchemas;
-
-  const table = promoteColumns(rawTable, cOverrides);
-
-  function toColumnMeta(col: ColumnInfo): ColumnMeta {
-    const o = cOverrides.find((x) => x.column === col.name);
-    const baseWidget = guessWidget(table, col);
-    let widget = (o?.widget as Widget) || (o?.options?.length ? "select" : baseWidget);
-    if (conn.engine === "mongo" && widget === "textarea") widget = "text";
-    if (conn.engine !== "mongo" && widget === "tag" && !isArrayColumn(col)) widget = "csv";
-    const realFk = table.foreignKeys.find((fk) => fk.columns.length === 1 && fk.columns[0] === col.name);
-    const realFkColumn = realFk?.referencedColumns[0];
-    const vfk = vfks.find((v) => vfkDisplayColumn(v) === col.name);
-    const vfkColumn = vfk ? vfkTargetColumn(vfk) : undefined;
-    const ref =
-      realFk && realFkColumn
-        ? {
-            connection,
-            schema: hasSchema ? realFk.referencedSchema : undefined,
-            table: realFk.referencedTable,
-            column: realFkColumn,
-          }
-        : vfk && vfkColumn
-          ? {
-              connection: vfk.toConnectionName,
-              schema: vfk.toHasSchemas ? resolveToSchema(vfk, schema) : undefined,
-              table: vfk.toTable,
-              column: vfkColumn,
-            }
-          : null;
-    const { options, optionLabels } = resolveOptions(table, col, o?.options);
+  const columns = table.columns.map((col): ColumnMeta => {
+    const link = outgoing.find((r) => r.from.columns[0] === col.name && (r.from.columns.length === 1 || r.virtualId !== null));
+    const linkConnection = link && connectionNames.get(link.to.connectionId);
     return {
       col,
-      label: o?.label || humanize(col.name),
-      widget,
-      hidden: o?.hidden ?? false,
-      hiddenInGrid: o?.hiddenInGrid ?? false,
-      showOnCard: o?.showOnCard ?? false,
-      readonly: o?.readonly ?? guessReadonly(table, col),
-      redacted: o?.redacted ?? guessRedacted(col),
-      help: o?.help ?? col.comment,
-      options,
-      optionLabels,
-      ref,
-      required: !col.nullable && col.default === null && !col.isGenerated,
+      label: col.label || humanize(col.name),
+      widget: col.widget,
+      hidden: col.hidden,
+      hiddenInGrid: col.hiddenInGrid,
+      showOnCard: col.showOnCard,
+      readonly: col.readonly,
+      redacted: col.redacted,
+      help: col.help,
+      options: col.options,
+      ref:
+        link?.to.columns[0] && linkConnection
+          ? { connection: linkConnection, schema: link.to.schema, table: link.to.table, column: link.to.columns[0] }
+          : null,
+      required: col.required,
     };
-  }
-
-  const columns: ColumnMeta[] = table.columns.map(toColumnMeta);
-
-  columns.sort((a, b) => {
-    const ao = cOverrides.find((x) => x.column === a.col.name)?.sortOrder;
-    const bo = cOverrides.find((x) => x.column === b.col.name)?.sortOrder;
-    return (ao ?? a.col.ordinal) - (bo ?? b.col.ordinal);
   });
 
-  const hasRealKey = table.primaryKey.length > 0 || table.uniqueConstraints.length > 0;
-
-  const effectiveTable = tOverride?.primaryKey?.length && !hasRealKey ? { ...table, primaryKey: tOverride.primaryKey } : table;
-
   return {
-    connection,
+    connection: conn.name,
     connectionId: conn.id,
     engine: conn.engine,
-    schema: hasSchema ? schema : undefined,
-    resolvedSchema: schema,
-    table: effectiveTable,
-    label: tOverride?.label || humanize(tableName),
+    schema,
+    table,
+    label: table.label || humanize(table.name),
     isView: table.kind === "view",
     writable: conn.canWrite && table.kind !== "view",
     columns,
-    hasRealKey,
-    displayColumn: tOverride?.displayColumn || guessDisplayColumn(table),
-    tableOverride: tOverride,
-    virtualFks: vfks,
-    updatedAtColumn: findUpdatedAtColumn(table.columns),
+    hasRealKey: table.hasRealKey,
+    displayColumn: table.displayColumn,
+    relations,
+    connectionNames,
+    updatedAtColumn: table.updatedAtColumn,
   };
 }
 
-export function useSchemaMeta(connection: string | undefined, schema: string | undefined) {
+export function useSchemaMeta(connection: string | undefined, requestedSchema: string | null | undefined) {
+  const schema = requestedSchema || null;
   const {
     data: schemaMeta,
     isLoading,
     error,
-  } = useQuery<SchemaDetail>({
+  } = useQuery<CatalogResponse>({
     queryKey: schemaMetaKey(connection, schema),
     queryFn: ({ signal }) =>
-      request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection!)}`, {
+      request<CatalogResponse>(`/api/catalog/${encodeURIComponent(connection!)}`, {
         params: { schema },
         signal,
       }),
@@ -185,16 +137,33 @@ export function useSchemaMeta(connection: string | undefined, schema: string | u
   return { schemaMeta, isLoading, error };
 }
 
-export function useTableMeta(connection: string | undefined, schema: string | undefined, table: string | undefined) {
+export function useTableDetail(meta: TableMeta | null | undefined) {
+  const { data, isLoading, error } = useQuery<TableInfo>({
+    queryKey: tableDetailKey(meta?.connection ?? "", meta?.schema ?? null, meta?.table.name ?? ""),
+    queryFn: ({ signal }) =>
+      request<TableInfo>(`/api/catalog/${encodeURIComponent(meta!.connection)}/table`, {
+        params: { schema: meta!.schema, table: meta!.table.name },
+        signal,
+      }),
+    enabled: !!meta,
+    staleTime: config.SCHEMA_META_STALE_TIME,
+  });
+  return { detail: data, isLoading, error };
+}
+
+export function useTableMeta(connection: string | undefined, schema: string | null | undefined, table: string | undefined) {
   const { connection: conn, isLoading: connLoading } = useConnection(connection);
   const { schemaMeta, isLoading, error } = useSchemaMeta(connection, schema);
+  const otherNames = useConnectionNames(
+    [...new Set(schemaMeta?.relations.flatMap((r) => [r.from.connectionId, r.to.connectionId]) ?? [])].filter((id) => id !== conn?.id),
+  );
 
   const meta = useMemo(() => {
     if (!conn || !table || !schemaMeta) return null;
     const tableInfo = schemaMeta.tables.find((t) => t.name === table);
     if (!tableInfo) return null;
-    return buildTableMeta(conn, schemaMeta, table, tableInfo);
-  }, [conn, table, schemaMeta]);
+    return buildTableMeta(conn, schemaMeta, tableInfo, otherNames);
+  }, [conn, table, schemaMeta, otherNames]);
 
   return { meta, connection: conn, schemaMeta, isLoading: isLoading || connLoading, error };
 }
@@ -210,7 +179,7 @@ const INTERVAL_SUFFIX: Record<string, string> = {
   milliseconds: "ms",
 };
 
-export function formatCell(value: unknown, widget?: Widget, optionLabels?: Record<string, string> | null): CellDisplay {
+export function formatCell(value: unknown, widget?: Widget, options?: ColumnOptionEntry[] | null): CellDisplay {
   if (value === null || value === undefined) return { text: "∅", muted: true, icon: <NullValue /> };
 
   if (widget === "markdown") {
@@ -338,9 +307,8 @@ export function formatCell(value: unknown, widget?: Widget, optionLabels?: Recor
       ),
     };
   }
-  if (widget === "select" && optionLabels?.[String(value)]) {
-    return { text: optionLabels[String(value)] ?? String(value), muted: false };
-  }
+  const optionText = widget === "select" ? optionLabelFor(options ?? null, String(value)) : null;
+  if (optionText) return { text: optionText, muted: false };
   if (isBooleanField(widget, value)) {
     const truthy = typeof value === "boolean" ? value : toBoolean(value);
     return { text: String(truthy), muted: !truthy, icon: <BooleanValue value={truthy} /> };

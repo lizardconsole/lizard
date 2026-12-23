@@ -91,7 +91,7 @@ export interface OptionsColumn {
 interface ColumnOptionsDialogProps {
   column: OptionsColumn | null;
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   onOpenChange(open: boolean): void;
   onChange(options: ColumnOptionEntry[]): void;

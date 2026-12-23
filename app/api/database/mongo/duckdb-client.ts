@@ -1,9 +1,8 @@
 import type { DuckDBConnection } from "@duckdb/node-api";
-import type { ConnectionConfig, AbortOptions } from "@/lib/types";
+import { sqlSchema, type ConnectionConfig, type AbortOptions } from "@/lib/types";
 import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { withTimeout } from "@/lib/timeout";
-import { getDriver } from "@/app/api/database/registry";
 import { ident } from "@/lib/database/query";
 import { DUCKDB_TARGET, assertAllowedOnServer, openServerSession, readAll } from "@/lib/federation/duckdb-runtime";
 import { attachConnections } from "@/lib/federation/duckdb";
@@ -53,7 +52,7 @@ export class MongoDuckdbClient implements DBClient {
     outer: AbortSignal,
     remote: boolean,
   ) {
-    const schema = getDriver(this.conn.engine).defaultSchema(this.conn);
+    const schema = sqlSchema(this.conn, null);
     const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT)]);
     const detach = bindAbort(signal, () => {
       try {

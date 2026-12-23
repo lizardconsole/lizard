@@ -24,7 +24,7 @@ import {
 
 export interface RefTarget {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   column: string;
 }

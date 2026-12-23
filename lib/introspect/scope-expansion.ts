@@ -1,13 +1,14 @@
 import { getConnection } from "@/lib/metadata/store";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
 import { connectionToDbml } from "@/lib/introspect/dbml";
-import type { Catalog, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
+import type { Catalog, ConnectionCatalog, ConnectionConfig, SchemaTable } from "@/lib/types";
 import type { FoundTable } from "@/app/api/ai/catalog-text";
 import type { TableRef } from "@/app/api/ai/tools/describe-table";
+import { qualifiedName } from "@/lib/utils";
 
 interface ResolvedTable {
   connection: string;
-  table: TableInfo;
+  table: SchemaTable;
 }
 
 export interface ScopeOptions {
@@ -41,7 +42,7 @@ export class OnDemandCatalog {
     return idx.byName.get(idOrName) ?? (idx.nameById.has(idOrName) ? idx.byName.get(idx.nameById.get(idOrName)!) : undefined);
   }
 
-  async findTable(connection: string, schema: string, table: string): Promise<FoundTable | null> {
+  async findTable(connection: string, schema: string | null, table: string): Promise<FoundTable | null> {
     const conn = this.getConnectionCatalog(connection);
     if (!conn) return null;
     const t = findTableIn(conn, schema, table);
@@ -69,7 +70,7 @@ export class OnDemandCatalog {
       if (!found) {
         missing.push(
           this.getConnectionCatalog(connection)
-            ? `// no such table: ${connection}.${schema}.${table}`
+            ? `// no such table: ${qualifiedName(connection, schema, table)}`
             : `// connection "${connection}" is not in the selected scope — select it to query it`,
         );
         continue;

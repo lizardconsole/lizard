@@ -1,6 +1,8 @@
 import { tool } from "ai";
 import { z } from "zod";
-import type { Catalog, TableInfo } from "@/lib/types";
+import type { Catalog, SchemaTable } from "@/lib/types";
+import { optional } from "@/lib/zod";
+import { qualifiedName } from "@/lib/utils";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { connectionToDbml, schema2prompt } from "@/lib/introspect/dbml";
 import { cached, hashKey } from "@/lib/cache";
@@ -17,13 +19,13 @@ import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 export interface TableRef {
   connection: string;
-  schema: string;
+  schema: string | null;
   table: string;
 }
 
 interface ResolvedTable {
   connection: string;
-  table: TableInfo;
+  table: SchemaTable;
 }
 
 export function describeTable(catalog: Catalog, tables: TableRef[]): string {
@@ -32,7 +34,7 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
   for (const { connection, schema, table } of tables) {
     const found = findTable(catalog, connection, schema, table);
     if (found) resolved.push({ connection, table: found.table });
-    else missing.push(`// no such table: ${connection}.${schema}.${table}`);
+    else missing.push(`// no such table: ${qualifiedName(connection, schema, table)}`);
   }
 
   const blocks = Map.groupBy(resolved, (r) => r.connection)
@@ -49,7 +51,11 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
 
 export type OverviewCovers = (ref: TableRef) => boolean;
 
-const tableRefSchema = z.object({ connection: z.string(), schema: z.string(), table: z.string() });
+export const tableRefSchema = z.object({ connection: z.string(), schema: optional(z.string()), table: z.string() });
+
+export function toTableRef(input: z.infer<typeof tableRefSchema>): TableRef {
+  return { ...input, schema: input.schema ?? null };
+}
 
 const SQL_DESCRIPTION =
   "Full DBML definition (columns, types, pk/unique/not-null, indexes, refs) for one or more tables — pass every table you need in one call rather than one at a time.";
@@ -57,7 +63,7 @@ const SQL_DESCRIPTION =
 const MONGO_DESCRIPTION = `DBML definition of one or more MongoDB collections including their NESTED fields (dotted paths, array elements as items[].field), sampled from real documents — the schema above lists top-level fields only. depth = levels of nested objects/arrays to expand (default ${FIELD_TREE_DEFAULT_DEPTH}, max ${FIELD_TREE_MAX_DEPTH}); raise it only where a note says more fields are below. Pass every collection you need in one call.`;
 
 function coveredPointer(ref: TableRef): string {
-  return `// ${ref.connection}.${ref.schema}.${ref.table} — definition already shown in full in the schema above; it lists columns and types only, so use preview_data for actual stored values`;
+  return `// ${qualifiedName(ref.connection, ref.schema, ref.table)} — definition already shown in full in the schema above; it lists columns and types only, so use preview_data for actual stored values`;
 }
 
 async function describeSql(catalog: Catalog | OnDemandCatalog, refs: TableRef[], covers: OverviewCovers | undefined): Promise<string> {
@@ -100,7 +106,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
     return tool({
       description: SQL_DESCRIPTION,
       inputSchema: z.object({ tables: z.array(tableRefSchema).min(1) }),
-      execute: ({ tables }) => describeSql(catalog, tables, covers),
+      execute: ({ tables }) => describeSql(catalog, tables.map(toTableRef), covers),
       toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
     });
   }
@@ -110,7 +116,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
       tables: z.array(tableRefSchema).min(1),
       depth: z.number().int().min(1).max(FIELD_TREE_MAX_DEPTH).optional(),
     }),
-    execute: ({ tables, depth }) => describeCollections(catalog, tables, depth ?? FIELD_TREE_DEFAULT_DEPTH),
+    execute: ({ tables, depth }) => describeCollections(catalog, tables.map(toTableRef), depth ?? FIELD_TREE_DEFAULT_DEPTH),
     toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
   });
 }
@@ -120,7 +126,7 @@ interface DescribeTableLabelInput {
 }
 
 export function describeTableLabel(input: DescribeTableLabelInput): string {
-  const names = (input?.tables ?? []).map((t) => `${t.connection}.${t.schema}.${t.table}`);
+  const names = (input?.tables ?? []).map((t) => qualifiedName(t.connection, t.schema, t.table));
   return `Reading ${names.join(", ")}`;
 }
 

@@ -8,9 +8,11 @@ export interface MappedError {
 export interface Dialect {
   readonly engine: DbEngine;
 
-  quoteIdent(name: string): string;
+  ident(name: string): string;
 
-  tableRef(catalog: string, schema: string, table: string): string;
+  quote(text: string): string;
+
+  tableRef(catalog: string, schema: string | null, table: string): string;
 
   placeholder(i: number): string;
 
@@ -40,8 +42,6 @@ export interface Driver {
   readonly dialect: Dialect | null;
 
   introspect(conn: ConnectionConfig): Promise<ConnectionCatalog>;
-
-  defaultSchema(conn: ConnectionConfig): string;
 }
 
 export class EngineNotSupportedError extends Error {

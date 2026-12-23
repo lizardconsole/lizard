@@ -8,7 +8,7 @@ export interface IndexDoctorPanelRef {
 }
 
 export interface IndexSuggestion {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
   name: string;
@@ -19,7 +19,7 @@ export interface IndexSuggestion {
 }
 
 export interface CoveredIndexSuggestion {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
   existingIndex: string;
@@ -50,7 +50,7 @@ export type IndexDoctorEvent =
   | { type: "done" };
 
 export interface IndexToApply {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
 }

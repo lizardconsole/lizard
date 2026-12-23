@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: Params) {
     const { connection, table } = await params;
     await permission.connection(connection, "read");
     const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
+    const schema = url.searchParams.get("schema");
     const pkParam = url.searchParams.get("pk");
     const revisions = pkParam
       ? await listHistoryForRow(connection, schema, table, JSON.parse(pkParam), { signal: req.signal })

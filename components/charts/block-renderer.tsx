@@ -33,7 +33,7 @@ function useRowLink(spec: BlockSpec, connections: string[], result: QueryResult)
     router.push(
       recordHref({
         connection: linkTo.connection,
-        schema: linkTo.schema ?? undefined,
+        schema: linkTo.schema ?? null,
         table: linkTo.table,
         params: { pk: JSON.stringify({ [linkTo.keyColumn]: row[linkTo.keyField] }) },
       }),

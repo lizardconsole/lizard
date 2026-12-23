@@ -39,6 +39,10 @@ export const connectionSchema = connectionBaseSchema.transform((c) => ({
   tags: c.tags ?? [],
 }));
 
+export function allowedSchemaList(schemas: string[] | null | undefined): string[] | null {
+  return schemas?.length ? schemas : null;
+}
+
 export function redact(c: ConnectionConfig) {
   return { ...c, readPassword: undefined, writePassword: undefined, hasWrite: !c.readOnly };
 }

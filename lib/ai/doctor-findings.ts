@@ -1,10 +1,10 @@
-import type { DoctorRelationshipFinding, DoctorTableFinding, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
-import { dbmlTableKey } from "@/lib/introspect/dbml";
+import type { DoctorRelationshipFinding, DoctorTableFinding, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import type { TableIndex } from "./doctor-batches";
 
 export interface RawTableFinding {
-  schema: string;
+  schema: string | null;
   table: string;
   label: string;
   tags: string[];
@@ -17,9 +17,9 @@ export interface RawPair {
 }
 
 export interface RawRelationshipFinding {
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: RawPair[];
   label: string | null;
@@ -66,7 +66,7 @@ export class DoctorFindings {
     for (const finding of raw) {
       const table = this.index.get(finding.schema, finding.table);
       if (!table) continue;
-      const key = dbmlTableKey(table.schema, table.name);
+      const key = qualifiedName(table.schema, table.name);
       if (this.seenTables.has(key)) continue;
 
       const label = clean(finding.label, MAX_LABEL_LENGTH);
@@ -102,7 +102,7 @@ export class DoctorFindings {
       if (this.declaredAsForeignKey(from, to, pairs)) continue;
       if (this.declaredAsVirtualFk(from, to, pairs)) continue;
 
-      const key = `${dbmlTableKey(from.schema, from.name)}|${dbmlTableKey(to.schema, to.name)}|${pairKey(pairs)}`;
+      const key = `${qualifiedName(from.schema, from.name)}|${qualifiedName(to.schema, to.name)}|${pairKey(pairs)}`;
       if (this.seenRelationships.has(key)) continue;
       this.seenRelationships.add(key);
 
@@ -140,7 +140,7 @@ export class DoctorFindings {
     return out;
   }
 
-  private validPairs(from: TableInfo, to: TableInfo, pairs: RawPair[]): RawPair[] {
+  private validPairs(from: SchemaTable, to: SchemaTable, pairs: RawPair[]): RawPair[] {
     const fromColumns = new Set(from.columns.map((c) => c.name));
     const toColumns = new Set(to.columns.map((c) => c.name));
     const out: RawPair[] = [];
@@ -156,14 +156,14 @@ export class DoctorFindings {
     return out;
   }
 
-  private declaredAsForeignKey(from: TableInfo, to: TableInfo, pairs: RawPair[]): boolean {
+  private declaredAsForeignKey(from: SchemaTable, to: SchemaTable, pairs: RawPair[]): boolean {
     const columns = pairs.map((p) => p.from);
     return from.foreignKeys.some(
       (fk) => fk.referencedSchema === to.schema && fk.referencedTable === to.name && sameColumns(fk.columns, columns),
     );
   }
 
-  private declaredAsVirtualFk(from: TableInfo, to: TableInfo, pairs: RawPair[]): boolean {
+  private declaredAsVirtualFk(from: SchemaTable, to: SchemaTable, pairs: RawPair[]): boolean {
     const key = pairKey(pairs);
     return this.options.virtualFks.some(
       (v) =>

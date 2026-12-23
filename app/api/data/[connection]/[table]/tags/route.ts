@@ -11,11 +11,11 @@ export async function GET(req: Request, { params }: Params) {
     const { connection, table } = await params;
     await permission.connection(connection, "read");
     const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
+    const schema = url.searchParams.get("schema");
     const column = url.searchParams.get("column");
     if (!column) return fail(new Error("column query param is required"));
     const q = url.searchParams.get("q") ?? "";
-    const options = await cachedDistinctValues(connection, table, ["column-tags", schema ?? null, column, q], () =>
+    const options = await cachedDistinctValues(connection, table, ["column-tags", schema, column, q], () =>
       distinctColumnValues(connection, schema, table, column, q, { signal: req.signal }),
     );
     return ok(options);

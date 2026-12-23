@@ -20,7 +20,7 @@ const CREATE_PREFIX = "__create__:";
 
 interface TagInputProps {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   column: string;
   value: string[];

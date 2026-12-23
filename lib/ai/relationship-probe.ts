@@ -2,9 +2,9 @@ import type { Dialect } from "@/app/api/database/driver";
 import type { RelationshipPair, RelationshipSample } from "@/lib/types";
 
 export interface ProbeTarget {
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: RelationshipPair[];
 }
@@ -18,10 +18,10 @@ export function probeSql(dialect: Dialect, catalog: string, target: ProbeTarget,
   const source = dialect.tableRef(catalog, target.fromSchema, target.fromTable);
   const destination = dialect.tableRef(catalog, target.toSchema, target.toTable);
 
-  const alias = (i: number) => dialect.quoteIdent(`c${i}`);
-  const projection = target.pairs.map((p, i) => `${dialect.quoteIdent(p.from)} AS ${alias(i)}`).join(", ");
-  const notNull = target.pairs.map((p) => `${dialect.quoteIdent(p.from)} IS NOT NULL`).join(" AND ");
-  const on = target.pairs.map((p, i) => `t.${dialect.quoteIdent(p.to)} = s.${alias(i)}`).join(" AND ");
+  const alias = (i: number) => dialect.ident(`c${i}`);
+  const projection = target.pairs.map((p, i) => `${dialect.ident(p.from)} AS ${alias(i)}`).join(", ");
+  const notNull = target.pairs.map((p) => `${dialect.ident(p.from)} IS NOT NULL`).join(" AND ");
+  const on = target.pairs.map((p, i) => `t.${dialect.ident(p.to)} = s.${alias(i)}`).join(" AND ");
 
   const sql = `SELECT count(*) AS sampled,
        sum(CASE WHEN EXISTS (SELECT 1 FROM ${destination} t WHERE ${on}) THEN 1 ELSE 0 END) AS matched

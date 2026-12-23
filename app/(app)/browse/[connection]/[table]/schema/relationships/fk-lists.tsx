@@ -1,10 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
 import Link from "next/link";
-import type { ForeignKeyInfo, TableInfo, VirtualFk, ResolvedVirtualFk } from "@/lib/types";
-import { SAME_SCHEMA, isPattern, incomingVirtualForeignKeys } from "@/lib/introspect/virtual-fk";
-import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
+import type { CatalogTable, Relation, RelationEnd, VirtualFk } from "@/lib/types";
+import { SAME_SCHEMA, isPattern } from "@/lib/introspect/virtual-fk";
+import { qualifiedName } from "@/lib/utils";
 import { schemaHref } from "@/components/browse/hooks";
 import { Button } from "@/components/ui/button";
 import { useFilterQuery, matchesFilter, FILTER_THRESHOLD, FilterInput } from "../filter-input";
@@ -36,10 +35,10 @@ import {
 } from "lucide-react";
 
 interface ForeignKeyListsProps {
-  table: TableInfo;
-  schemaTables: TableInfo[];
+  table: CatalogTable;
+  schema: string | null;
+  relations: Relation[];
   virtualFks: VirtualFk[];
-  allVirtualFks: ResolvedVirtualFk[];
   connectionId: string;
   resolveConnectionName(id: string): string;
   connection: string | undefined;
@@ -51,18 +50,11 @@ interface ForeignKeyListsProps {
   editingId?: string | null;
 }
 
-type IncomingEntry = { kind: "real"; fk: ForeignKeyInfo } | { kind: "virtual"; vfk: VirtualFk };
-
-interface IncomingItem {
-  fromTable: string;
-  entry: IncomingEntry;
-}
-
 export function ForeignKeyLists({
+  schema: ownSchema,
   table,
-  schemaTables,
+  relations,
   virtualFks,
-  allVirtualFks,
   connectionId,
   resolveConnectionName,
   connection,
@@ -75,61 +67,53 @@ export function ForeignKeyLists({
 }: ForeignKeyListsProps) {
   const [filter, setFilter] = useFilterQuery();
 
-  const incomingFks = useMemo(() => incomingForeignKeys(table, schemaTables), [table, schemaTables]);
-  const incomingVfks = useMemo(
-    () => incomingVirtualForeignKeys(allVirtualFks, connectionId, table.schema, table.name, schemaTables),
-    [allVirtualFks, connectionId, table.schema, table.name, schemaTables],
-  );
-  const incomingCount = incomingFks.length + incomingVfks.length;
+  const isThisTable = (end: RelationEnd) => end.connectionId === connectionId && end.schema === ownSchema && end.table === table.name;
+  const outgoing = relations.filter((r) => isThisTable(r.from) && r.virtualId === null);
+  const incoming = relations.filter((r) => isThisTable(r.to) && !isThisTable(r.from));
 
-  const incomingGroups = useMemo(() => {
-    const incoming: IncomingItem[] = [
-      ...incomingFks.map(({ fromTable, fk }) => ({ fromTable, entry: { kind: "real" as const, fk } })),
-      ...incomingVfks.map(({ fromTable, vfk }) => ({ fromTable, entry: { kind: "virtual" as const, vfk } })),
-    ];
-    return Map.groupBy(incoming, (i) => i.fromTable)
-      .entries()
-      .map(([fromTable, items]) => ({ fromTable, entries: items.map((i) => i.entry) }))
-      .toArray()
-      .toSorted((a, b) => a.fromTable.localeCompare(b.fromTable));
-  }, [incomingFks, incomingVfks]);
+  const incomingGroups = Map.groupBy(incoming, (r) => qualifiedName(r.from.connectionId, r.from.schema, r.from.table))
+    .values()
+    .map((entries) => ({ from: entries[0]!.from, entries }))
+    .toArray()
+    .toSorted((a, b) => a.from.table.localeCompare(b.from.table));
 
   const visibleGroups = incomingGroups.filter(
-    (g) =>
-      matchesFilter(filter, g.fromTable) ||
-      g.entries.some((e) =>
-        e.kind === "real" ? e.fk.columns.some((c) => matchesFilter(filter, c)) : e.vfk.pairs.some((p) => matchesFilter(filter, p.from)),
-      ),
+    (g) => matchesFilter(filter, g.from.table) || g.entries.some((r) => r.from.columns.some((c) => matchesFilter(filter, c))),
   );
 
   const pk = table.primaryKey.length === 1 ? table.primaryKey[0] : null;
 
-  function tableLink(schema: string, name: string, conn?: string) {
-    return <TableRef connection={conn ?? connection} schema={schema} table={name} showSchema={schema !== table.schema} />;
+  function tableLink(schema: string | null, name: string, conn?: string) {
+    return <TableRef connection={conn ?? connection} schema={schema} table={name} showSchema={schema !== ownSchema} />;
   }
 
-  const nothingAtAll = virtualFks.length === 0 && !saving && table.foreignKeys.length === 0 && incomingGroups.length === 0;
+  function endLink(end: RelationEnd) {
+    const other = end.connectionId !== connectionId;
+    return (
+      <span className="min-w-0">
+        {other && <span className="code text-[11.5px] text-muted-foreground-faint">{resolveConnectionName(end.connectionId)}.</span>}
+        {tableLink(end.schema, end.table, other ? resolveConnectionName(end.connectionId) : undefined)}
+      </span>
+    );
+  }
+
+  const nothingAtAll = virtualFks.length === 0 && !saving && outgoing.length === 0 && incomingGroups.length === 0;
 
   return (
     <div className="space-y-5">
-      {table.foreignKeys.length > 0 && (
+      {outgoing.length > 0 && (
         <section>
-          <SectionHeader
-            icon={Upload}
-            label="References"
-            count={table.foreignKeys.length}
-            hint={`Columns on ${table.name} pointing at another table`}
-          />
+          <SectionHeader icon={Upload} label="References" count={outgoing.length} hint={`Columns on ${table.name} pointing at another table`} />
           <CardGrid>
-            {table.foreignKeys.map((fk) => (
-              <Row key={fk.constraintName} title={fk.constraintName}>
+            {outgoing.map((r) => (
+              <Row key={r.id} title={r.name ?? ""}>
                 <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                   <Link2 className="size-3 shrink-0 text-muted-foreground-faint" />
-                  <Col>{fk.columns.join(", ")}</Col>
+                  <Col>{r.from.columns.join(", ")}</Col>
                   <Arrow />
                   <span className="min-w-0">
-                    {tableLink(fk.referencedSchema, fk.referencedTable)}
-                    <span className="code text-muted-foreground-faint">.{fk.referencedColumns.join(", ")}</span>
+                    {endLink(r.to)}
+                    <span className="code text-muted-foreground-faint">.{r.to.columns.join(", ")}</span>
                   </span>
                 </div>
               </Row>
@@ -145,7 +129,7 @@ export function ForeignKeyLists({
               className="mb-0 min-w-0"
               icon={Download}
               label="Referenced by"
-              count={incomingCount}
+              count={incoming.length}
               hint={`From ${incomingGroups.length} ${incomingGroups.length === 1 ? "table" : "tables"}, pointing at ${table.name}${pk ? `.${pk}` : ""}`}
             />
             {incomingGroups.length > FILTER_THRESHOLD && (
@@ -162,37 +146,26 @@ export function ForeignKeyLists({
           ) : (
             <CardGrid>
               {visibleGroups.map((g) => (
-                <Row key={g.fromTable}>
+                <Row key={qualifiedName(g.from.connectionId, g.from.schema, g.from.table)}>
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <Table2 className="size-3 shrink-0 text-muted-foreground-faint" />
-                      {tableLink(table.schema, g.fromTable)}
+                      {endLink(g.from)}
                       {g.entries.length > 1 && <span className="text-[11px] text-muted-foreground-faint">×{g.entries.length}</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-1 mt-1 pl-4.5">
                       <CornerDownRight className="size-3 shrink-0 -ml-4.5 text-muted-foreground-faint" />
-                      {g.entries.map((entry) =>
-                        entry.kind === "real" ? (
-                          <span key={entry.fk.constraintName} className="tag code" title={entry.fk.constraintName}>
-                            {entry.fk.columns.join(", ")}
-                            {!(pk && entry.fk.referencedColumns.length === 1 && entry.fk.referencedColumns[0] === pk) && (
-                              <> → {entry.fk.referencedColumns.join(", ")}</>
-                            )}
-                          </span>
-                        ) : (
-                          <span
-                            key={entry.vfk.id}
-                            className="tag code inline-flex items-center gap-1"
-                            title={entry.vfk.label ? `${entry.vfk.label} (virtual)` : "Virtual relationship"}
-                          >
-                            <Sparkles className="size-2.5 shrink-0 text-muted-foreground-faint" />
-                            {entry.vfk.pairs.map((p) => p.from).join(", ")}
-                            {!(pk && entry.vfk.pairs.length === 1 && entry.vfk.pairs[0]!.to === pk) && (
-                              <> → {entry.vfk.pairs.map((p) => p.to).join(", ")}</>
-                            )}
-                          </span>
-                        ),
-                      )}
+                      {g.entries.map((r) => (
+                        <span
+                          key={r.id}
+                          className="tag code inline-flex items-center gap-1"
+                          title={r.virtualId ? (r.name ? `${r.name} (virtual)` : "Virtual relationship") : (r.name ?? undefined)}
+                        >
+                          {r.virtualId && <Sparkles className="size-2.5 shrink-0 text-muted-foreground-faint" />}
+                          {r.from.columns.join(", ")}
+                          {!(pk && r.to.columns.length === 1 && r.to.columns[0] === pk) && <> → {r.to.columns.join(", ")}</>}
+                        </span>
+                      ))}
                     </div>
                   </div>
                 </Row>
@@ -304,7 +277,7 @@ export function ForeignKeyLists({
         <EmptyState
           icon={Link2}
           title="No relationships"
-          description={`Nothing in ${table.schema} points at ${table.name}, and it points at nothing. You can define a virtual relationship if the database is missing a foreign key it should have.`}
+          description={`Nothing in ${qualifiedName(ownSchema) || "this connection"} points at ${table.name}, and it points at nothing. You can define a virtual relationship if the database is missing a foreign key it should have.`}
           action={
             addHref && (
               <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={addHref} />}>
@@ -377,7 +350,7 @@ function Arrow() {
 
 interface TableRefProps {
   connection: string | undefined;
-  schema: string;
+  schema: string | null;
   table: string;
   showSchema: boolean;
 }
@@ -385,7 +358,7 @@ interface TableRefProps {
 function TableRef({ connection, schema, table, showSchema }: TableRefProps) {
   const label = (
     <>
-      {showSchema && schema !== SAME_SCHEMA && <span className="text-muted-foreground-faint">{schema}.</span>}
+      {showSchema && schema && schema !== SAME_SCHEMA && <span className="text-muted-foreground-faint">{schema}.</span>}
       {table}
     </>
   );

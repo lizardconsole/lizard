@@ -58,7 +58,7 @@ function fileConnection(id: string, key: string, database: string, options: stri
   };
 }
 
-function widgetOverride(connectionId: string, schema: string, table: string, column: string, widget: string): ColumnOverride {
+function widgetOverride(connectionId: string, schema: string | null, table: string, column: string, widget: string): ColumnOverride {
   return {
     id: `${table}.${column}`,
     connectionId,
@@ -223,8 +223,8 @@ describe("duckdb file connections", () => {
   it("casts xlsx columns that have a typed widget, converting excel serial dates", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     await changeOverrides("xlsx", [
-      widgetOverride("xlsx", "main", "Sheet 1", "id", "number"),
-      widgetOverride("xlsx", "main", "Sheet 1", "joined", "date"),
+      widgetOverride("xlsx", null, "Sheet 1", "id", "number"),
+      widgetOverride("xlsx", null, "Sheet 1", "joined", "date"),
     ]);
     const res = await query(conn, `SELECT id, joined FROM "Sheet 1" ORDER BY id`);
     expect(res.rows).toEqual([

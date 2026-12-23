@@ -14,15 +14,15 @@ export function publish(topic: string, event: LiveEvent): void {
   bus.dispatch(new CustomEvent(topic, { detail: event }));
 }
 
-export function rowTopic(connectionId: string, schema: string, table: string): string {
+export function rowTopic(connectionId: string, schema: string | null, table: string): string {
   return JSON.stringify(["row", connectionId, schema, table]);
 }
 
-export function commentTopic(connectionId: string, schema: string, table: string, pkKey: string): string {
+export function commentTopic(connectionId: string, schema: string | null, table: string, pkKey: string): string {
   return JSON.stringify(["comment", connectionId, schema, table, pkKey]);
 }
 
-export function publishRowEvent(connectionId: string, schema: string, table: string, event: LiveRowEvent): void {
+export function publishRowEvent(connectionId: string, schema: string | null, table: string, event: LiveRowEvent): void {
   invalidateDistinctValues(connectionId, table);
   publish(rowTopic(connectionId, schema, table), event);
 }

@@ -85,7 +85,7 @@ export type AiDashboardOutlineEvent = AiAgentEvent<never> | { type: "outline"; o
 export type AiDashboardPanelEvent = AiAgentEvent<never> | { type: "panel"; panel: GeneratedPanel };
 
 export interface DoctorTableFinding {
-  schema: string;
+  schema: string | null;
   table: string;
   label: string;
   tags: string[];
@@ -103,9 +103,9 @@ export interface RelationshipSample {
 }
 
 export interface DoctorRelationshipFinding {
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: RelationshipPair[];
   label: string | null;

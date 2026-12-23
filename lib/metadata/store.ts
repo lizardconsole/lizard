@@ -287,14 +287,16 @@ export async function deleteConnection(id: string): Promise<void> {
   connectionChanged(id);
 }
 
+const SELECT_VIRTUAL_FKS = "SELECT * FROM virtual_fks";
+
 function mapVirtualFkRow(r: Row): VirtualFk {
   return {
     id: r.id as string,
     fromConnection: r.from_connection as string,
-    fromSchema: r.from_schema as string,
+    fromSchema: (r.from_schema as string) || null,
     fromTable: r.from_table as string,
     toConnection: r.to_connection as string,
-    toSchema: r.to_schema as string,
+    toSchema: (r.to_schema as string) || null,
     toTable: r.to_table as string,
     pairs: JSON.parse((r.pairs as string) || "[]"),
     constants: JSON.parse((r.constants as string) || "[]"),
@@ -303,18 +305,23 @@ function mapVirtualFkRow(r: Row): VirtualFk {
   };
 }
 
-export async function listVirtualFks(): Promise<VirtualFk[]> {
-  const rows = await statement("SELECT * FROM virtual_fks").all();
-  return rows.map(mapVirtualFkRow);
-}
-
 export async function getVirtualFk(id: string): Promise<VirtualFk | null> {
-  const row = await statement("SELECT * FROM virtual_fks WHERE id = ?").get(id);
+  const row = await statement(`${SELECT_VIRTUAL_FKS} WHERE id = ?`).get(id);
   return row ? mapVirtualFkRow(row) : null;
 }
 
 export async function listVirtualFksForConnection(connectionId: string): Promise<VirtualFk[]> {
-  const rows = await statement("SELECT * FROM virtual_fks WHERE from_connection = ? OR to_connection = ?").all(connectionId, connectionId);
+  const rows = await statement(`${SELECT_VIRTUAL_FKS} WHERE from_connection = ? OR to_connection = ?`).all(connectionId, connectionId);
+  return rows.map(mapVirtualFkRow);
+}
+
+export async function listVirtualFksForConnections(connectionIds: string[]): Promise<VirtualFk[]> {
+  if (connectionIds.length === 0) return [];
+  const list = placeholders(connectionIds.length);
+  const rows = await statement(`${SELECT_VIRTUAL_FKS} WHERE from_connection IN (${list}) OR to_connection IN (${list})`).all(
+    ...connectionIds,
+    ...connectionIds,
+  );
   return rows.map(mapVirtualFkRow);
 }
 
@@ -326,10 +333,10 @@ export async function addVirtualFk(fk: Omit<VirtualFk, "id">): Promise<VirtualFk
   ).run(
     id,
     fk.fromConnection,
-    fk.fromSchema,
+    fk.fromSchema ?? "",
     fk.fromTable,
     fk.toConnection,
-    fk.toSchema,
+    fk.toSchema ?? "",
     fk.toTable,
     JSON.stringify(fk.pairs),
     JSON.stringify(fk.constants),
@@ -348,10 +355,10 @@ export async function updateVirtualFk(id: string, fk: Omit<VirtualFk, "id">): Pr
       WHERE id = ?`,
   ).run(
     fk.fromConnection,
-    fk.fromSchema,
+    fk.fromSchema ?? "",
     fk.fromTable,
     fk.toConnection,
-    fk.toSchema,
+    fk.toSchema ?? "",
     fk.toTable,
     JSON.stringify(fk.pairs),
     JSON.stringify(fk.constants),
@@ -379,7 +386,7 @@ function parseJsonColumn<T>(raw: unknown): T | null {
 function mapTableOverrideRow(r: Row, tagNames: Map<number, string>): TableOverride {
   return {
     connectionId: r.connection_id as string,
-    schema: r.schema_name as string,
+    schema: (r.schema_name as string) || null,
     table: r.table_name as string,
     hidden: !!r.hidden,
     displayColumn: (r.display_column as string) || null,
@@ -393,20 +400,14 @@ function mapTableOverrideRow(r: Row, tagNames: Map<number, string>): TableOverri
   };
 }
 
-export async function getTableOverride(connectionId: string, schema: string, table: string): Promise<TableOverride | null> {
+export async function getTableOverride(connectionId: string, schema: string | null, table: string): Promise<TableOverride | null> {
   const r = await statement("SELECT * FROM table_overrides WHERE connection_id=? AND schema_name=? AND table_name=?").get(
     connectionId,
-    schema,
+    schema ?? "",
     table,
   );
   if (!r) return null;
   return mapTableOverrideRow(r, await tagNameById());
-}
-
-export async function listTableOverrides(): Promise<TableOverride[]> {
-  const rows = await statement("SELECT * FROM table_overrides").all();
-  const tagNames = await tagNameById();
-  return rows.map((r) => mapTableOverrideRow(r, tagNames));
 }
 
 export const listTableOverridesForConnection = memo(async (connectionId: string): Promise<TableOverride[]> => {
@@ -428,7 +429,7 @@ export async function setTableOverride(o: TableOverride): Promise<void> {
                      tag_ids=excluded.tag_ids`,
   ).run(
     o.connectionId,
-    o.schema,
+    o.schema ?? "",
     o.table,
     o.hidden ? 1 : 0,
     o.displayColumn ?? null,
@@ -449,7 +450,7 @@ function mapColumnOverrideRow(r: Row): ColumnOverride {
   return {
     id: r.id as string,
     connectionId: r.connection_id as string,
-    schema: r.schema_name as string,
+    schema: (r.schema_name as string) || null,
     table: r.table_name as string,
     column: r.column_name as string,
     label: (r.label as string) || null,
@@ -485,17 +486,12 @@ function noticeColumnOverrideChange(connectionId: string): void {
   }
 }
 
-export async function listColumnOverrides(): Promise<ColumnOverride[]> {
-  const rows = await statement("SELECT * FROM column_overrides").all();
-  return rows.map(mapColumnOverrideRow);
-}
-
 export const listColumnOverridesForConnection = memo(async (connectionId: string): Promise<ColumnOverride[]> => {
   const rows = await statement("SELECT * FROM column_overrides WHERE connection_id = ?").all(connectionId);
   return rows.map(mapColumnOverrideRow);
 });
 
-export async function getColumnOverrides(connectionId: string, schema: string, table: string): Promise<ColumnOverride[]> {
+export async function getColumnOverrides(connectionId: string, schema: string | null, table: string): Promise<ColumnOverride[]> {
   return (await listColumnOverridesForConnection(connectionId)).filter((o) => o.schema === schema && o.table === table);
 }
 
@@ -507,10 +503,10 @@ export async function getColumnOverrideById(id: string): Promise<ColumnOverride 
 export async function patchColumnOverride(input: ColumnOverridePatchInput): Promise<void> {
   const { connectionId, schema, table, column, patch } = input;
   await transaction(async () => {
-    await lockKeys(`column_override:${connectionId}:${schema}:${table}:${column}`);
+    await lockKeys(`column_override:${connectionId}:${schema ?? ""}:${table}:${column}`);
     const row = await statement(
       "SELECT * FROM column_overrides WHERE connection_id = ? AND schema_name = ? AND table_name = ? AND column_name = ?",
-    ).get(connectionId, schema, table, column);
+    ).get(connectionId, schema ?? "", table, column);
     const base: ColumnOverride = row
       ? mapColumnOverrideRow(row)
       : {
@@ -549,7 +545,7 @@ export async function setColumnOverride(o: ColumnOverride): Promise<void> {
   ).run(
     o.id,
     o.connectionId,
-    o.schema,
+    o.schema ?? "",
     o.table,
     o.column,
     o.label ?? null,
@@ -579,13 +575,13 @@ export async function deleteColumnOverride(ids: string[]): Promise<void> {
 export async function getUserColumnPrefs(
   userId: string,
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
 ): Promise<Record<string, boolean>> {
   const rows = await statement(
     `SELECT column_name, hidden FROM user_column_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
-  ).all(userId, connectionId, schema, table);
+  ).all(userId, connectionId, schema ?? "", table);
   const out: Record<string, boolean> = {};
   for (const r of rows) out[r.column_name as string] = !!r.hidden;
   return out;
@@ -599,26 +595,26 @@ const UPSERT_USER_COLUMN_PREF = `INSERT INTO user_column_prefs (user_id, connect
 export async function setUserColumnPref(
   userId: string,
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
   column: string,
   hidden: boolean,
 ): Promise<void> {
   await prefsWrites(async () => {
-    await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, column, hidden ? 1 : 0);
+    await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema ?? "", table, column, hidden ? 1 : 0);
   });
 }
 
 export async function setUserColumnPrefs(
   userId: string,
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
   columns: ColumnHiddenPref[],
 ): Promise<void> {
   await prefsWrites(async () => {
     for (const c of columns) {
-      await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema, table, c.column, c.hidden ? 1 : 0);
+      await statement(UPSERT_USER_COLUMN_PREF).run(userId, connectionId, schema ?? "", table, c.column, c.hidden ? 1 : 0);
     }
   });
 }
@@ -626,13 +622,13 @@ export async function setUserColumnPrefs(
 export async function getUserTablePrefs(
   userId: string,
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
 ): Promise<Record<string, unknown>> {
   const row = await statement(
     `SELECT prefs FROM user_table_prefs
        WHERE user_id=? AND connection_id=? AND schema_name=? AND table_name=?`,
-  ).get<PrefsRow>(userId, connectionId, schema, table);
+  ).get<PrefsRow>(userId, connectionId, schema ?? "", table);
   if (!row) return {};
   try {
     return JSON.parse(row.prefs);
@@ -643,31 +639,32 @@ export async function getUserTablePrefs(
 
 export interface UserTableView {
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   view: string;
 }
 
 export interface TableViewScope {
   connectionId: string;
-  schema: string;
+  schema: string | null;
 }
+
+const SELECT_TABLE_VIEWS = "SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs";
 
 export async function listUserTableViews(userId: string, scope?: TableViewScope): Promise<UserTableView[]> {
   const rows = scope
-    ? await statement(
-        `SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs
-           WHERE user_id=? AND connection_id=? AND schema_name=?`,
-      ).all<TablePrefsRow>(userId, scope.connectionId, scope.schema)
-    : await statement(`SELECT connection_id, schema_name, table_name, prefs FROM user_table_prefs WHERE user_id=?`).all<TablePrefsRow>(
+    ? await statement(`${SELECT_TABLE_VIEWS} WHERE user_id=? AND connection_id=? AND schema_name=?`).all<TablePrefsRow>(
         userId,
-      );
+        scope.connectionId,
+        scope.schema ?? "",
+      )
+    : await statement(`${SELECT_TABLE_VIEWS} WHERE user_id=?`).all<TablePrefsRow>(userId);
   const views: UserTableView[] = [];
   for (const row of rows) {
     try {
       const view = JSON.parse(row.prefs).viewType;
       if (typeof view === "string" && view !== "table") {
-        views.push({ connectionId: row.connection_id, schema: row.schema_name, table: row.table_name, view });
+        views.push({ connectionId: row.connection_id, schema: row.schema_name || null, table: row.table_name, view });
       }
     } catch {}
   }
@@ -677,12 +674,12 @@ export async function listUserTableViews(userId: string, scope?: TableViewScope)
 export async function setUserTablePref(
   userId: string,
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
   key: string,
   value: unknown,
 ): Promise<void> {
-  const lock = `user_table_prefs:${JSON.stringify([userId, connectionId, schema, table])}`;
+  const lock = `user_table_prefs:${JSON.stringify([userId, connectionId, schema ?? "", table])}`;
   await prefsWrites(async () => {
     await lockKeys(lock);
     const current = await getUserTablePrefs(userId, connectionId, schema, table);
@@ -692,7 +689,7 @@ export async function setUserTablePref(
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (user_id, connection_id, schema_name, table_name)
          DO UPDATE SET prefs=excluded.prefs`,
-    ).run(userId, connectionId, schema, table, JSON.stringify(current));
+    ).run(userId, connectionId, schema ?? "", table, JSON.stringify(current));
   }, [lock]);
 }
 
@@ -757,7 +754,7 @@ function rowToComment(r: Row): RecordComment {
     authorId: r.author_id as string,
     authorName: (r.author_name as string) || null,
     connectionId: r.connection_id as string,
-    schema: r.schema_name as string,
+    schema: (r.schema_name as string) || null,
     table: r.table_name as string,
     pkKey: r.pk_key as string,
     body: r.body as string,
@@ -765,12 +762,12 @@ function rowToComment(r: Row): RecordComment {
   };
 }
 
-export async function listRecordComments(connectionId: string, schema: string, table: string, pkKey: string): Promise<RecordComment[]> {
+export async function listRecordComments(connectionId: string, schema: string | null, table: string, pkKey: string): Promise<RecordComment[]> {
   const rows = await statement(
     `SELECT * FROM record_comments
        WHERE connection_id=? AND schema_name=? AND table_name=? AND pk_key=?
        ORDER BY created_at`,
-  ).all(connectionId, schema, table, pkKey);
+  ).all(connectionId, schema ?? "", table, pkKey);
   return rows.map(rowToComment);
 }
 
@@ -779,8 +776,8 @@ export async function addRecordComment(c: Omit<RecordComment, "id" | "createdAt"
   await statement(
     `INSERT INTO record_comments (id, author_id, author_name, connection_id, schema_name, table_name, pk_key, body)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, c.authorId, c.authorName, c.connectionId, c.schema, c.table, c.pkKey, c.body);
-  return (await statement("SELECT * FROM record_comments WHERE id=?").get<RecordComment>(id))!;
+  ).run(id, c.authorId, c.authorName, c.connectionId, c.schema ?? "", c.table, c.pkKey, c.body);
+  return (await getRecordComment(id))!;
 }
 
 export async function getRecordComment(id: string): Promise<RecordComment | null> {
@@ -798,7 +795,7 @@ function rowToSavedView(r: Row): SavedView {
     ownerId: r.owner_id as string,
     shared: !!r.shared,
     connectionId: r.connection_id as string,
-    schema: r.schema_name as string,
+    schema: (r.schema_name as string) || null,
     table: r.table_name as string,
     name: r.name as string,
     config: JSON.parse((r.config as string) || "{}"),
@@ -806,13 +803,13 @@ function rowToSavedView(r: Row): SavedView {
   };
 }
 
-export async function listSavedViews(userId: string, connectionId: string, schema: string, table: string): Promise<SavedView[]> {
+export async function listSavedViews(userId: string, connectionId: string, schema: string | null, table: string): Promise<SavedView[]> {
   const rows = await statement(
     `SELECT * FROM saved_views
        WHERE connection_id=? AND schema_name=? AND table_name=?
          AND (shared=1 OR owner_id=?)
        ORDER BY name`,
-  ).all(connectionId, schema, table, userId);
+  ).all(connectionId, schema ?? "", table, userId);
   return rows.map(rowToSavedView);
 }
 
@@ -821,8 +818,8 @@ export async function addSavedView(v: Omit<SavedView, "id" | "createdAt">): Prom
   await statement(
     `INSERT INTO saved_views (id, owner_id, shared, connection_id, schema_name, table_name, name, config)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema, v.table, v.name, JSON.stringify(v.config));
-  return rowToSavedView((await statement("SELECT * FROM saved_views WHERE id=?").get(id))!);
+  ).run(id, v.ownerId, v.shared ? 1 : 0, v.connectionId, v.schema ?? "", v.table, v.name, JSON.stringify(v.config));
+  return (await getSavedView(id))!;
 }
 
 export async function patchSavedViewConfig(id: string, patch: Partial<SavedView["config"]>): Promise<SavedView | null> {
@@ -832,7 +829,7 @@ export async function patchSavedViewConfig(id: string, patch: Partial<SavedView[
     if (!row) return null;
     const merged = { ...JSON.parse(row.config || "{}"), ...patch };
     await statement("UPDATE saved_views SET config=? WHERE id=?").run(JSON.stringify(merged), id);
-    return rowToSavedView((await statement("SELECT * FROM saved_views WHERE id=?").get(id))!);
+    return getSavedView(id);
   });
 }
 

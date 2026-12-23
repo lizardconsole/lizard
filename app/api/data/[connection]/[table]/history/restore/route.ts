@@ -5,6 +5,7 @@ import { getConnection } from "@/lib/metadata/store";
 import { history } from "@/lib/metadata";
 import { permission } from "@/lib/auth/permission";
 import { CrudError } from "@/lib/errors";
+import { abort } from "@/lib/handler";
 
 type Params = ParamsProps<ConnectionTableParams>;
 
@@ -14,7 +15,7 @@ export async function POST(req: Request, { params }: Params) {
     const user = await permission.connection(connection, "write");
     const body = await req.json();
     const entry = await history.entry(body.revisionId, req.signal);
-    if (!entry) throw new CrudError("Revision not found", 404);
+    abort.assert(entry, "Revision not found");
     const conn = await getConnection(connection);
     if (!conn || entry.connectionId !== conn.id || entry.table !== table) {
       throw new CrudError("Revision does not belong to this table", 403);

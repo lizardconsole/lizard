@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
 import { TableIndex, batchTables, compactTable, unlabelledTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
 import { estimateDbmlChars } from "@/lib/introspect/dbml";
-import type { ColumnInfo, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
+import type { ColumnInfo, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
 
 function column(name: string, udtName = "int8"): ColumnInfo {
   return {
@@ -22,7 +22,7 @@ function column(name: string, udtName = "int8"): ColumnInfo {
   };
 }
 
-function table(schema: string, name: string, columns: string[], over: Partial<TableInfo> = {}): TableInfo {
+function table(schema: string, name: string, columns: string[], over: Partial<SchemaTable> = {}): SchemaTable {
   return {
     schema,
     name,

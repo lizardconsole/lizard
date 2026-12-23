@@ -48,7 +48,7 @@ describe("introspectMongo indexes", () => {
     const table = catalog.schemas[0]!.tables[0]!;
 
     expect(table.indexes.find((i) => i.name === "linked_orders")?.columns).toEqual(["linkedOrders"]);
-    expect(() => tablesToDbml([table])).not.toThrow();
+    expect(() => tablesToDbml([{ ...table, schema: null }])).not.toThrow();
   });
 
   it("collapses compound keys inside a sub-document to its root column", async () => {
@@ -56,6 +56,6 @@ describe("introspectMongo indexes", () => {
     const table = catalog.schemas[0]!.tables[0]!;
 
     expect(table.indexes.find((i) => i.name === "customer_city")?.columns).toEqual(["customer"]);
-    expect(() => tablesToDbml([table])).not.toThrow();
+    expect(() => tablesToDbml([{ ...table, schema: null }])).not.toThrow();
   });
 });

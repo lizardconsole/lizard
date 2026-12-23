@@ -119,7 +119,7 @@ export async function fileColumnWidgets(conn: ConnectionConfig): Promise<FileCol
   const widgets: FileColumnWidgets = new Map();
   if (!fileTypeOf(conn.host)?.type.sheets) return widgets;
   for (const override of await listColumnOverridesForConnection(conn.id)) {
-    if (override.schema !== FILE_CONNECTION_SCHEMA || override.extra.virtual) continue;
+    if (override.schema !== null || override.extra.virtual) continue;
     if (!override.widget || !widgetCast(override.widget)) continue;
     const columns = widgets.get(override.table) ?? new Map<string, string>();
     columns.set(override.column, override.widget);

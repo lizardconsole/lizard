@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { catalogIndex, findTableIn, incomingFksFor, connectionIndex } from "@/lib/introspect/catalog-index";
+import { catalogIndex, findSchemaIn, findTableIn, incomingFksFor, connectionIndex } from "@/lib/introspect/catalog-index";
 import { incomingForeignKeys } from "@/lib/introspect/foreign-keys";
-import type { Catalog, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
+import type { Catalog, ConnectionCatalog, SchemaTable, TableInfo, VirtualFk } from "@/lib/types";
 
-function table(schema: string, name: string, over: Partial<TableInfo> = {}): TableInfo {
+function table(schema: string | null, name: string, over: Partial<SchemaTable> = {}): SchemaTable {
   return {
     schema,
     name,
@@ -31,8 +31,8 @@ function fk(columns: string[], refSchema: string, refTable: string, refColumns: 
   };
 }
 
-function connection(name: string, tables: TableInfo[], over: Partial<ConnectionCatalog> = {}): ConnectionCatalog {
-  const bySchema = new Map<string, TableInfo[]>();
+function connection(name: string, tables: SchemaTable[], over: Partial<ConnectionCatalog> = {}): ConnectionCatalog {
+  const bySchema = new Map<string | null, TableInfo[]>();
   for (const t of tables) bySchema.set(t.schema, [...(bySchema.get(t.schema) ?? []), t]);
   return {
     connectionId: `${name}-id`,
@@ -53,9 +53,23 @@ describe("connection index", () => {
   const conn = connection("shop", [orders, invoices, customers, employees]);
 
   it("finds a table by schema and name", () => {
-    expect(findTableIn(conn, "public", "orders")).toBe(orders);
+    expect(findTableIn(conn, "public", "orders")).toEqual(orders);
     expect(findTableIn(conn, "public", "nope")).toBeUndefined();
     expect(findTableIn(conn, "other", "orders")).toBeUndefined();
+  });
+
+  it("reads no schema as the default schema of a connection with schemas", () => {
+    expect(findTableIn(conn, null, "orders")).toEqual(orders);
+    expect(findSchemaIn(conn, null)?.name).toBe("public");
+  });
+
+  it("finds a table of a public-only Postgres connection by public or by no schema", () => {
+    const flatOrders = table(null, "orders");
+    const flat = connection("flat", [flatOrders]);
+    expect(findTableIn(flat, null, "orders")).toEqual(flatOrders);
+    expect(findTableIn(flat, "public", "orders")).toEqual(flatOrders);
+    expect(findSchemaIn(flat, "public")?.name).toBeNull();
+    expect(findTableIn(flat, "other", "orders")).toBeUndefined();
   });
 
   it("is memoized per ConnectionCatalog object", () => {
@@ -68,12 +82,12 @@ describe("connection index", () => {
   });
 
   it("agrees with the browse UI's incomingForeignKeys scan", () => {
-    const schemaTables = conn.schemas[0]!.tables;
+    const { name: schema, tables: schemaTables } = conn.schemas[0]!;
     for (const t of schemaTables) {
-      const scanned = incomingForeignKeys(t, schemaTables)
+      const scanned = incomingForeignKeys(schema, t, schemaTables)
         .map((i) => `${i.fromTable}.${i.fk.columns.join(",")}`)
         .sort();
-      const indexed = incomingFksFor(conn, t.schema, t.name)
+      const indexed = incomingFksFor(conn, schema, t.name)
         .map((i) => `${i.fromTable}.${i.fk.columns.join(",")}`)
         .sort();
       expect(indexed).toEqual(scanned);

@@ -253,7 +253,7 @@ export function collectionFieldColumns(docs: Document[], depth: number): ColumnI
     });
 }
 
-export function collectionFieldTable(table: TableInfo, docs: Document[], depth: number): TableInfo {
+export function collectionFieldTable<T extends TableInfo>(table: T, docs: Document[], depth: number): T {
   const sampled = `${docs.length} docs sampled, depth ${depth} of ${FIELD_TREE_MAX_DEPTH}; field notes = % of sampled docs that have it`;
   return {
     ...table,

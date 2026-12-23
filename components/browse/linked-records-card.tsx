@@ -10,14 +10,15 @@ import { ReferencePickerModal } from "./reference-picker-modal";
 import { Button } from "@/components/ui/button";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { X } from "lucide-react";
+import type { QueryParams } from "@/lib/query-string";
 
 interface Target {
   connection: string;
-  junctionSchema: string | undefined;
+  junctionSchema: string | null;
   junctionTable: string;
   selfFkColumn: string;
   otherFkColumn: string;
-  otherSchema: string | undefined;
+  otherSchema: string | null;
   otherTable: string;
 }
 
@@ -48,7 +49,7 @@ export function LinkedRecordsCard({ title, target, selfValue }: LinkedRecordsCar
     String(selfValue),
   ];
 
-  const junctionUrl = (path?: string, params?: Record<string, string | undefined>) =>
+  const junctionUrl = (path?: string, params?: QueryParams) =>
     dataApiUrl({
       connection: target.connection,
       table: target.junctionTable,

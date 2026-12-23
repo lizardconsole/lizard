@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
 import { dataApiUrl } from "@/components/browse/data-api";
-import type { FkLabels } from "@/lib/types";
+import type { FkLabels, RelationEnd } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { RedactedValue } from "@/components/browse/redacted-value";
 import { NullValue } from "@/components/browse/null-value";
@@ -35,7 +35,6 @@ import {
 } from "@/components/browse/hooks";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
-import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
 import { Button } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,8 +54,6 @@ import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
 import { usePermission } from "@/hooks/permission";
-import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import type { ColumnOverride } from "@/lib/types";
 import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
 import { parseCsvLine } from "@/lib/csv";
 import { useConnectionTableParams } from "../hooks";
@@ -76,11 +73,11 @@ const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default
 
 interface ManyToManyRelation {
   connection: string;
-  junctionSchema: string | undefined;
+  junctionSchema: string | null;
   junctionTable: string;
   selfFkColumn: string;
   otherFkColumn: string;
-  otherSchema: string | undefined;
+  otherSchema: string | null;
   otherTable: string;
 }
 
@@ -275,7 +272,7 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     );
   }
 
-  const f = formatCell(value, cm.widget, cm.optionLabels);
+  const f = formatCell(value, cm.widget, cm.options);
   const fullText = typeof value === "string" ? value : f.text;
 
   if (label && cm.ref) {
@@ -375,7 +372,7 @@ function isMediaValue(cm: ColumnMeta, value: unknown): boolean {
 function isWideField(cm: ColumnMeta, value: unknown): boolean {
   if (WIDE_WIDGETS.has(cm.widget)) return true;
   if (value == null || typeof value === "boolean") return false;
-  const f = formatCell(value, cm.widget, cm.optionLabels);
+  const f = formatCell(value, cm.widget, cm.options);
   return !f.icon && f.text.length > WIDE_TEXT_LENGTH;
 }
 
@@ -445,13 +442,13 @@ interface FieldListProps {
   meta: TableMeta;
   row: Record<string, unknown>;
   fkLabels: FkLabels;
-  columnOverrides?: ColumnOverride[] | undefined;
+  configurable?: boolean;
 }
 
-function FieldList({ meta, row, fkLabels, columnOverrides }: FieldListProps) {
+function FieldList({ meta, row, fkLabels, configurable: allowSettings = false }: FieldListProps) {
   const permission = usePermission();
   const [settingsFor, setSettingsFor] = useState<ColumnMeta | null>(null);
-  const configurable = !!columnOverrides && permission.canManage;
+  const configurable = allowSettings && permission.canManage;
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
@@ -471,7 +468,6 @@ function FieldList({ meta, row, fkLabels, columnOverrides }: FieldListProps) {
         <ColumnSettingsDialog
           meta={meta}
           column={settingsFor}
-          override={columnOverrides?.find((o) => o.column === settingsFor.col.name)}
           onClose={() => setSettingsFor(null)}
         />
       )}
@@ -789,7 +785,6 @@ function RecordView() {
     connection: params.connection,
     connectionId: meta?.connectionId,
     schema,
-    ...(meta?.resolvedSchema !== undefined && { resolvedSchema: meta.resolvedSchema }),
     table: params.table,
     pk,
     enabled: !!meta && Object.keys(pk).length > 0,
@@ -819,7 +814,7 @@ function RecordView() {
           connection: params.connection,
           table: params.table,
           path: "row",
-          schema: meta?.schema,
+          schema,
           params: {
             pk: JSON.stringify(pk),
           },
@@ -836,60 +831,44 @@ function RecordView() {
         hasMany: [] as HasManyRelation[],
         manyToMany: [] as ManyToManyRelation[],
       };
-    const concreteSchema = meta.resolvedSchema;
-    const currentSchema = meta.schema;
+    const isThisTable = (end: RelationEnd) =>
+      end.connectionId === meta.connectionId && end.schema === meta.schema && end.table === params.table;
+    const sameTable = (a: RelationEnd, b: RelationEnd) => a.connectionId === b.connectionId && a.schema === b.schema && a.table === b.table;
 
     const belongsTo = meta.columns.filter((c) => c.ref).map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
     const manyToMany: ManyToManyRelation[] = [];
     const hasMany: HasManyRelation[] = [];
-    if (schemaMeta?.tables) {
-      for (const t of schemaMeta.tables) {
-        for (const fk of t.foreignKeys) {
-          if (
-            fk.referencedSchema === concreteSchema &&
-            fk.referencedTable === params.table &&
-            fk.columns.length === 1 &&
-            !(t.name === params.table)
-          ) {
-            hasMany.push({
-              connection: params.connection,
-              schema: currentSchema,
-              table: t.name,
-              fkColumn: fk.columns[0]!,
-            });
-            const otherFk = t.foreignKeys.find(
-              (f) => f !== fk && f.columns.length === 1 && !(f.referencedSchema === concreteSchema && f.referencedTable === params.table),
-            );
-            if (otherFk) {
-              manyToMany.push({
-                connection: params.connection,
-                junctionSchema: currentSchema,
-                junctionTable: t.name,
-                selfFkColumn: fk.columns[0]!,
-                otherFkColumn: otherFk.columns[0]!,
-                otherSchema: currentSchema,
-                otherTable: otherFk.referencedTable,
-              });
-            }
-          }
-        }
-      }
-    }
-    const thisConnectionId = meta.connectionId;
-    for (const v of schemaMeta.virtualFks) {
-      if (v.toConnection !== thisConnectionId || v.toTable !== params.table) continue;
-      const targetSchemaMatches = v.toSchema === SAME_SCHEMA || v.toSchema === concreteSchema;
-      if (!targetSchemaMatches) continue;
-      const fromSchema = v.toSchema === SAME_SCHEMA ? concreteSchema : v.fromSchema;
-      const fkColumn = vfkDisplayColumn(v);
-      if (!fkColumn || isPattern(fromSchema) || isPattern(v.fromTable)) continue;
+    for (const r of schemaMeta.relations) {
+      if (!isThisTable(r.to) || isThisTable(r.from)) continue;
+      const fkColumn = r.from.columns[0];
+      const fromConnection = meta.connectionNames.get(r.from.connectionId);
+      if (!fkColumn || !fromConnection || (r.from.columns.length > 1 && r.virtualId === null)) continue;
       hasMany.push({
-        connection: v.fromConnectionName,
-        schema: v.fromHasSchemas ? fromSchema : undefined,
-        table: v.fromTable,
+        connection: fromConnection,
+        schema: r.from.schema,
+        table: r.from.table,
         fkColumn,
-        sourceConstants: v.constants.filter((c) => c.side === "source"),
+        sourceConstants: r.constants.filter((c) => c.side === "source"),
       });
+      const other = schemaMeta.relations.find(
+        (o) =>
+          o !== r &&
+          sameTable(o.from, r.from) &&
+          o.from.columns.length === 1 &&
+          o.to.connectionId === r.from.connectionId &&
+          !isThisTable(o.to),
+      );
+      if (other) {
+        manyToMany.push({
+          connection: fromConnection,
+          junctionSchema: r.from.schema,
+          junctionTable: r.from.table,
+          selfFkColumn: fkColumn,
+          otherFkColumn: other.from.columns[0]!,
+          otherSchema: other.to.schema,
+          otherTable: other.to.table,
+        });
+      }
     }
     return { belongsTo, hasMany, manyToMany };
   }, [meta, schemaMeta, params]);
@@ -1003,12 +982,7 @@ function RecordView() {
                 meta={meta}
                 row={row}
                 fkLabels={data!.fkLabels}
-                columnOverrides={resolveColumnOverrides(
-                  schemaMeta.columnOverrides,
-                  meta.connectionId,
-                  meta.resolvedSchema,
-                  meta.table.name,
-                )}
+                configurable
               />
             </RelatedCard>
           </div>
@@ -1040,7 +1014,7 @@ function RecordView() {
 
           {Object.keys(pk).length > 0 && (
             <div className="sm:col-span-2">
-              <RecordComments connectionId={meta.connectionId} schema={meta.resolvedSchema} table={params.table} pk={pk} />
+              <RecordComments connectionId={meta.connectionId} schema={meta.schema} table={params.table} pk={pk} />
             </div>
           )}
         </div>

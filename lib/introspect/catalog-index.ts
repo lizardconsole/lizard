@@ -1,15 +1,22 @@
-import type { Catalog, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
+import {
+  sqlSchema,
+  type Catalog,
+  type ConnectionCatalog,
+  type SchemaCatalog,
+  type SchemaTable,
+  type VirtualFk,
+} from "@/lib/types";
 import type { IncomingForeignKey } from "./foreign-keys";
 import { NUL } from "@/lib/utils";
 
 const SEP = NUL;
 
-function tableKey(schema: string, table: string): string {
-  return `${schema}${SEP}${table}`;
+function tableKey(schema: string | null, table: string): string {
+  return schema === null ? table : `${schema}${SEP}${table}`;
 }
 
 export interface ConnectionIndex {
-  tables: Map<string, TableInfo>;
+  tables: Map<string, SchemaTable>;
   incomingFks: Map<string, IncomingForeignKey[]>;
 }
 
@@ -19,11 +26,11 @@ export function connectionIndex(conn: ConnectionCatalog): ConnectionIndex {
   const cached = connectionIndexes.get(conn);
   if (cached) return cached;
 
-  const tables = new Map<string, TableInfo>();
+  const tables = new Map<string, SchemaTable>();
   const incomingFks = new Map<string, IncomingForeignKey[]>();
   for (const schema of conn.schemas) {
     for (const t of schema.tables) {
-      tables.set(tableKey(schema.name, t.name), t);
+      tables.set(tableKey(schema.name, t.name), { ...t, schema: schema.name });
       for (const fk of t.foreignKeys) {
         if (fk.referencedSchema !== schema.name) continue;
         if (fk.referencedTable === t.name) continue;
@@ -41,11 +48,25 @@ export function connectionIndex(conn: ConnectionCatalog): ConnectionIndex {
   return index;
 }
 
-export function findTableIn(conn: ConnectionCatalog, schema: string, table: string): TableInfo | undefined {
-  return connectionIndex(conn).tables.get(tableKey(schema, table));
+export function schemaTables(conn: ConnectionCatalog): SchemaTable[] {
+  return [...connectionIndex(conn).tables.values()];
 }
 
-export function incomingFksFor(conn: ConnectionCatalog, schema: string, table: string): IncomingForeignKey[] {
+export function findSchemaIn(conn: ConnectionCatalog, schema: string | null): SchemaCatalog | undefined {
+  return conn.schemas.find((s) => s.name === catalogSchemaName(conn, schema));
+}
+
+export function findTableIn(conn: ConnectionCatalog, schema: string | null, table: string): SchemaTable | undefined {
+  return connectionIndex(conn).tables.get(tableKey(catalogSchemaName(conn, schema), table));
+}
+
+function catalogSchemaName(conn: ConnectionCatalog, schema: string | null): string | null {
+  const fallback = sqlSchema(conn, null);
+  if (conn.schemas.some((s) => s.name === null)) return schema === fallback ? null : schema;
+  return schema ?? fallback;
+}
+
+export function incomingFksFor(conn: ConnectionCatalog, schema: string | null, table: string): IncomingForeignKey[] {
   return connectionIndex(conn).incomingFks.get(tableKey(schema, table)) ?? [];
 }
 

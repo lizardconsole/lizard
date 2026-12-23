@@ -14,7 +14,7 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { tableHref, schemaHref, type SchemaTab } from "@/components/browse/hooks";
 import { useSaveScope, useSchemaTab, useScopeParams, withoutVfk } from "./hooks";
-import type { TableMeta, SchemaDetail } from "@/components/browse/use-table-meta";
+import type { TableMeta } from "@/components/browse/use-table-meta";
 import { Edit, Eye } from "lucide-react";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
 
@@ -145,7 +145,7 @@ export default function SchemaLayout({ children }: SchemaLayoutProps) {
         )}
       </div>
 
-      {edit && active.editable && <ScopeBar meta={meta} schemaMeta={schemaMeta} connection={connection} />}
+      {edit && active.editable && <ScopeBar meta={meta} connection={connection} />}
 
       {children}
     </div>
@@ -163,12 +163,11 @@ function scopeOnly(searchParams: URLSearchParams): URLSearchParams {
 
 interface ScopeBarProps {
   meta: TableMeta;
-  schemaMeta: SchemaDetail;
   connection: string;
 }
 
-function ScopeBar({ meta, schemaMeta, connection }: ScopeBarProps) {
-  const { hasSchema, scope, pattern, matchedSchemas, setScope } = useSaveScope(meta, schemaMeta, connection);
+function ScopeBar({ meta, connection }: ScopeBarProps) {
+  const { hasSchema, scope, pattern, matchedSchemas, setScope } = useSaveScope(meta, connection);
 
   const [{ pattern: draft }, setPatternParam] = useScopeParams({ debounce: 200 });
 

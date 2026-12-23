@@ -17,7 +17,7 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
   const wanted = collections.filter((coll) => !(coll.name as string).startsWith("system."));
 
   const tables = await mapWithConcurrency(wanted, MONGO_COLLECTION_INTROSPECT_CONCURRENCY, (coll) =>
-    introspectCollection(db, dbName, coll.name as string, coll.type === "view" ? "view" : "table"),
+    introspectCollection(db, coll.name as string, coll.type === "view" ? "view" : "table"),
   );
 
   tables.sort((a, b) => a.name.localeCompare(b.name));
@@ -34,7 +34,6 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
 
 async function introspectCollection(
   db: Awaited<ReturnType<typeof getMongoDb>>,
-  schema: string,
   name: string,
   kind: "table" | "view",
 ): Promise<TableInfo> {
@@ -51,7 +50,6 @@ async function introspectCollection(
   const columns = inferColumns(docs, dynamicKeys);
 
   return {
-    schema,
     name,
     kind,
     comment: dynamicKeys ? `top-level ${dynamicKeysNote(dynamicKeys)}, not listed as columns` : null,

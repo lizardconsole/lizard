@@ -19,7 +19,8 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
 
 export default async function EditRowPage({ params, searchParams }: Params) {
   const { connection, table } = await params;
-  const { pk: pkParam, schema } = await searchParams;
+  const { pk: pkParam, schema: schemaParam } = await searchParams;
+  const schema = schemaParam || null;
   const qc = new QueryClient();
 
   if (pkParam) {

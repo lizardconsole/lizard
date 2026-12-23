@@ -45,10 +45,15 @@ export function dateColumns(meta: TableMeta): ColumnMeta[] {
 }
 
 export function selfRefColumn(meta: TableMeta): string | null {
-  const fk = meta.table.foreignKeys.find(
-    (f) => f.columns.length === 1 && f.referencedTable === meta.table.name && f.referencedSchema === meta.schema,
+  const self = meta.relations.find(
+    (r) =>
+      r.from.columns.length === 1 &&
+      r.from.table === meta.table.name &&
+      r.to.table === meta.table.name &&
+      r.from.schema === r.to.schema &&
+      r.from.connectionId === r.to.connectionId,
   );
-  return fk?.columns[0] ?? null;
+  return self?.from.columns[0] ?? null;
 }
 
 export function candidateViews(meta: TableMeta): ViewType[] {

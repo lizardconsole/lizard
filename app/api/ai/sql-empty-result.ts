@@ -1,4 +1,6 @@
-import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, TableInfo } from "@/lib/types";
+import type { ColumnInfo, ConnectionCatalog, ConnectionConfig, SchemaTable } from "@/lib/types";
+import { schemaTables } from "@/lib/introspect/catalog-index";
+import { qualifiedName } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { getDialect } from "@/app/api/database/registry";
 import { TEXT_UDTS } from "@/lib/introspect/heuristics";
@@ -37,17 +39,16 @@ export function literalComparisons(sql: string): LiteralComparison[] {
   return found;
 }
 
-function referencedTables(sql: string, conn: ConnectionCatalog): TableInfo[] {
-  const tables = new Map<string, TableInfo>();
+function referencedTables(sql: string, conn: ConnectionCatalog): SchemaTable[] {
+  const tables = new Map<string, SchemaTable>();
   for (const [, ref] of sql.matchAll(TABLE_REF)) {
     if (!ref) continue;
     const parts = ref.split(".").map(unquoteIdent);
     const name = parts.at(-1)!;
     const schema = parts.length > 1 ? parts[0] : undefined;
-    for (const s of conn.schemas) {
-      if (schema && s.name !== schema) continue;
-      const table = s.tables.find((t) => t.name === name);
-      if (table) tables.set(`${s.name}.${name}`, table);
+    for (const table of schemaTables(conn)) {
+      if (table.name !== name || (schema && table.schema !== schema)) continue;
+      tables.set(qualifiedName(table.schema, name), table);
     }
   }
   return [...tables.values()];
@@ -57,7 +58,7 @@ function textLike(column: ColumnInfo): boolean {
   return TEXT_UDTS.has(column.udtName) || column.enumValues !== null || /char|text/i.test(column.dataType);
 }
 
-function probeSql(conn: ConnectionConfig, table: TableInfo, column: string, literal: string): string {
+function probeSql(conn: ConnectionConfig, table: SchemaTable, column: string, literal: string): string {
   const col = quoteTableIdent(conn.engine, column);
   const from = getDialect(conn.engine).tableRef(conn.name, table.schema, table.name);
   const asText = conn.engine === "mysql" ? `CAST(${col} AS CHAR)` : `${col}::text`;

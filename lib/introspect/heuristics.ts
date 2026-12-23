@@ -1,6 +1,6 @@
 import type { TimeRange } from "@/lib/date-presets";
 import { search } from "fast-fuzzy";
-import type { ColumnInfo, ColumnOverride, ColumnOptionEntry, IndexInfo, TableInfo } from "@/lib/types";
+import type { ColumnInfo, ColumnOverride, ColumnOptionEntry, IndexInfo, TableInfo, TableShape } from "@/lib/types";
 import { type Widget } from "../data/widgets";
 export type { Widget };
 
@@ -23,15 +23,10 @@ const RANGE_UDTS = new Set([
 ]);
 const NETWORK_UDTS = new Set(["inet", "cidr", "macaddr", "macaddr8"]);
 
-interface ColumnOptionSet {
-  options: string[] | null;
-  optionLabels: Record<string, string> | null;
-}
-
-export function isArrayColumn(col: ColumnInfo): boolean {
+export function isArrayColumn(col: Pick<ColumnInfo, "dataType" | "udtName">): boolean {
   return col.dataType === "ARRAY" || col.udtName.startsWith("_");
 }
-export function arrayElementUdt(col: ColumnInfo): string {
+export function arrayElementUdt(col: Pick<ColumnInfo, "udtName">): string {
   return col.udtName.startsWith("_") ? col.udtName.slice(1) : col.udtName;
 }
 const REDACTED_NAME_PATTERNS = /password|passwd|pwd|secret|token|api_key|apikey|access_key|private_key|credential/i;
@@ -46,16 +41,21 @@ export function leadingIndexColumns(indexes: IndexInfo[]): string[] {
   return [...lead];
 }
 
-export function effectiveKey(table: TableInfo): string[] {
-  if (table.primaryKey.length > 0) return table.primaryKey;
-  return table.uniqueConstraints[0] ?? [];
+export interface KeyedTable {
+  primaryKey: string[];
+  uniqueConstraints?: string[][];
 }
 
-export function findColumn(table: TableInfo, name: string): ColumnInfo | undefined {
+export function effectiveKey(table: KeyedTable): string[] {
+  if (table.primaryKey.length > 0) return table.primaryKey;
+  return table.uniqueConstraints?.[0] ?? [];
+}
+
+export function findColumn(table: TableShape, name: string): ColumnInfo | undefined {
   return table.columns.find((c) => c.name === name);
 }
 
-export function hasColumn(table: TableInfo, name: string): boolean {
+export function hasColumn(table: TableShape, name: string): boolean {
   return findColumn(table, name) !== undefined;
 }
 
@@ -106,7 +106,7 @@ export function promoteColumns(table: TableInfo, overrides: ColumnOverride[]): T
   };
 }
 
-export function guessDisplayColumn(table: TableInfo): string | null {
+export function guessDisplayColumn(table: TableShape): string | null {
   const cols = table.columns;
   for (const cand of DISPLAY_NAME_CANDIDATES) {
     const hit = cols.find((c) => c.name.toLowerCase() === cand);
@@ -118,7 +118,7 @@ export function guessDisplayColumn(table: TableInfo): string | null {
   return key[0] ?? cols[0]?.name ?? null;
 }
 
-export function guessReadonly(_table: TableInfo, col: ColumnInfo): boolean {
+export function guessReadonly(_table: TableShape, col: ColumnInfo): boolean {
   return col.isGenerated;
 }
 
@@ -126,7 +126,7 @@ export function guessRedacted(col: ColumnInfo): boolean {
   return REDACTED_NAME_PATTERNS.test(col.name);
 }
 
-export function guessWidget(table: TableInfo, col: ColumnInfo): Widget {
+export function guessWidget(table: TableShape, col: ColumnInfo): Widget {
   if (col.enumValues && col.enumValues.length > 0) return "select";
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   if (check) return "select";
@@ -146,7 +146,8 @@ export function guessWidget(table: TableInfo, col: ColumnInfo): Widget {
   return "text";
 }
 
-export function selectOptions(table: TableInfo, col: ColumnInfo): string[] | null {
+export function selectOptions(table: TableShape, col: ColumnInfo | null): string[] | null {
+  if (!col) return null;
   if (col.enumValues && col.enumValues.length > 0) return col.enumValues;
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   return check?.inValues ?? null;
@@ -160,14 +161,19 @@ export function optionLabel(o: ColumnOptionEntry): string | null {
   return typeof o === "string" ? null : o.label;
 }
 
-export function resolveOptions(table: TableInfo, col: ColumnInfo, override: ColumnOptionEntry[] | null | undefined): ColumnOptionSet {
+export function resolveOptions(table: TableShape, col: ColumnInfo, override: ColumnOptionEntry[] | null | undefined): ColumnOptionEntry[] | null {
   const native = selectOptions(table, col);
-  const options = native ?? (override?.length ? override.map(optionValue) : null);
-  if (!override?.length) return { options, optionLabels: null };
-  const labels = Object.fromEntries(
-    override.filter((o): o is { name: string; label: string } => typeof o !== "string").map((o) => [o.name, o.label]),
-  );
-  return { options, optionLabels: Object.keys(labels).length ? labels : null };
+  if (!native) return override?.length ? override : null;
+  const labelOf = new Map(override?.flatMap((o) => (typeof o === "string" ? [] : [[o.name, o.label] as const])));
+  return native.map((name) => {
+    const label = labelOf.get(name);
+    return label ? { name, label } : name;
+  });
+}
+
+export function optionLabelFor(options: ColumnOptionEntry[] | null, value: string): string | null {
+  const match = options?.find((o) => optionValue(o) === value);
+  return match ? optionLabel(match) : null;
 }
 
 export function humanize(identifier: string): string {

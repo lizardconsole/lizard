@@ -7,7 +7,7 @@ import {
   openServerSession,
   readAll,
 } from "./duckdb-runtime";
-import type { AbortOptions, ConnectionConfig, DbEngine, QueryResult } from "@/lib/types";
+import { sqlSchema, type AbortOptions, type ConnectionConfig, type DbEngine, type QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file/cache";
@@ -18,7 +18,6 @@ import {
   usesFileCache,
   type StorageAccess,
 } from "@/app/api/database/duckdb/storage/tables";
-import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT } from "@/config";
 import { Semaphore } from "@/lib/federation/semaphore";
@@ -143,11 +142,7 @@ export async function runFederated(
     }
 
     const only = connections.length === 1 ? connections[0] : undefined;
-    if (only) {
-      const conn = only;
-      const schema = getDriver(conn.engine).defaultSchema(conn);
-      await db.run(`USE ${ident(conn.name, "duckdb")}.${ident(schema, "duckdb")}`);
-    }
+    if (only) await db.run(`USE ${ident(only.name, "duckdb")}.${ident(sqlSchema(only, null), "duckdb")}`);
 
     const zone = timezone ?? (remote ? "UTC" : undefined);
     if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);

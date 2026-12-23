@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { describeColumn } from "@/lib/introspect/column-details";
-import type { ColumnInfo, TableInfo, VirtualFk } from "@/lib/types";
+import { buildRelations } from "@/lib/introspect/relations";
+import type { ColumnInfo, ConnectionCatalog, TableInfo, VirtualFk } from "@/lib/types";
 
 function column(name: string): ColumnInfo {
   return {
@@ -22,7 +23,6 @@ function column(name: string): ColumnInfo {
 
 function table(name: string, patch: Partial<TableInfo>): TableInfo {
   return {
-    schema: "public",
     name,
     kind: "table",
     comment: null,
@@ -91,8 +91,18 @@ const virtualFk: VirtualFk = {
   joinHint: null,
 };
 
+const catalog: ConnectionCatalog = {
+  connectionId: "c1",
+  connectionName: "shop",
+  engine: "postgres",
+  database: "shop",
+  schemas: [{ name: "public", tables: schemaTables }],
+  fetchedAt: "",
+};
+
 function details(table: TableInfo, columnName: string, virtualFks: VirtualFk[] = []) {
-  return describeColumn({ table, column: columnName, connectionId: "c1", schemaTables, virtualFks });
+  const relations = buildRelations(catalog, "public", virtualFks);
+  return describeColumn({ table, schema: "public", column: columnName, connectionId: "c1", relations });
 }
 
 describe("describeColumn", () => {
@@ -118,17 +128,28 @@ describe("describeColumn", () => {
   });
 
   it("finds outgoing and incoming foreign keys for the right column", () => {
-    expect(details(orders, "customer_id").outgoingFks.map((fk) => fk.constraintName)).toEqual(["orders_customer_fk"]);
-    expect(details(orders, "status").outgoingFks).toEqual([]);
+    expect(details(orders, "customer_id").outgoing.map((r) => r.name)).toEqual(["orders_customer_fk"]);
+    expect(details(orders, "status").outgoing).toEqual([]);
 
-    const incoming = details(orders, "id").incomingFks;
-    expect(incoming.map((i) => `${i.fromTable}:${i.fk.constraintName}`)).toEqual(["order_lines:lines_order_fk"]);
-    expect(details(orders, "status").incomingFks).toEqual([]);
+    const incoming = details(orders, "id").incoming;
+    expect(incoming.map((r) => `${r.from.table}:${r.name}`)).toEqual(["order_lines:lines_order_fk"]);
+    expect(details(orders, "status").incoming).toEqual([]);
   });
 
   it("finds virtual foreign keys on either end of the pair", () => {
-    expect(details(orders, "customer_id", [virtualFk]).outgoingVirtualFks.map((v) => v.id)).toEqual(["v1"]);
-    expect(details(orders, "status", [virtualFk]).outgoingVirtualFks).toEqual([]);
-    expect(details(customers, "id", [virtualFk]).incomingVirtualFks.map((i) => i.fromTable)).toEqual(["orders"]);
+    const outgoing = details(orders, "customer_id", [virtualFk]).outgoing.filter((r) => r.virtualId);
+    expect(outgoing.map((r) => r.virtualId)).toEqual(["v1"]);
+    expect(details(orders, "status", [virtualFk]).outgoing).toEqual([]);
+    const incoming = details(customers, "id", [virtualFk]).incoming.filter((r) => r.virtualId);
+    expect(incoming.map((r) => r.from.table)).toEqual(["orders"]);
+  });
+
+  it("expands a pattern virtual relationship to every matching table, with $schema resolved", () => {
+    const pattern: VirtualFk = { ...virtualFk, id: "v2", fromSchema: "*", fromTable: "order*", toSchema: "$schema" };
+    const relations = buildRelations(catalog, "public", [pattern]);
+    expect(relations.filter((r) => r.virtualId === "v2").map((r) => `${r.from.table}>${r.to.schema}.${r.to.table}`)).toEqual([
+      "orders>public.customers",
+      "order_lines>public.customers",
+    ]);
   });
 });

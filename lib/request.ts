@@ -68,6 +68,13 @@ export async function request<T = unknown>(url: string, init?: RequestOptions): 
 }
 
 export namespace request {
+  export async function text(url: string, init?: RequestOptions): Promise<string> {
+    const { params, ...rest } = init ?? {};
+    const res = await fetch(withParams(url, params), rest);
+    if (res.ok) return res.text();
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "Request failed");
+  }
   export async function page<T = unknown>(url: string, init?: RequestOptions): Promise<PageResult<T>> {
     const { params, ...rest } = init ?? {};
     const res = await fetch(withParams(url, params), rest);

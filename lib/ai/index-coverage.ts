@@ -1,5 +1,5 @@
-import type { DbEngine, IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
-import { NUL } from "@/lib/utils";
+import { POSTGRES_DEFAULT_SCHEMA, type DbEngine, type IndexInfo, type IndexSuggestion, type SchemaTable, type TableInfo } from "@/lib/types";
+import { NUL, qualifiedName } from "@/lib/utils";
 import { ident } from "@/lib/database/query";
 
 const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
@@ -10,7 +10,7 @@ const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
 export const INDEX_APPLY_BATCH_SIZE = 50;
 
 export interface IndexCandidate {
-  table: TableInfo;
+  table: SchemaTable;
   columns: string[];
 }
 
@@ -29,8 +29,8 @@ export function existingCoveringIndex(table: TableInfo, columns: string[]): stri
   return coveringIndexes(table).find((index) => startsWith(index.columns, columns))?.name ?? null;
 }
 
-function candidateKey(table: TableInfo, columns: string[]): string {
-  return [table.schema, table.name, ...columns].join(NUL);
+function candidateKey(table: SchemaTable, columns: string[]): string {
+  return qualifiedName(table.schema, table.name, ...columns);
 }
 
 export function foldRedundantCandidates<T extends IndexCandidate>(candidates: T[], combine: (into: T, from: T) => T): T[] {
@@ -87,21 +87,23 @@ export interface IndexScriptOptions extends CreateIndexOptions {
 
 export function createIndexSql(
   engine: DbEngine,
-  schema: string,
+  schema: string | null,
   table: string,
   columns: string[],
   name: string,
   { concurrent }: CreateIndexOptions = { concurrent: true },
 ): string {
   const dialect = engine === "mysql" ? "mysql" : "postgres";
-  const target = `${ident(name, dialect)} ON ${ident(schema, dialect)}.${ident(table, dialect)} (${columns.map((c) => ident(c, dialect)).join(", ")});`;
+  if (dialect === "postgres") schema ??= POSTGRES_DEFAULT_SCHEMA;
+  const tableRef = schema ? `${ident(schema, dialect)}.${ident(table, dialect)}` : ident(table, dialect);
+  const target = `${ident(name, dialect)} ON ${tableRef} (${columns.map((c) => ident(c, dialect)).join(", ")});`;
   if (engine === "mysql") return `CREATE INDEX ${target}`;
   const keyword = concurrent ? "CREATE INDEX CONCURRENTLY IF NOT EXISTS" : "CREATE INDEX IF NOT EXISTS";
   return `${keyword} ${target}`;
 }
 
-export function dropInvalidIndexSql(schema: string, name: string, { concurrent }: CreateIndexOptions): string {
-  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${ident(schema, "postgres")}.${ident(name, "postgres")};`;
+export function dropInvalidIndexSql(schema: string | null, name: string, { concurrent }: CreateIndexOptions): string {
+  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${ident(schema ?? POSTGRES_DEFAULT_SCHEMA, "postgres")}.${ident(name, "postgres")};`;
 }
 
 function commentLine(text: string): string {

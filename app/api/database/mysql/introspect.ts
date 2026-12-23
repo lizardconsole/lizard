@@ -65,7 +65,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
   const tableMap = new Map<string, TableInfo>();
   for (const t of tablesRes as Row[]) {
     tableMap.set(t.name as string, {
-      schema: db,
       name: t.name as string,
       kind: t.kind === "view" ? "view" : "table",
       comment: (t.comment as string) ?? null,

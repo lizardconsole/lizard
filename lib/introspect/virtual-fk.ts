@@ -1,5 +1,5 @@
 import picomatch from "picomatch";
-import type { TableInfo, VirtualFk } from "@/lib/types";
+import type { VirtualFk } from "@/lib/types";
 
 export const SAME_SCHEMA = "$schema";
 
@@ -17,49 +17,21 @@ export function matchesGlob(pattern: string, value: string): boolean {
   return pattern === value || matcherFor(pattern)(value);
 }
 
-export function isPattern(s: string): boolean {
-  return picomatch.scan(s).isGlob;
+export function matchesSchema(pattern: string | null, schema: string | null): boolean {
+  if (pattern === null || schema === null) return pattern === schema;
+  return matchesGlob(pattern, schema);
 }
 
-export function vfkMatchesSource(v: VirtualFk, connectionId: string, schema: string, table: string): boolean {
-  return v.fromConnection === connectionId && matchesGlob(v.fromSchema, schema) && matchesGlob(v.fromTable, table);
+export function isPattern(s: string | null): boolean {
+  return s !== null && picomatch.scan(s).isGlob;
 }
 
-export function resolveToSchema(v: VirtualFk, sourceSchema: string): string {
+export function vfkMatchesSource(v: VirtualFk, connectionId: string, schema: string | null, table: string): boolean {
+  return v.fromConnection === connectionId && matchesSchema(v.fromSchema, schema) && matchesGlob(v.fromTable, table);
+}
+
+export function resolveToSchema(v: VirtualFk, sourceSchema: string | null): string | null {
   return v.toSchema === SAME_SCHEMA ? sourceSchema : v.toSchema;
-}
-
-export interface IncomingVirtualFk {
-  fromTable: string;
-  vfk: VirtualFk;
-}
-
-export function incomingVirtualForeignKeys(
-  virtualFks: VirtualFk[],
-  connectionId: string,
-  schema: string,
-  tableName: string,
-  schemaTables: TableInfo[],
-): IncomingVirtualFk[] {
-  const result: IncomingVirtualFk[] = [];
-  for (const t of schemaTables) {
-    if (t.name === tableName) continue;
-    for (const v of virtualFks) {
-      if (!vfkMatchesSource(v, connectionId, schema, t.name)) continue;
-      if (v.toConnection === connectionId && resolveToSchema(v, schema) === schema && v.toTable === tableName) {
-        result.push({ fromTable: t.name, vfk: v });
-      }
-    }
-  }
-  return result;
-}
-
-export function vfkDisplayColumn(v: VirtualFk): string | undefined {
-  return v.pairs[0]?.from;
-}
-
-export function vfkTargetColumn(v: VirtualFk): string | undefined {
-  return v.pairs[0]?.to;
 }
 
 export function vfkSummary(v: VirtualFk, toConnectionName: (id: string) => string): string {
@@ -70,6 +42,6 @@ export function vfkSummary(v: VirtualFk, toConnectionName: (id: string) => strin
       return `${tbl}.${c.toColumn}='${c.value}'`;
     })
     .join(", ");
-  const target = `${toConnectionName(v.toConnection)}.${v.toSchema}.${v.toTable}`;
+  const target = [toConnectionName(v.toConnection), v.toSchema, v.toTable].filter(Boolean).join(".");
   return [`${target} ON ${pairs}`, consts ? `WHERE ${consts}` : "", v.joinHint ? `HINT: ${v.joinHint}` : ""].filter(Boolean).join(" ");
 }

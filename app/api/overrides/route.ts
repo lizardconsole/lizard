@@ -1,22 +1,32 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { createSearchParams } from "@/lib/handler";
+import { handler, abort, createBody, createSearchParams } from "@/lib/handler";
+import { permission } from "@/lib/auth/permission";
 import {
-  listTableOverrides,
-  listColumnOverrides,
-  setTableOverride,
-  setColumnOverride,
   deleteColumnOverride,
   getColumnOverrideById,
+  listColumnOverridesForConnection,
+  listTableOverridesForConnection,
+  setColumnOverride,
+  setTableOverride,
 } from "@/lib/metadata/store";
-import { permission } from "@/lib/auth/permission";
-import { readableConnectionIds } from "@/lib/auth/store";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
+import type { ConnectionOverrides } from "@/lib/types";
+
+const getSearch = createSearchParams({ connectionId: z.string().min(1) });
+
+export const GET = handler(getSearch, async function GET(_req, { connectionId }): Promise<ConnectionOverrides> {
+  await permission.connection(connectionId, "read");
+  const [tables, columns] = await Promise.all([
+    listTableOverridesForConnection(connectionId),
+    listColumnOverridesForConnection(connectionId),
+  ]);
+  return { tables, columns };
+});
 
 const tableOverrideSchema = z.object({
   kind: z.literal("table"),
   connectionId: z.string(),
-  schema: z.string(),
+  schema: z.string().nullable().default(null),
   table: z.string(),
   hidden: z.boolean().default(false),
   displayColumn: z.string().nullable().default(null),
@@ -33,7 +43,7 @@ const columnOverrideSchema = z.object({
   kind: z.literal("column"),
   id: z.uuid(),
   connectionId: z.string(),
-  schema: z.string(),
+  schema: z.string().nullable().default(null),
   table: z.string(),
   column: z.string(),
   label: z.string().nullable().default(null),
@@ -52,52 +62,26 @@ const columnOverrideSchema = z.object({
   extra: z.object({ virtual: z.boolean().default(false) }).default({ virtual: false }),
 });
 
-export async function GET() {
-  try {
-    const user = await permission();
-    const readable = await readableConnectionIds(user);
-    const tables = await listTableOverrides();
-    const columns = await listColumnOverrides();
-    if (readable === "all") return ok({ tables, columns });
-    return ok({
-      tables: tables.filter((t) => readable.has(t.connectionId)),
-      columns: columns.filter((c) => readable.has(c.connectionId)),
-    });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]));
 
-export async function POST(req: Request) {
-  try {
-    const body = z.discriminatedUnion("kind", [tableOverrideSchema, columnOverrideSchema]).parse(await req.json());
-    await permission.metadata(body.connectionId);
-    if (body.kind === "table") {
-      await setTableOverride(body);
-      invalidateSearchTargets();
-    } else {
-      await setColumnOverride(body);
-    }
-    return ok({ saved: true });
-  } catch (e) {
-    return fail(e);
+export const POST = handler(getBody, async function POST(_req, body) {
+  await permission.metadata(body.connectionId);
+  if (body.kind === "table") {
+    await setTableOverride(body);
+    invalidateSearchTargets();
+  } else {
+    await setColumnOverride(body);
   }
-}
-
-const deleteQuery = createSearchParams({
-  ids: z.array(z.uuid()).default([]),
+  return { saved: true };
 });
 
-export async function DELETE(req: Request) {
-  try {
-    const { ids } = deleteQuery(req);
-    if (ids.length === 0) return fail(new Error("ids is required"));
-    const rows = (await Promise.all(ids.map((id) => getColumnOverrideById(id)))).filter((r) => r !== undefined);
-    const connectionIds = new Set(rows.map((r) => r.connectionId));
-    await Promise.all([...connectionIds].map((connectionId) => permission.metadata(connectionId)));
-    await deleteColumnOverride(ids);
-    return ok({ deleted: true });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const deleteSearch = createSearchParams({ ids: z.array(z.uuid()).default([]) });
+
+export const DELETE = handler(deleteSearch, async function DELETE(_req, { ids }) {
+  if (ids.length === 0) abort.badRequest("ids is required");
+  const rows = (await Promise.all(ids.map((id) => getColumnOverrideById(id)))).filter((r) => r !== undefined);
+  const connectionIds = new Set(rows.map((r) => r.connectionId));
+  await Promise.all([...connectionIds].map((connectionId) => permission.metadata(connectionId)));
+  await deleteColumnOverride(ids);
+  return { deleted: true };
+});

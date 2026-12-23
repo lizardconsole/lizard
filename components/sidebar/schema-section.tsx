@@ -6,7 +6,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { MoreHorizontal } from "lucide-react";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
 import { tableHref, useTableViews } from "@/components/browse/hooks";
-import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { tagRowStyle } from "@/lib/data/tag-colors";
 import { cn, range } from "@/lib/utils";
 import { DropdownMenu, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -14,7 +13,6 @@ import { SidebarGroupLabel, SidebarMenu, SidebarMenuItem, SidebarMenuButton, Sid
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { TableMenu } from "./table-menu";
-import type { TableOverride } from "@/lib/types";
 
 interface TableListSkeletonProps {
   rows?: number;
@@ -35,14 +33,13 @@ interface RowTable {
   name: string;
   label: string;
   isView: boolean;
-  override: TableOverride | null;
+  tags: string[];
 }
 
 interface TableRowProps {
   connectionId: string;
   connectionName: string;
-  schemaName: string;
-  urlSchema: string | undefined;
+  schema: string | null;
   pathname: string;
   t: RowTable;
   hidden: boolean;
@@ -50,12 +47,12 @@ interface TableRowProps {
   view: string | undefined;
 }
 
-function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathname, t, hidden, onSaved, view }: TableRowProps) {
+function TableRow({ connectionId, connectionName, schema, pathname, t, hidden, onSaved, view }: TableRowProps) {
   const [hasOpened, setHasOpened] = useState(false);
   const path = `/browse/${connectionName}/${encodeURIComponent(t.name)}`;
-  const href = tableHref({ connection: connectionName, schema: urlSchema, table: t.name, view });
+  const href = tableHref({ connection: connectionName, schema, table: t.name, view });
   const active = pathname === path || pathname.startsWith(path + "/");
-  const tagStyle = t.override?.tags?.length ? tagRowStyle(t.override.tags) : undefined;
+  const tagStyle = t.tags.length ? tagRowStyle(t.tags) : undefined;
 
   return (
     <SidebarMenuItem>
@@ -83,11 +80,9 @@ function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathnam
           <TableMenu
             connectionId={connectionId}
             connection={connectionName}
-            schemaName={schemaName}
-            schema={urlSchema}
+            schema={schema}
             table={t.name}
             isView={t.isView}
-            override={t.override}
             onSaved={onSaved}
           />
         )}
@@ -99,8 +94,7 @@ function TableRow({ connectionId, connectionName, schemaName, urlSchema, pathnam
 interface SchemaSectionProps {
   connectionId: string;
   connectionName: string;
-  schemaName: string;
-  includeSchemaInUrl: boolean;
+  schema: string | null;
   tableQ: string;
   showHidden: boolean;
   onToggleHidden(v: boolean): void;
@@ -111,46 +105,42 @@ interface SchemaSectionProps {
 export function SchemaSection({
   connectionId,
   connectionName,
-  schemaName,
-  includeSchemaInUrl,
+  schema,
   tableQ,
   showHidden,
   onToggleHidden,
   showDivider,
   pathname,
 }: SchemaSectionProps) {
-  const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connectionName, schemaName);
-  const views = useTableViews(connectionId, schemaName);
+  const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connectionName, schema);
+  const views = useTableViews(connectionId, schema);
   const qc = useQueryClient();
   const onTableOverrideSaved = () => qc.invalidateQueries({ queryKey: ["schema-meta", connectionName] });
 
   if (error) {
-    return <div className="px-2.5 py-1 text-[12px] text-destructive">{schemaName} — failed to load</div>;
+    return <div className="px-2.5 py-1 text-[12px] text-destructive">{schema ?? "Tables"} — failed to load</div>;
   }
   if (isLoading) {
     return (
       <div className="mb-1">
-        {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
+        {showDivider && <SidebarGroupLabel className="mt-2">{schema}</SidebarGroupLabel>}
         <TableListSkeleton />
       </div>
     );
   }
   if (!schemaData) return null;
 
-  const allTables = schemaData.tables.map((t) => {
-    const o = resolveTableOverride(schemaData.tableOverrides, connectionId, schemaName, t.name);
-    return {
-      name: t.name,
-      label: o?.label || t.name,
-      hidden: o?.hidden ?? false,
-      isView: t.kind === "view",
-      override: o,
-    };
-  });
+  const allTables = schemaData.tables.map((t) => ({
+    name: t.name,
+    label: t.label || t.name,
+    hidden: t.hidden,
+    isView: t.kind === "view",
+    tags: t.tags,
+  }));
   if (allTables.length === 0) {
     return (
       <div className="mb-1">
-        {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
+        {showDivider && <SidebarGroupLabel className="mt-2">{schema}</SidebarGroupLabel>}
         <p className="px-2.5 py-1 text-[12px] text-muted-foreground-faint">No tables.</p>
       </div>
     );
@@ -164,19 +154,16 @@ export function SchemaSection({
     .filter((t) => !tableQ || t.label.toLowerCase().includes(tableQ) || t.name.toLowerCase().includes(tableQ));
   if (visibleTables.length === 0 && hiddenTables.length === 0) return null;
 
-  const urlSchema = includeSchemaInUrl ? schemaName : undefined;
-
   return (
     <div className="mb-1">
-      {showDivider && <SidebarGroupLabel className="mt-2">{schemaName}</SidebarGroupLabel>}
+      {showDivider && <SidebarGroupLabel className="mt-2">{schema}</SidebarGroupLabel>}
       <SidebarMenu>
         {visibleTables.map((t) => (
           <TableRow
             key={`${connectionId}:${t.name}`}
             connectionId={connectionId}
             connectionName={connectionName}
-            schemaName={schemaName}
-            urlSchema={urlSchema}
+            schema={schema}
             pathname={pathname}
             t={t}
             hidden={false}
@@ -202,8 +189,7 @@ export function SchemaSection({
               key={`${connectionId}:${t.name}`}
               connectionId={connectionId}
               connectionName={connectionName}
-              schemaName={schemaName}
-              urlSchema={urlSchema}
+              schema={schema}
               pathname={pathname}
               t={t}
               hidden

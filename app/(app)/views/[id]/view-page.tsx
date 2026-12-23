@@ -140,7 +140,7 @@ export function ViewPage({ id }: ViewPageProps) {
       <div className="print:hidden">
         <TableSearchBar
           columns={columnMeta}
-          target={{ connection: view.connections[0] ?? "", schema: undefined, table: view.name }}
+          target={{ connection: view.connections[0] ?? "", schema: null, table: view.name }}
           indexedColumns={[]}
           filterSet={filterSet}
           onFilterChange={onFilterChange}

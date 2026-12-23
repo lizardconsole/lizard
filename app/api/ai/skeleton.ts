@@ -1,5 +1,6 @@
 import type { Catalog, ConnectionCatalog } from "@/lib/types";
-import { catalogToDbml, isSingleSchemaFile, schema2prompt, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
+import { catalogToDbml, schema2prompt, estimateDbmlChars, subgraphToDbml } from "@/lib/introspect/dbml";
+import { qualifiedName } from "@/lib/utils";
 import { LLM_SKELETON_CHAR_BUDGET } from "@/config";
 import { lines } from "@/lib/str";
 import { catalogConnectionNameResolver, scopedTables } from "./catalog-text";
@@ -30,7 +31,7 @@ export interface SkeletonCoversArgs {
 
 interface TableKeySource {
   connectionName: string;
-  schema: string;
+  schema: string | null;
   name: string;
 }
 
@@ -45,7 +46,9 @@ export function skeletonCovers({ skeleton }: SkeletonCoversArgs): OverviewCovers
   if (covered.size === 0) return undefined;
   return function covers(ref) {
     return (
-      covered.has(`${ref.connection}.${ref.schema}.${ref.table}`) || covered.has(`${ref.schema}.${ref.table}`) || covered.has(ref.table)
+      covered.has(qualifiedName(ref.connection, ref.schema, ref.table)) ||
+      covered.has(qualifiedName(ref.schema, ref.table)) ||
+      covered.has(ref.table)
     );
   };
 }
@@ -65,15 +68,15 @@ export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
 function collectTableKeys(tables: TableKeySource[]): Set<string> {
   const keys = new Set<string>();
   for (const t of tables) {
-    keys.add(`${t.connectionName}.${t.schema}.${t.name}`);
-    keys.add(`${t.schema}.${t.name}`);
+    keys.add(qualifiedName(t.connectionName, t.schema, t.name));
+    keys.add(qualifiedName(t.schema, t.name));
     keys.add(t.name);
   }
   return keys;
 }
 
-function tableLabel(scope: string[] | undefined, conn: ConnectionCatalog, schema: string, name: string): string {
-  const local = isSingleSchemaFile(conn) ? name : `${schema}.${name}`;
+function tableLabel(scope: string[] | undefined, conn: ConnectionCatalog, schema: string | null, name: string): string {
+  const local = qualifiedName(schema, name);
   return scope?.length === 1 && scope[0] === conn.connectionName ? local : `${conn.connectionName}.${local}`;
 }
 
@@ -137,7 +140,7 @@ function buildBudgetedDbml(catalog: Catalog, scope: string[] | undefined, budget
     const size = estimateDbmlChars([table]);
     if (used + size <= tableBudget) {
       used += size;
-      shownKeys.add(`${conn.connectionName}.${table.schema}.${table.name}`);
+      shownKeys.add(qualifiedName(conn.connectionName, table.schema, table.name));
       shown.push({ connectionName: conn.connectionName, schema: table.schema, name: table.name });
     } else {
       hidden.push(tableLabel(scope, conn, table.schema, table.name));

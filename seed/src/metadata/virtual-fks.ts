@@ -13,23 +13,11 @@ interface VirtualFkRow {
 
 const VIRTUAL_FKS: VirtualFkRow[] = [
   { fromKey: "orders_service", fromSchema: "public", fromTable: "orders", toSchema: "public", toTable: "customers" },
-  {
-    fromKey: "support_service",
-    fromSchema: "support_service",
-    fromTable: "tickets",
-    toSchema: "public",
-    toTable: "customers",
-  },
-  {
-    fromKey: "events_service",
-    fromSchema: "events_service",
-    fromTable: "page_views",
-    toSchema: "public",
-    toTable: "customers",
-  },
-  { fromKey: "events_service", fromSchema: "events_service", fromTable: "sessions", toSchema: "public", toTable: "customers" },
-  { fromKey: "events_service", fromSchema: "events_service", fromTable: "carts", toSchema: "public", toTable: "customers" },
-  { fromKey: "events_service", fromSchema: "events_service", fromTable: "customer_activity", toSchema: "public", toTable: "customers" },
+  { fromKey: "support_service", fromSchema: "", fromTable: "tickets", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "", fromTable: "page_views", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "", fromTable: "sessions", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "", fromTable: "carts", toSchema: "public", toTable: "customers" },
+  { fromKey: "events_service", fromSchema: "", fromTable: "customer_activity", toSchema: "public", toTable: "customers" },
 ];
 
 export async function seedVirtualFks(db: MetadataDb, byName: Map<string, string>): Promise<void> {

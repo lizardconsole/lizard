@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DYNAMIC_KEY, detectDynamicKeys, inferColumns } from "@/app/api/database/mongo/introspect";
 import { collectionFieldColumns } from "@/app/api/database/mongo/field-tree";
 import { connectionToDbml } from "@/lib/introspect/dbml";
-import type { ConnectionCatalog, TableInfo } from "@/lib/types";
+import type { ConnectionCatalog, SchemaTable } from "@/lib/types";
 
 function range(n: number): number[] {
   return Array.from({ length: n }, (_, i) => i);
@@ -77,7 +77,7 @@ describe("collectionFieldColumns", () => {
 
   it("produces DBML for a collapsed map", () => {
     const docs = range(100).map((i) => ({ _id: i, metadata: { [`u_${8000 + i}`]: i } }));
-    const table = { schema: "events", name: "orders", columns: collectionFieldColumns(docs, 2) } as TableInfo;
+    const table = { schema: null, name: "orders", columns: collectionFieldColumns(docs, 2) } as SchemaTable;
     const conn = { connectionName: "events", engine: "mongo", database: "events" } as ConnectionCatalog;
     const dbml = connectionToDbml(conn, [
       {
@@ -91,7 +91,7 @@ describe("collectionFieldColumns", () => {
         checkConstraints: [],
         indexes: [],
         indexedColumns: [],
-      } as TableInfo,
+      } as SchemaTable,
     ]);
 
     expect(dbml).toContain('"metadata" "map<string, int>"');

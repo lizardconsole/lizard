@@ -470,7 +470,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
           router.push(
             recordHref({
               connection: link.connection,
-              schema: link.schema ?? undefined,
+              schema: link.schema ?? null,
               table: link.table,
               params: { pk: JSON.stringify({ [link.keyColumn]: row[link.keyField] }) },
             }),

@@ -13,10 +13,10 @@ const constantSchema = z.object({
 
 export const vfkSchema = z.object({
   fromConnection: z.string().min(1),
-  fromSchema: z.string().min(1),
+  fromSchema: z.string().nullable().default(null),
   fromTable: z.string().min(1),
   toConnection: z.string().min(1),
-  toSchema: z.string().min(1),
+  toSchema: z.string().nullable().default(null),
   toTable: z.string().min(1),
   pairs: z.array(pairSchema).min(1),
   constants: z.array(constantSchema).default([]),

@@ -5,7 +5,6 @@ import { catalogToDbml } from "@/lib/introspect/dbml";
 describe("AI Enum & Value Hinting", () => {
   it("inlines exact quoted enum values in DBML notes", () => {
     const tableWithEnum: TableInfo = {
-      schema: "public",
       name: "transactions",
       kind: "table",
       comment: "User transactions",

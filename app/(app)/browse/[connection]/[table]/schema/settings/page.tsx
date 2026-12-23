@@ -2,11 +2,13 @@
 
 import { SettingsList, SettingValue, type SettingId, type SettingRow } from "./setting-rows";
 import { useSchemaTab } from "../hooks";
+import { useTableOverrides } from "@/components/browse/hooks";
+
 export default function SettingsTab() {
   const { meta } = useSchemaTab();
-  if (!meta) return null;
+  const { table: ov, loaded } = useTableOverrides(meta);
+  if (!meta || !loaded) return null;
 
-  const ov = meta.tableOverride;
   const rows: Partial<Record<SettingId, SettingRow>> = {
     label: { content: <SettingValue value={ov?.label || meta.label} custom={!!ov?.label} /> },
     note: { content: <SettingValue value={ov?.note || "none"} custom={!!ov?.note} /> },

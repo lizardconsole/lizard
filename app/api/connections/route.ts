@@ -1,26 +1,27 @@
-import { ok, fail } from "@/lib/api";
+import { ok } from "@/lib/api";
+import { createSearchParams, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { listConnectionOptions, toConnectionOption } from "@/lib/metadata/connection";
 import { pageLimit } from "@/config";
 import { z } from "zod";
 import { DB_ENGINES, type DbEngine } from "@/lib/types";
 
-const engineSchema = z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional();
+const getQuery = createSearchParams({
+  q: z.string().optional(),
+  tags: z.array(z.string()).default([]),
+  limit: z.coerce.number().optional().catch(undefined),
+  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
+});
 
-export async function GET(req: Request) {
-  try {
-    const user = await permission();
-    const url = new URL(req.url);
-
-    const q = url.searchParams.get("q") ?? undefined;
-    const tags = url.searchParams.getAll("tags").filter(Boolean);
-    const limit = pageLimit(Number(url.searchParams.get("limit")));
-    const engine = engineSchema.parse(url.searchParams.get("engine") ?? undefined);
-
-    const { rows, total } = await listConnectionOptions({ user, q, tags, limit, engine });
-    const page = rows.map((c) => toConnectionOption(c, c.actorCanWrite));
-    return ok(page, { headers: { "X-Total-Count": String(total) } });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const GET = handler(getQuery, async function GET(_req, query) {
+  const user = await permission();
+  const { rows, total } = await listConnectionOptions({
+    user,
+    q: query.q,
+    tags: query.tags.filter(Boolean),
+    limit: pageLimit(query.limit),
+    engine: query.engine,
+  });
+  const page = rows.map((c) => toConnectionOption(c, c.actorCanWrite));
+  return ok(page, { headers: { "X-Total-Count": String(total) } });
+});

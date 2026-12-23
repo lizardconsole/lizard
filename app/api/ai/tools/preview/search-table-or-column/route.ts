@@ -10,7 +10,7 @@ const queries = createSearchParams({
   connection: z.array(z.string()).min(1),
 });
 
-export const GET = handler.schema(queries, async function GET(req, qs) {
+export const GET = handler(queries, async function GET(req, qs) {
   await permission.connections(qs.connection);
   const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
   const { format, text } = await searchTableOrColumn(catalog, qs.query, qs.connection);

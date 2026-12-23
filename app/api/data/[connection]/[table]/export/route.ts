@@ -1,7 +1,7 @@
 import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { PassThrough, Readable } from "node:stream";
-import { ok, fail } from "@/lib/api";
+import { createBody, createParams, createSearchParams, handler } from "@/lib/handler";
 import { runExport, type ExportSpec } from "@/app/api/data/crud";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
@@ -56,33 +56,29 @@ export async function GET(req: Request, { params }: Params) {
   }
 }
 
-export async function POST(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    const user = await permission.connection(connection, "read");
-    const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
-    const body = bodySchema.parse(await req.json());
+const getQuery = createSearchParams({ schema: z.string().nullable().default(null) });
+const getBody = createBody(bodySchema);
+const getRouteParams = createParams({ connection: z.string(), table: z.string() });
 
-    const spec: ExportSpec = {
-      connection,
-      schema,
-      table,
-      format: body.format,
-      columns: body.columns,
-      labelColumns: body.labelColumns,
-    };
-    if (body.rowLimit !== undefined) spec.rowLimit = body.rowLimit;
-    if (body.filters) spec.filters = body.filters as unknown as FilterCondition[];
-    if (body.combinator) spec.combinator = body.combinator;
-    if (body.sort !== undefined) spec.sort = body.sort;
-    if (body.sortDir !== undefined) spec.sortDir = body.sortDir;
-    if (body.search !== undefined) spec.search = body.search;
+export const POST = handler(getQuery, getBody, getRouteParams, async function POST(req, { schema }, body, { connection, table }) {
+  const user = await permission.connection(connection, "read");
+  const spec: ExportSpec = {
+    connection,
+    schema,
+    table,
+    format: body.format,
+    columns: body.columns,
+    labelColumns: body.labelColumns,
+  };
+  if (body.rowLimit !== undefined) spec.rowLimit = body.rowLimit;
+  if (body.filters) spec.filters = body.filters as unknown as FilterCondition[];
+  if (body.combinator) spec.combinator = body.combinator;
+  if (body.sort !== undefined) spec.sort = body.sort;
+  if (body.sortDir !== undefined) spec.sortDir = body.sortDir;
+  if (body.search !== undefined) spec.search = body.search;
 
-    const token = await createExportStream(spec, user.id);
-    url.searchParams.set("token", token);
-    return ok({ token, downloadUrl: `${url.pathname}${url.search}` });
-  } catch (e) {
-    return fail(e);
-  }
-}
+  const token = await createExportStream(spec, user.id);
+  const url = new URL(req.url);
+  url.searchParams.set("token", token);
+  return { token, downloadUrl: `${url.pathname}${url.search}` };
+});

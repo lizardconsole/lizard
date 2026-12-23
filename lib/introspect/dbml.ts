@@ -1,7 +1,9 @@
 import { importer } from "@dbml/core";
-import { FILE_CONNECTION_SCHEMA, type Catalog, type ColumnInfo, type ConnectionCatalog, type TableInfo, type VirtualFk } from "@/lib/types";
+import type { Catalog, ColumnInfo, ConnectionCatalog, SchemaTable, VirtualFk } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "./heuristics";
+import { schemaTables } from "./catalog-index";
 
 export const DBML_MEDIA_TYPE = "application/vnd.dbml";
 
@@ -26,7 +28,7 @@ interface DbmlConstraint {
 
 interface DbmlTable {
   name: string;
-  schemaName: string;
+  schemaName: string | null;
   note?: string;
 }
 
@@ -52,7 +54,7 @@ interface DbmlIndex {
 
 interface DbmlEndpoint {
   tableName: string;
-  schemaName: string;
+  schemaName: string | null;
   fieldNames: string[];
   relation: "1" | "*";
 }
@@ -77,22 +79,20 @@ export function schema2prompt(dbml: string): string {
   return `\`\`\`dbml\n${compact}\n\`\`\``;
 }
 
-export function isSingleSchemaFile(conn: ConnectionCatalog): boolean {
-  return conn.engine === "duckdb" && conn.schemas.every((s) => s.name === FILE_CONNECTION_SCHEMA);
-}
-
-export function dbmlTableKey(schema: string, table: string): string {
-  return `${schema}.${table}`;
-}
-
 function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function columnNote(column: ColumnInfo, table: TableInfo, danglingFk?: string, extra?: string): string | undefined {
+interface ColumnNoteOptions {
+  hints: boolean;
+  danglingFk?: string | undefined;
+  extra?: string | undefined;
+}
+
+function columnNote(column: ColumnInfo, table: SchemaTable, { hints, danglingFk, extra }: ColumnNoteOptions): string | undefined {
   const bits: string[] = [];
   if (column.comment) bits.push(oneLine(column.comment));
-  const values = selectOptions(table, column);
+  const values = hints ? selectOptions(table, column) : undefined;
   if (values?.length) bits.push(`enum: ${values.join(" | ")}`);
   if (column.isGenerated) bits.push("generated");
   if (danglingFk) bits.push(danglingFk);
@@ -100,11 +100,15 @@ function columnNote(column: ColumnInfo, table: TableInfo, danglingFk?: string, e
   return bits.length ? bits.join(" — ") : undefined;
 }
 
-function tableNote(table: TableInfo): string | undefined {
+interface TableNoteOptions {
+  hints: boolean;
+}
+
+function tableNote(table: SchemaTable, { hints }: TableNoteOptions): string | undefined {
   const bits: string[] = [];
   if (table.comment) bits.push(oneLine(table.comment));
   if (table.kind === "view") bits.push("view");
-  bits.push(isRowEstimateKnown(table.rowEstimate) ? `~${table.rowEstimate} rows` : "row count unknown");
+  if (hints) bits.push(isRowEstimateKnown(table.rowEstimate) ? `~${table.rowEstimate} rows` : "row count unknown");
   for (const check of table.checkConstraints ?? []) {
     if (!check.inColumn && check.expression) {
       bits.push(`check: ${oneLine(check.expression)}`);
@@ -117,7 +121,13 @@ function indexColumns(columns: string[]): DbmlIndexColumn[] {
   return [...new Set(columns)].map((value) => ({ type: "column", value }));
 }
 
-function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): DbmlSchema {
+interface DbmlSchemaOptions {
+  hints: boolean;
+  tableNotes?: Map<string, string> | undefined;
+  columnNotes?: Map<string, string> | undefined;
+}
+
+function toDbmlSchema(tables: SchemaTable[], { hints, tableNotes, columnNotes }: DbmlSchemaOptions): DbmlSchema {
   const schema: DbmlSchema = {
     tables: [],
     fields: {},
@@ -127,15 +137,15 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
     refs: [],
     enums: [],
   };
-  const present = new Set(tables.map((t) => dbmlTableKey(t.schema, t.name)));
+  const present = new Set(tables.map((t) => qualifiedName(t.schema, t.name)));
 
   for (const table of tables) {
-    const id = dbmlTableKey(table.schema, table.name);
+    const id = qualifiedName(table.schema, table.name);
     const outOfScopeFks = new Map<string, string>();
     const unexpressible: string[] = [];
     for (const fk of table.foreignKeys) {
-      if (present.has(dbmlTableKey(fk.referencedSchema, fk.referencedTable))) continue;
-      const target = `${fk.referencedSchema}.${fk.referencedTable}.${fk.referencedColumns.join(",")}`;
+      if (present.has(qualifiedName(fk.referencedSchema, fk.referencedTable))) continue;
+      const target = qualifiedName(fk.referencedSchema, fk.referencedTable, fk.referencedColumns.join(","));
       const single = fk.columns.length === 1 ? fk.columns[0] : undefined;
       if (single) outOfScopeFks.set(single, `fk → ${target}`);
       else unexpressible.push(`fk (${fk.columns.join(", ")}) → ${target}`);
@@ -144,14 +154,18 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
     schema.tables.push({
       name: table.name,
       schemaName: table.schema,
-      note: [tableNote(table), ...unexpressible, tableNotes?.get(id)].filter(Boolean).join(" — "),
+      note: [tableNote(table, { hints }), ...unexpressible, tableNotes?.get(id)].filter(Boolean).join(" — "),
     });
     schema.fields[id] = table.columns.map((column) => ({
       name: column.name,
       type: { type_name: column.udtName || column.dataType },
       not_null: !column.nullable,
       dbdefault: column.default ? { type: "expression" as const, value: column.default } : undefined,
-      note: columnNote(column, table, outOfScopeFks.get(column.name), columnNotes?.get(`${id}.${column.name}`)),
+      note: columnNote(column, table, {
+        hints,
+        danglingFk: outOfScopeFks.get(column.name),
+        extra: columnNotes?.get(`${id}.${column.name}`),
+      }),
     }));
 
     const constraints: Record<string, { pk?: boolean; unique?: boolean }> = {};
@@ -198,7 +212,7 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
     schema.indexes[id] = indexes;
 
     for (const fk of table.foreignKeys) {
-      if (!present.has(dbmlTableKey(fk.referencedSchema, fk.referencedTable))) continue;
+      if (!present.has(qualifiedName(fk.referencedSchema, fk.referencedTable))) continue;
       schema.refs.push({
         name: fk.constraintName,
         endpoints: [
@@ -216,10 +230,10 @@ function toDbmlSchema(tables: TableInfo[], tableNotes?: Map<string, string>, col
   return schema;
 }
 
-export function estimateDbmlChars(tables: TableInfo[]): number {
+export function estimateDbmlChars(tables: SchemaTable[]): number {
   let total = 0;
   for (const table of tables) {
-    total += table.schema.length + table.name.length + 24;
+    total += (table.schema?.length ?? 0) + table.name.length + 24;
     total += (table.comment?.length ?? 0) + 24;
     for (const column of table.columns) {
       total += column.name.length + (column.udtName || column.dataType).length + (column.comment?.length ?? 0) + 24;
@@ -230,22 +244,52 @@ export function estimateDbmlChars(tables: TableInfo[]): number {
   return total;
 }
 
-export function tablesToDbml(tables: TableInfo[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): string {
+export function tablesToDbml(tables: SchemaTable[], tableNotes?: Map<string, string>, columnNotes?: Map<string, string>): string {
   const withColumns = tables.filter((t) => t.columns.length > 0);
   if (withColumns.length === 0) return "";
-  return String(importer.generateDbml(toDbmlSchema(withColumns, tableNotes, columnNotes))).trim();
+  return String(importer.generateDbml(toDbmlSchema(withColumns, { hints: true, tableNotes, columnNotes }))).trim();
+}
+
+export function connectionSchemaDbml(conn: ConnectionCatalog, virtualFks: VirtualFk[]): string {
+  const header = `// ${conn.engine} database "${conn.database}" (connection "${conn.connectionName}"), exported by Lizard`;
+  const tables = schemaTables(conn)
+    .filter((t) => t.columns.length > 0)
+    .map((t) => withVirtualFks(t, virtualFks));
+  const body = tables.length ? String(importer.generateDbml(toDbmlSchema(tables, { hints: false }))).trim() : "// no readable tables";
+  return `${header}\n${body}\n`;
+}
+
+function withVirtualFks(table: SchemaTable, virtualFks: VirtualFk[]): SchemaTable {
+  const fkKey = (columns: string[], schema: string | null, name: string, refColumns: string[]) =>
+    `${columns}>${qualifiedName(schema, name)}(${refColumns})`;
+  const seen = new Set(table.foreignKeys.map((fk) => fkKey(fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns)));
+  const foreignKeys = [...table.foreignKeys];
+  for (const v of virtualFks) {
+    if (v.fromSchema !== table.schema || v.fromTable !== table.name || v.pairs.length === 0) continue;
+    const columns = v.pairs.map((p) => p.from);
+    const referencedColumns = v.pairs.map((p) => p.to);
+    const key = fkKey(columns, v.toSchema, v.toTable, referencedColumns);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    foreignKeys.push({
+      constraintName: refName(v.label).trim(),
+      columns,
+      referencedSchema: v.toSchema,
+      referencedTable: v.toTable,
+      referencedColumns,
+    });
+  }
+  return { ...table, foreignKeys };
 }
 
 export function connectionToDbml(
   conn: ConnectionCatalog,
-  tables?: TableInfo[],
+  tables?: SchemaTable[],
   tableNotes?: Map<string, string>,
   columnNotes?: Map<string, string>,
 ): string {
-  const header = isSingleSchemaFile(conn)
-    ? `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"; it has one schema, so refer to its tables by bare name (orders, not main.orders)`
-    : `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
-  const body = tablesToDbml(tables ?? conn.schemas.flatMap((s) => s.tables), tableNotes, columnNotes);
+  const header = `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
+  const body = tablesToDbml(tables ?? schemaTables(conn), tableNotes, columnNotes);
   return body ? `${header}\n${body}` : `${header}\n// no readable tables`;
 }
 
@@ -273,13 +317,37 @@ function joinConditions(vfk: VirtualFk): string {
   return text ? ` // ${text}` : "";
 }
 
+export interface DBMLFieldRef {
+  schema: string | null;
+  table: string;
+  columns: string[];
+}
+
+function fieldRef({ schema, table, columns }: DBMLFieldRef): string {
+  return `${refTable(schema, table)}.${refColumns(columns)}`;
+}
+
+export function dbmlRef(from: DBMLFieldRef, to: DBMLFieldRef): string {
+  return `Ref: ${fieldRef(from)} > ${fieldRef(to)}`;
+}
+
 function virtualFkRef(vfk: VirtualFk, from: string, to: string): string {
   const sameConnection = from === to;
-  const fromSchema = sameConnection ? vfk.fromSchema : `${from}.${vfk.fromSchema}`;
-  const toSchema = sameConnection ? vfk.toSchema : `${to}.${vfk.toSchema}`;
-  const source = `"${fromSchema}"."${vfk.fromTable}".${refColumns(vfk.pairs.map((p) => p.from))}`;
-  const target = `"${toSchema}"."${vfk.toTable}".${refColumns(vfk.pairs.map((p) => p.to))}`;
+  const source = fieldRef({
+    schema: sameConnection ? vfk.fromSchema : qualifiedName(from, vfk.fromSchema),
+    table: vfk.fromTable,
+    columns: vfk.pairs.map((p) => p.from),
+  });
+  const target = fieldRef({
+    schema: sameConnection ? vfk.toSchema : qualifiedName(to, vfk.toSchema),
+    table: vfk.toTable,
+    columns: vfk.pairs.map((p) => p.to),
+  });
   return `Ref${refName(vfk.label)}: ${source} > ${target}${joinConditions(vfk)}`;
+}
+
+function refTable(schema: string | null, table: string): string {
+  return schema ? `"${schema}"."${table}"` : `"${table}"`;
 }
 
 export function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, inScope }: VirtualRefOptions): string {
@@ -321,10 +389,11 @@ export function subgraphToDbml(
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName) || conn.error) continue;
 
-    const allTables = conn.schemas.flatMap((s) => s.tables);
+    const allTables = schemaTables(conn);
     const filteredTables = subgraphTableKeys
       ? allTables.filter(
-          (t) => subgraphTableKeys.has(`${conn.connectionName}.${t.schema}.${t.name}`) || subgraphTableKeys.has(`${t.schema}.${t.name}`),
+          (t) =>
+            subgraphTableKeys.has(qualifiedName(conn.connectionName, t.schema, t.name)) || subgraphTableKeys.has(qualifiedName(t.schema, t.name)),
         )
       : allTables;
 

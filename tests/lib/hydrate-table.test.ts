@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
 import { range } from "@/lib/utils";
 import type { User } from "@/lib/auth/store";
-import type { SchemaDetail, TableInfo } from "@/lib/types";
+import type { CatalogTable, CatalogResponse } from "@/lib/types";
 import type { ConnectionOption } from "@/lib/metadata/connection";
 
 process.env.LIZARD_TABLE_SSR_MAX_COLUMNS = "3";
@@ -28,15 +28,13 @@ const option: ConnectionOption = {
   hasSchemas: true,
 };
 
-function detail(columnCount: number): SchemaDetail {
+function detail(columnCount: number): CatalogResponse {
   const columns = range(0, columnCount).map((i) => ({ name: `c${i}` }));
   return {
-    name: "public",
-    tables: [{ name: "orders", columns } as unknown as TableInfo],
-    virtualFks: [],
-    tableOverrides: [],
-    columnOverrides: [],
-  } as SchemaDetail;
+    schema: "public",
+    tables: [{ name: "orders", columns } as unknown as CatalogTable],
+    relations: [],
+  };
 }
 
 describe("hydrateTable", () => {
@@ -53,11 +51,11 @@ describe("hydrateTable", () => {
     expect(qc.getQueryData(schemaMetaKey("main", "public"))).toEqual(detail(2));
   });
 
-  it("uses an undefined schema key when the url has no schema", async () => {
+  it("uses a null schema key when the url has no schema", async () => {
     const qc = new QueryClient();
-    await hydrateTable(qc, user, "main", undefined);
+    await hydrateTable(qc, user, "main", null);
 
-    expect(qc.getQueryData(schemaMetaKey("main", undefined))).toBeDefined();
+    expect(qc.getQueryData(schemaMetaKey("main", null))).toBeDefined();
     expect(vi.mocked(loadSchemaDetail)).toHaveBeenCalledWith(user, "main", null);
   });
 
@@ -99,7 +97,7 @@ describe("hydrateTable", () => {
 
   it("loads both with the decoded name but keys the cache by the raw one", async () => {
     const qc = new QueryClient();
-    await hydrateTable(qc, user, "my%20db", undefined);
+    await hydrateTable(qc, user, "my%20db", null);
 
     expect(vi.mocked(loadConnectionOption)).toHaveBeenCalledWith(user, "my db");
     expect(vi.mocked(loadSchemaDetail)).toHaveBeenCalledWith(user, "my db", null);

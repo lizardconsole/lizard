@@ -11,7 +11,7 @@ import { useAuth } from "@/components/auth-context";
 import { useConnection } from "@/components/connections/hooks";
 import { useConnectionSchemas, useTableViews, tableHref } from "@/components/browse/hooks";
 import { SchemaPicker } from "@/components/connections/schema-picker";
-import type { TableInfo } from "@/lib/types";
+import type { CatalogTable } from "@/lib/types";
 import type { ValueOption } from "@/lib/types/options";
 import { humanize } from "@/lib/introspect/heuristics";
 import { DataSelect } from "@/components/ui/data-select";
@@ -27,8 +27,8 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 
 interface TableCardProps {
   connection: string;
-  schema: string | undefined;
-  table: TableInfo;
+  schema: string | null;
+  table: CatalogTable;
   view: string | undefined;
 }
 
@@ -83,7 +83,7 @@ function largestFirst(a: number | undefined, b: number | undefined): number {
   return Number(known(b)) - Number(known(a));
 }
 
-function compareTables(sort: TableSort, a: TableInfo, b: TableInfo): number {
+function compareTables(sort: TableSort, a: CatalogTable, b: CatalogTable): number {
   if (sort === "size") return largestFirst(a.sizeBytes, b.sizeBytes) || a.name.localeCompare(b.name);
   if (sort === "rows") return largestFirst(a.rowEstimate, b.rowEstimate) || a.name.localeCompare(b.name);
   return a.name.localeCompare(b.name);
@@ -92,19 +92,18 @@ function compareTables(sort: TableSort, a: TableInfo, b: TableInfo): number {
 interface SchemaGridProps {
   connection: string;
   connectionId: string;
-  schemaName: string;
+  schema: string | null;
   search: string;
   sort: TableSort;
-  includeSchemaInUrl: boolean;
 }
 
-function SchemaGrid({ connection, connectionId, schemaName, search, sort, includeSchemaInUrl }: SchemaGridProps) {
-  const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schemaName);
-  const views = useTableViews(connectionId, schemaName);
+function SchemaGrid({ connection, connectionId, schema, search, sort }: SchemaGridProps) {
+  const { schemaMeta: schemaData, isLoading, error } = useSchemaMeta(connection, schema);
+  const views = useTableViews(connectionId, schema);
   const q = search.trim().toLowerCase();
 
   if (error) {
-    return <p className="text-[12.5px] text-destructive">Failed to load tables for {schemaName}.</p>;
+    return <p className="text-[12.5px] text-destructive">Failed to load tables{schema ? ` for ${schema}` : ""}.</p>;
   }
 
   if (isLoading || !schemaData) {
@@ -135,7 +134,7 @@ function SchemaGrid({ connection, connectionId, schemaName, search, sort, includ
         <TableCard
           key={t.name}
           connection={connection}
-          schema={includeSchemaInUrl ? schemaName : undefined}
+          schema={schema}
           table={t}
           view={views[t.name]}
         />
@@ -151,7 +150,13 @@ export default function ConnectionPage() {
   const [search, setSearch] = useState("");
   const [{ sort }, setParams] = useBrowseParams();
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
-  const { schemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
+  const {
+    schemas,
+    hasSchemas,
+    showSchemaPicker,
+    isLoading: schemasLoading,
+    error: schemasError,
+  } = useConnectionSchemas(conn?.name);
   const databaseSize = useDatabaseSize(conn?.name);
 
   const sortedSchemas = useMemo(() => schemas.toSorted((a, b) => a.localeCompare(b)), [schemas]);
@@ -165,8 +170,6 @@ export default function ConnectionPage() {
   if (isLoading) return <PagePad>Loading…</PagePad>;
   if (error) return <PagePad className="text-destructive">Failed to load catalog.</PagePad>;
   if (!conn) return <PagePad>Connection &quot;{connection}&quot; not found.</PagePad>;
-
-  const multiSchema = sortedSchemas.length > 1;
 
   return (
     <div className="container">
@@ -189,7 +192,7 @@ export default function ConnectionPage() {
       </div>
       <p className="text-[13px] mb-4 text-muted-foreground">
         {conn.database}
-        {!schemasLoading && !schemasError && ` · ${schemas.length} schema${schemas.length !== 1 ? "s" : ""}`}
+        {!schemasLoading && !schemasError && showSchemaPicker && ` · ${schemas.length} schemas`}
         {databaseSize !== null && ` · ${humanize.bytes(databaseSize)}`}
       </p>
 
@@ -212,7 +215,7 @@ export default function ConnectionPage() {
           )}
         </InputGroup>
 
-        {multiSchema && (
+        {showSchemaPicker && (
           <SchemaPicker
             connectionName={conn.name}
             value={activeSchema}
@@ -241,16 +244,11 @@ export default function ConnectionPage() {
         </div>
       )}
 
+      {!schemasLoading && !schemasError && !hasSchemas && (
+        <SchemaGrid connection={connection} connectionId={conn.id} schema={null} search={search} sort={sort} />
+      )}
       {!schemasLoading && activeSchema && (
-        <SchemaGrid
-          key={activeSchema}
-          connection={connection}
-          connectionId={conn.id}
-          schemaName={activeSchema}
-          search={search}
-          sort={sort}
-          includeSchemaInUrl={conn.hasSchemas}
-        />
+        <SchemaGrid key={activeSchema} connection={connection} connectionId={conn.id} schema={activeSchema} search={search} sort={sort} />
       )}
     </div>
   );

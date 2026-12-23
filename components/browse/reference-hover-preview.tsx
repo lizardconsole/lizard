@@ -98,7 +98,7 @@ export function ReferenceHoverPreview({ target, value, children }: ReferenceHove
                 {previewCols.map((cm) => {
                   const v = data[cm.col.name];
                   if (v == null) return null;
-                  const f = formatCell(v, cm.widget, cm.optionLabels);
+                  const f = formatCell(v, cm.widget, cm.options);
                   return (
                     <div key={cm.col.name} className="flex min-w-0 gap-2 text-[12px]">
                       <span className="shrink-0 text-muted-foreground">{cm.label}</span>

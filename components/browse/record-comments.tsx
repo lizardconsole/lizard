@@ -11,7 +11,7 @@ import { X } from "lucide-react";
 
 interface RecordCommentsProps {
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   pk: Record<string, unknown>;
 }

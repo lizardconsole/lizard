@@ -13,7 +13,6 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { usePermission } from "@/hooks/permission";
-import type { ColumnOverride, SchemaDetail } from "@/lib/types";
 import type { SortDirection } from "./use-grid-state";
 import { ColumnInfoDialog } from "./column-info-dialog";
 import { ColumnSettingsDialog } from "./column-settings-dialog";
@@ -22,14 +21,12 @@ import type { ColumnMeta, TableMeta } from "./use-table-meta";
 
 interface ColumnHeaderMenuProps {
   meta: TableMeta;
-  schemaMeta: SchemaDetail | undefined;
   column: ColumnMeta;
-  override: ColumnOverride | undefined;
   sortDirection: SortDirection | null;
   onSort(direction: SortDirection | null): void;
 }
 
-export function ColumnHeaderMenu({ meta, schemaMeta, column, override, sortDirection, onSort }: ColumnHeaderMenuProps) {
+export function ColumnHeaderMenu({ meta, column, sortDirection, onSort }: ColumnHeaderMenuProps) {
   const permission = usePermission();
   const [infoOpen, setInfoOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -88,9 +85,9 @@ export function ColumnHeaderMenu({ meta, schemaMeta, column, override, sortDirec
         </DropdownMenuContent>
       </DropdownMenu>
 
-      {infoOpen && <ColumnInfoDialog meta={meta} schemaMeta={schemaMeta} column={column} onClose={() => setInfoOpen(false)} />}
+      {infoOpen && <ColumnInfoDialog meta={meta} column={column} onClose={() => setInfoOpen(false)} />}
 
-      {settingsOpen && <ColumnSettingsDialog meta={meta} column={column} override={override} onClose={() => setSettingsOpen(false)} />}
+      {settingsOpen && <ColumnSettingsDialog meta={meta} column={column} onClose={() => setSettingsOpen(false)} />}
     </>
   );
 }

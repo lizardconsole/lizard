@@ -59,7 +59,7 @@ const MAX_PER_SECTION = 8;
 type Parsed =
   | { kind: "global"; text: string }
   | { kind: "category"; category: Reserved; text: string }
-  | { kind: "connection"; connectionPrefix: string; schema: string | undefined; tableText: string };
+  | { kind: "connection"; connectionPrefix: string; schema: string | null; tableText: string };
 
 interface TableSearchParams {
   q: string;
@@ -86,11 +86,11 @@ function parseQuery(raw: string): Parsed {
     return {
       kind: "connection",
       connectionPrefix: first,
-      schema: segs[1] || undefined,
+      schema: segs[1] || null,
       tableText: segs.slice(2).join("/"),
     };
   }
-  return { kind: "connection", connectionPrefix: first, schema: undefined, tableText: segs[1] ?? "" };
+  return { kind: "connection", connectionPrefix: first, schema: null, tableText: segs[1] ?? "" };
 }
 
 function connectionSearchTermFor(parsed: Parsed): string {

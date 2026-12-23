@@ -1,4 +1,4 @@
-import type { ConnectionConfig, TableInfo } from "@/lib/types";
+import type { ConnectionConfig, SchemaTable, TableInfo } from "@/lib/types";
 import type { MatchTarget } from "@/lib/data/search-match";
 import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
@@ -23,7 +23,7 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
   return ors.length === 1 && ors[0] ? ors[0] : { $or: ors };
 }
 
-export async function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): Promise<MongoFilter | null> {
+export async function buildMongoSearchFilter(conn: ConnectionConfig, table: SchemaTable, term: string): Promise<MongoFilter | null> {
   const t = term.trim();
   if (!t) return null;
   const target = matchTargetFor(table, t, await primaryKeyColumnsFor(conn, table));

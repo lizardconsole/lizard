@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import type { ColumnInfo } from "@/lib/types";
+import type { CatalogColumn } from "@/lib/types";
 import { invalidateRows } from "./data-queries";
 import { dataApiUrl } from "./data-api";
 import type { TableMeta } from "./use-table-meta";
@@ -15,7 +15,7 @@ export interface TableKeyActions {
   clearKey(): Promise<string | null>;
 }
 
-export function guessKeyColumn(tableName: string, columns: ColumnInfo[]): string | null {
+export function guessKeyColumn(tableName: string, columns: CatalogColumn[]): string | null {
   const names = columns.map((c) => c.name);
   const singular = tableName.endsWith("s") ? tableName.slice(0, -1) : tableName;
   return (

@@ -1,15 +1,16 @@
 import { z } from "zod";
-import type { ConnectionConfig, IndexApplyEvent, IndexInfo, IndexToApply, TableInfo } from "@/lib/types";
-import { fail } from "@/lib/api";
+import type { ConnectionConfig, IndexApplyEvent, IndexInfo, IndexToApply, SchemaTable } from "@/lib/types";
+import { abort, createBody, handler } from "@/lib/handler";
 import { sse } from "@/lib/sse";
-import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog, invalidateCatalog } from "@/lib/introspect/catalog";
+import { schemaTables } from "@/lib/introspect/catalog-index";
 import { createIndexSql, dropInvalidIndexSql, existingCoveringIndex, INDEX_APPLY_BATCH_SIZE, indexName } from "@/lib/ai/index-coverage";
 import { getConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { requestTimezone } from "@/lib/timezone";
+import { qualifiedName } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { guardStream } from "../../sse";
 import { SUPPORTED_ENGINES } from "../analyze";
@@ -20,7 +21,7 @@ const bodySchema = z.object({
   indexes: z
     .array(
       z.object({
-        schema: z.string().min(1),
+        schema: z.string().nullable().default(null),
         table: z.string().min(1),
         columns: z.array(z.string().min(1)).min(1).max(3),
       }),
@@ -40,17 +41,17 @@ interface ApplyJob {
 
 export const maxDuration = 300;
 
-function findTable(tables: TableInfo[], index: IndexToApply): TableInfo | undefined {
+function findTable(tables: SchemaTable[], index: IndexToApply): SchemaTable | undefined {
   return tables.find((t) => t.schema === index.schema && t.name === index.table);
 }
 
-function namedIndex(tables: TableInfo[], schema: string, name: string): IndexInfo | undefined {
+function namedIndex(tables: SchemaTable[], schema: string | null, name: string): IndexInfo | undefined {
   return tables.filter((t) => t.schema === schema).flatMap((t) => t.indexes.filter((index) => index.name === name))[0];
 }
 
 async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGenerator<IndexApplyEvent> {
   const catalog = await getConnectionCatalog(conn, true);
-  const tables = catalog.schemas.flatMap((s) => s.tables);
+  const tables = schemaTables(catalog);
   const concurrent = conn.engine === "postgres" && body.concurrent;
   using client = await getClient(conn, "write", await requestTimezone(), { signal });
   if (conn.engine === "postgres") await client.query("SET statement_timeout = 0", undefined, { signal });
@@ -59,7 +60,7 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       const name = indexName(conn.engine, index.table, index.columns);
       const table = findTable(tables, index);
       if (!table) {
-        yield { type: "skipped", name, reason: `Table ${index.schema}.${index.table} no longer exists` };
+        yield { type: "skipped", name, reason: `Table ${qualifiedName(index.schema, index.table)} no longer exists` };
         continue;
       }
       const missing = index.columns.filter((column) => !table.columns.some((c) => c.name === column));
@@ -74,7 +75,7 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       }
       const sameName = namedIndex(tables, table.schema, name);
       if (sameName && !sameName.invalid) {
-        yield { type: "skipped", name, reason: `An index named ${name} already exists in ${table.schema}` };
+        yield { type: "skipped", name, reason: `An index named ${name} already exists in ${table.schema ?? conn.database}` };
         continue;
       }
 
@@ -100,16 +101,13 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
   }
 }
 
-export async function POST(req: Request) {
-  try {
-    const body = bodySchema.parse(await req.json());
-    const user = await permission.connection(body.connection, "write");
-    const conn = await getConnection(body.connection);
-    if (!conn) return fail(new Error("Connection not found"));
-    if (conn.readOnly) throw new AuthError(`Connection "${conn.name}" is read-only`, 403);
-    if (!SUPPORTED_ENGINES.has(conn.engine)) throw new AuthError("Indexes can only be created on PostgreSQL and MySQL connections", 400);
-    return sse(guardStream(applyIndexes({ conn, actor: user.id, body, signal: req.signal })));
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(bodySchema);
+
+export const POST = handler(getBody, async function POST(req, body) {
+  const user = await permission.connection(body.connection, "write");
+  const conn = await getConnection(body.connection);
+  abort.assert(conn, "Connection not found");
+  if (conn.readOnly) abort.forbidden(`Connection "${conn.name}" is read-only`);
+  if (!SUPPORTED_ENGINES.has(conn.engine)) abort.badRequest("Indexes can only be created on PostgreSQL and MySQL connections");
+  return sse(guardStream(applyIndexes({ conn, actor: user.id, body, signal: req.signal })));
+});

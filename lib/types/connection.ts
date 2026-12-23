@@ -8,21 +8,26 @@ export const NETWORK_ENGINES: NetworkEngine[] = ["postgres", "mysql", "mongo"];
 
 export const FILE_CONNECTION_SCHEMA = "main";
 
+export const POSTGRES_DEFAULT_SCHEMA = "public";
+
 export interface SchemaOwner {
   engine: DbEngine;
   database: string;
 }
 
-export function singleSchemaName({ engine, database }: SchemaOwner): string {
-  return engine === "duckdb" ? FILE_CONNECTION_SCHEMA : database;
+export function sqlSchema({ engine, database }: SchemaOwner, schema: string | null): string {
+  if (schema) return schema;
+  if (engine === "postgres") return POSTGRES_DEFAULT_SCHEMA;
+  if (engine === "duckdb") return FILE_CONNECTION_SCHEMA;
+  return database;
 }
 
-export function hasSqlDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
+export function hasSQLDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
   return engine !== "mongo";
 }
 
 export function requiresFederation(engines: DbEngine[]): boolean {
-  return engines.length > 1 || engines.some((e) => !hasSqlDialect(e));
+  return engines.length > 1 || engines.some((e) => !hasSQLDialect(e));
 }
 
 export const DEFAULT_PORTS: Record<DbEngine, number> = {

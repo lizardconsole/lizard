@@ -94,9 +94,9 @@ export function buildMatchClause(target: MatchTarget, term: string, values: unkn
     if (mode === "exact") {
       const bound = push(term);
       const rhs = TEXT_UDTS.has(col.udtName) ? bound : dialect.cast(bound, col.udtName, col.enumSchema);
-      return `${dialect.quoteIdent(col.name)} = ${rhs}`;
+      return `${dialect.ident(col.name)} = ${rhs}`;
     }
-    const c = dialect.quoteIdent(col.name);
+    const c = dialect.ident(col.name);
     const startsField = dialect.caseInsensitiveLike(c, push(`${escaped}%`));
     const startsWord = dialect.caseInsensitiveLike(c, push(`% ${escaped}%`));
     return `(${startsField} OR ${startsWord})`;

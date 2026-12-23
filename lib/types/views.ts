@@ -19,7 +19,7 @@ export interface RecordComment {
   authorId: string;
   authorName: string | null;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   pkKey: string;
   body: string;
@@ -31,7 +31,7 @@ export interface SavedView {
   ownerId: string;
   shared: boolean;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   name: string;
   config: SavedViewConfig;

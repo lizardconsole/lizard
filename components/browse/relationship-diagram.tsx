@@ -17,7 +17,7 @@ import {
   type NodeProps,
   type EdgeProps,
 } from "@xyflow/react";
-import type { ColumnInfo } from "@/lib/types";
+import type { CatalogColumn } from "@/lib/types";
 import { relevantColumnNames, type GraphNode, type GraphEdge, type RelationshipGraph } from "@/lib/relationship-graph";
 import { layoutGraph, NODE_WIDTH } from "@/lib/relationship-layout";
 
@@ -40,7 +40,7 @@ interface EdgeDomIds {
 
 function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   if (!node.columns) {
-    return { visible: [] as ColumnInfo[], canToggle: false, hiddenCount: 0, relevantAll: [] as ColumnInfo[] };
+    return { visible: [] as CatalogColumn[], canToggle: false, hiddenCount: 0, relevantAll: [] as CatalogColumn[] };
   }
   const relevant = relevantColumnNames(node.id, edges, node.primaryKey ?? []);
   const relevantCols = node.columns.filter((c) => relevant.has(c.name));
@@ -68,8 +68,8 @@ function nodeHeight(node: GraphNode, edges: GraphEdge[], expanded: boolean): num
 type TableNodeData = {
   node: GraphNode;
   isFocus: boolean;
-  visible: ColumnInfo[];
-  relevantAll: ColumnInfo[];
+  visible: CatalogColumn[];
+  relevantAll: CatalogColumn[];
   outgoing: Set<string>;
   incoming: Set<string>;
   canToggle: boolean;

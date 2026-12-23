@@ -201,9 +201,12 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const link = spec.linkTo;
   const linkConnection = link?.connection ?? "";
   const { connection: linkConn } = useConnection(linkConnection || undefined);
-  const linkHasSchema = !!linkConn?.hasSchemas;
-  const { schemas: linkSchemas } = useConnectionSchemas(linkHasSchema ? linkConnection : undefined);
-  const linkSchema = link?.schema ?? "";
+  const {
+    schemas: linkSchemas,
+    hasSchemas: linkHasSchema,
+    showSchemaPicker: linkShowsSchemas,
+  } = useConnectionSchemas(linkConnection || undefined);
+  const linkSchema = linkHasSchema && !linkShowsSchemas ? linkSchemas[0]! : (link?.schema ?? "");
   const { schemaMeta: linkSchemaMeta } = useSchemaMeta(linkConnection || undefined, linkHasSchema ? linkSchema || undefined : undefined);
   const linkTables = linkSchemaMeta?.tables ?? [];
   const linkTableInfo = linkTables.find((t) => t.name === link?.table);
@@ -513,7 +516,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
               className="w-full"
             />
           </div>
-          {linkConnection && linkHasSchema && (
+          {linkConnection && linkShowsSchemas && (
             <div>
               <label className="label">Schema</label>
               <DataSelect
@@ -538,7 +541,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
                 onValueChange={(name) => {
                   if (!name) return;
                   const t = linkTables.find((x) => x.name === name);
-                  setLink({ table: name, keyColumn: t ? (effectiveKey(t)[0] ?? t.columns[0]?.name ?? "") : "" });
+                  setLink({
+                    schema: linkSchema || undefined,
+                    table: name,
+                    keyColumn: t ? (effectiveKey(t)[0] ?? t.columns[0]?.name ?? "") : "",
+                  });
                 }}
               >
                 <ComboboxInput id={`${id}-link-table`} placeholder="— select table —" className="w-full" />

@@ -14,7 +14,7 @@ export default async function TablePage({ params, searchParams }: TablePageProps
   const [{ connection }, { schema }] = await Promise.all([params, searchParams]);
   const user = await currentUser();
   const qc = new QueryClient();
-  if (user) await hydrateTable(qc, user, connection, schema);
+  if (user) await hydrateTable(qc, user, connection, schema || null);
 
   return (
     <HydrationBoundary state={dehydrate(qc)}>

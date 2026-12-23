@@ -7,7 +7,6 @@ import { useQuery } from "@tanstack/react-query";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { ColumnHeaderMenu } from "@/components/browse/column-header-menu";
 import { TableSkeleton } from "@/components/browse/table-skeleton";
-import { resolveColumnOverrides } from "@/lib/introspect/overrides";
 import {
   recordEditHref,
   recordHref,
@@ -69,7 +68,7 @@ export function TableClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const schema = useSchemaParam();
-  const { meta, schemaMeta, isLoading: catalogLoading, error: catalogError } = useTableMeta(params.connection, schema, params.table);
+  const { meta, isLoading: catalogLoading, error: catalogError } = useTableMeta(params.connection, schema, params.table);
   const { connection } = useConnection(params.connection);
   const redirect = useCurrentLocation();
 
@@ -81,7 +80,7 @@ export function TableClient() {
     enabled: !!meta,
   });
 
-  const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.resolvedSchema, params.table);
+  const { data: savedViews } = useSavedViews(meta?.connectionId, meta?.schema ?? null, params.table);
 
   const [activeViewId, setActiveViewId] = useState<string | null>(null);
   const gridKeyFor = (viewId: string | null) => [params.connection, schema ?? "", params.table, viewId ?? ""].join(NUL);
@@ -104,11 +103,11 @@ export function TableClient() {
   const [refreshMs, setRefreshMs] = useState(0);
   const [columnVisibility, setColumnVisibility, columnPrefsLoaded] = useColumnVisibility(
     meta?.connectionId,
-    meta?.resolvedSchema,
+    meta?.schema ?? null,
     params.table,
   );
-  const [columnSizing, setColumnSizing] = useColumnWidths(meta?.connectionId, meta?.resolvedSchema, params.table);
-  const [tablePrefs, setTablePref, tablePrefsLoaded] = useTablePrefs(meta?.connectionId, meta?.resolvedSchema, params.table);
+  const [columnSizing, setColumnSizing] = useColumnWidths(meta?.connectionId, meta?.schema ?? null, params.table);
+  const [tablePrefs, setTablePref, tablePrefsLoaded] = useTablePrefs(meta?.connectionId, meta?.schema ?? null, params.table);
   const [selectedRows, setSelectedRows] = useState<Record<string, unknown>[]>([]);
   const [clearSelectionSignal, setClearSelectionSignal] = useState(0);
   const clearSelection = () => {
@@ -248,7 +247,7 @@ export function TableClient() {
     refetch: refetchGrouped,
   } = useGroupedRows({
     connection: params.connection,
-    schema: meta?.schema,
+    schema,
     table: params.table,
     viewType,
     groupBy: activeGroupBy,
@@ -283,9 +282,6 @@ export function TableClient() {
   const activeDateColItem = dateColItems.find((c) => c.col.name === activeDateField) ?? null;
 
   const rowKey = effectiveKey(meta.table);
-  const columnOverrides = schemaMeta
-    ? resolveColumnOverrides(schemaMeta.columnOverrides, meta.connectionId, meta.resolvedSchema, meta.table.name)
-    : [];
   const viewHrefFor = (row: Record<string, unknown>) => {
     const pkObj: Record<string, unknown> = {};
     for (const k of rowKey) pkObj[k] = row[k];
@@ -423,7 +419,7 @@ export function TableClient() {
         <ViewTabs
           connectionId={meta.connectionId}
           connectionName={params.connection}
-          schema={meta.resolvedSchema}
+          schema={meta.schema}
           table={params.table}
           builtInTypes={views}
           viewType={viewType}
@@ -519,9 +515,7 @@ export function TableClient() {
           headerMenu={(column) => (
             <ColumnHeaderMenu
               meta={meta}
-              schemaMeta={schemaMeta}
               column={column}
-              override={columnOverrides.find((o) => o.column === column.col.name)}
               sortDirection={sort === column.col.name ? sortDir : null}
               onSort={(direction) => applySort(column.col.name, direction)}
             />

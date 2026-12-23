@@ -1,5 +1,4 @@
 import type { ConnectionConfig } from "@/lib/types";
-import { supportsSchemas } from "@/lib/connection-files";
 import { listTableNames } from "@/lib/introspect/table-names";
 import { listTableOverridesForConnection } from "@/lib/metadata/store";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
@@ -9,7 +8,7 @@ import { signature } from "@/lib/utils";
 export interface TableSearchHit {
   connection: string;
   connectionId: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   label: string;
   isView: boolean;
@@ -23,12 +22,12 @@ export interface TableSearchResult {
 
 interface Params {
   q: string;
-  schema: string | undefined;
+  schema: string | null;
   limit?: number;
   views?: ReadonlyMap<string, string>;
 }
 
-export function tableViewKey(connectionId: string, schema: string, table: string): string {
+export function tableViewKey(connectionId: string, schema: string | null, table: string): string {
   return signature(connectionId, schema, table);
 }
 
@@ -60,9 +59,8 @@ export async function runTableSearch(connections: ConnectionConfig[], params: Pa
       const entries = await listTableNames(conn);
       if (entries.length === 0) return;
       const overrides = await listTableOverridesForConnection(conn.id);
-      const hasSchema = supportsSchemas(conn);
       for (const e of entries) {
-        if (schemaFilter && !e.schema.toLowerCase().startsWith(schemaFilter)) continue;
+        if (schemaFilter && !e.schema?.toLowerCase().startsWith(schemaFilter)) continue;
         const o = resolveTableOverride(overrides, conn.id, e.schema, e.name);
         if (o?.hidden) continue;
         const label = o?.label || humanize(e.name);
@@ -73,7 +71,7 @@ export async function runTableSearch(connections: ConnectionConfig[], params: Pa
           hit: {
             connection: conn.name,
             connectionId: conn.id,
-            schema: hasSchema ? e.schema : undefined,
+            schema: e.schema,
             table: e.name,
             label,
             isView: e.kind === "view",

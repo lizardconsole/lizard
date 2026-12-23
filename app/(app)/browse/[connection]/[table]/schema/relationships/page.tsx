@@ -2,27 +2,23 @@
 
 import { ForeignKeyLists } from "./fk-lists";
 import { schemaHref } from "@/components/browse/hooks";
-import { useSchemaTab } from "../hooks";
+import { useConnectionNames } from "@/components/connections/hooks";
+import { useSchemaTab, useTableVirtualFks } from "../hooks";
 
 export default function RelationshipsTab() {
-  const { meta, schemaMeta, connection, table } = useSchemaTab();
-  if (!meta || !schemaMeta) return null;
-
-  const nameById = new Map(
-    schemaMeta.virtualFks.flatMap((v) => [
-      [v.fromConnection, v.fromConnectionName],
-      [v.toConnection, v.toConnectionName],
-    ]),
-  );
+  const { meta, connection, table } = useSchemaTab();
+  const virtualFks = useTableVirtualFks(meta);
+  const names = useConnectionNames(virtualFks.map((v) => v.toConnection));
+  if (!meta) return null;
 
   return (
     <ForeignKeyLists
       table={meta.table}
-      schemaTables={schemaMeta.tables}
-      virtualFks={meta.virtualFks}
-      allVirtualFks={schemaMeta.virtualFks}
+      schema={meta.schema}
+      relations={meta.relations}
+      virtualFks={virtualFks}
       connectionId={meta.connectionId}
-      resolveConnectionName={(id) => nameById.get(id) ?? id}
+      resolveConnectionName={(id) => names.get(id) ?? id}
       connection={connection}
       addHref={schemaHref({ connection, schema: meta.schema, table, tab: "relationships", edit: true })}
     />

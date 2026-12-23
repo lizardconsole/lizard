@@ -11,6 +11,10 @@ export function range(start: number, end: number): number[] {
   return Array.from({ length: end - start }, (_, i) => start + i);
 }
 
+export function qualifiedName(...parts: (string | null)[]): string {
+  return parts.filter(Boolean).join(".");
+}
+
 export function signature(...parts: unknown[]): string {
   return parts.map((p) => JSON.stringify(p)).join(NUL);
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { createSearchParams } from "@/lib/handler";
+import { ok } from "@/lib/api";
+import { createBody, createSearchParams, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { resolveDashboardAudience } from "@/lib/auth/session";
 import { utcToIso } from "@/lib/timezone";
@@ -25,58 +25,49 @@ const getQuery = createSearchParams({
   offset: z.coerce.number().int().min(0).default(0),
 });
 
-export async function GET(req: Request) {
-  try {
-    const user = await permission();
-    const query = getQuery(req);
+export const GET = handler(getQuery, async function GET(_req, query) {
+  const user = await permission();
+  const listQuery: DashboardListQuery = {
+    q: query.q,
+    tags: query.tags ?? [],
+    ownerId: query.owner,
+    audience: query.audience,
+    connectionId: query.connection,
+    limit: query.limit,
+    offset: query.offset,
+    pinnedOnly: query.pinned,
+    sort: query.sort,
+  };
+  const { rows, total } = await listDashboardsFor(user, listQuery);
+  const dated = rows.map((d) => ({ ...d, createdAt: utcToIso(d.createdAt) }));
+  return ok(dated, { headers: { "X-Total-Count": String(total) } });
+});
 
-    const listQuery: DashboardListQuery = {
-      q: query.q,
-      tags: query.tags ?? [],
-      ownerId: query.owner,
-      audience: query.audience,
-      connectionId: query.connection,
-      limit: query.limit,
-      offset: query.offset,
-      pinnedOnly: query.pinned,
-      sort: query.sort,
-    };
-    const { rows, total } = await listDashboardsFor(user, listQuery);
-    const dated = rows.map((d) => ({ ...d, createdAt: utcToIso(d.createdAt) }));
-    return ok(dated, { headers: { "X-Total-Count": String(total) } });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(
+  z.object({
+    name: z.string().min(1),
+    refreshSeconds: z.number().nullable().optional(),
+    shared: z.boolean().optional(),
+    teams: z.array(z.string()).optional(),
+    tags: z.array(z.string()).optional(),
+    showDatetime: z.boolean().optional(),
+    datetimeDefault: datetimeRangeSchema.optional(),
+  }),
+);
 
-export async function POST(req: Request) {
-  try {
-    const user = await permission.anyTeam("editor");
-    const body = z
-      .object({
-        name: z.string().min(1),
-        refreshSeconds: z.number().nullable().optional(),
-        shared: z.boolean().optional(),
-        teams: z.array(z.string()).optional(),
-        tags: z.array(z.string()).optional(),
-        showDatetime: z.boolean().optional(),
-        datetimeDefault: datetimeRangeSchema.optional(),
-      })
-      .parse(await req.json());
-    const dashboard = await addDashboard({
-      name: body.name,
-      ownerId: user.id,
-      refreshSeconds: body.refreshSeconds ?? null,
-      ...(await resolveDashboardAudience(user, body)),
-      tags: body.tags ?? [],
-      options: {
-        showDatetime: body.showDatetime ?? false,
-        ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
-      },
-    });
-    logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
-    return ok(dashboard, { status: 201 });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const POST = handler(getBody, async function POST(_req, body) {
+  const user = await permission.anyTeam("editor");
+  const dashboard = await addDashboard({
+    name: body.name,
+    ownerId: user.id,
+    refreshSeconds: body.refreshSeconds ?? null,
+    ...(await resolveDashboardAudience(user, body)),
+    tags: body.tags ?? [],
+    options: {
+      showDatetime: body.showDatetime ?? false,
+      ...(body.datetimeDefault !== undefined && { datetimeDefault: body.datetimeDefault }),
+    },
+  });
+  logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
+  return ok(dashboard, { status: 201 });
+});

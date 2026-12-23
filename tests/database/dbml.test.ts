@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { catalogToDbml, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
+import { Parser } from "@dbml/core";
+import { catalogToDbml, connectionSchemaDbml, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
 import { parseDbmlToGraph } from "@/app/api/ai/dbml-graph/parse";
-import type { Catalog, ColumnInfo, TableInfo, VirtualFk } from "@/lib/types";
+import type { Catalog, ColumnInfo, SchemaTable, VirtualFk } from "@/lib/types";
 
 function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
@@ -22,7 +23,7 @@ function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   };
 }
 
-function table(name: string, columns: ColumnInfo[], over: Partial<TableInfo> = {}): TableInfo {
+function table(name: string, columns: ColumnInfo[], over: Partial<SchemaTable> = {}): SchemaTable {
   return {
     schema: "public",
     name,
@@ -212,6 +213,83 @@ describe("virtual relationships in DBML", () => {
 
   it("drops relationships whose far end is out of scope", () => {
     expect(virtualFkRefs([vfk], { ...options, inScope: () => false })).toBe("");
+  });
+});
+
+describe("connectionSchemaDbml", () => {
+  const shop = {
+    connectionId: "c1",
+    connectionName: "shop",
+    engine: "postgres" as const,
+    database: "shop",
+    schemas: [{ name: "public", tables: [orders, customers, table("empty", [])] }],
+    fetchedAt: new Date().toISOString(),
+  };
+  const vfk: VirtualFk = {
+    id: "v1",
+    fromConnection: "c1",
+    fromSchema: "public",
+    fromTable: "orders",
+    toConnection: "c1",
+    toSchema: "public",
+    toTable: "customers",
+    pairs: [{ from: "status", to: "email" }],
+    constants: [],
+    joinHint: null,
+    label: "Order customer",
+  };
+  const duplicateOfRealFk: VirtualFk = { ...vfk, id: "v2", label: "Same as FK", pairs: [{ from: "customer_id", to: "id" }] };
+
+  it("exports the real structure without the AI-only row counts and guessed enums", () => {
+    const dbml = connectionSchemaDbml(shop, []);
+    expect(dbml).toContain('// postgres database "shop" (connection "shop")');
+    expect(dbml).toContain('Table "customers"');
+    expect(dbml).toContain("Ref");
+    expect(dbml).not.toContain("rows");
+    expect(dbml).not.toContain("enum:");
+    expect(dbml).not.toContain('"empty"');
+  });
+
+  it("exports Lizard's virtual relationships as ordinary foreign keys", () => {
+    const dbml = connectionSchemaDbml(shop, [vfk]);
+    expect(dbml).not.toContain("Virtual relationships");
+    expect(dbml).toContain('Ref "order_customer":"customers"."email" < "orders"."status"');
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("skips a virtual relationship that repeats a real foreign key, which DBML would reject", () => {
+    const dbml = connectionSchemaDbml(shop, [vfk, duplicateOfRealFk]);
+    expect(dbml).not.toContain("same_as_fk");
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("says so when the connection has no readable tables", () => {
+    expect(connectionSchemaDbml({ ...shop, schemas: [] }, [])).toContain("// no readable tables");
+  });
+
+  it("writes tables of a connection without schemas by bare name", () => {
+    const bare = (t: typeof orders) => ({
+      ...t,
+      schema: null,
+      foreignKeys: t.foreignKeys.map((fk) => ({ ...fk, referencedSchema: null })),
+    });
+    const mysql = { ...shop, engine: "mysql" as const, schemas: [{ name: null, tables: [bare(orders), bare(customers)] }] };
+    const dbml = connectionSchemaDbml(mysql, [{ ...vfk, fromSchema: null, toSchema: null }]);
+    expect(dbml).not.toContain('"public".');
+    expect(dbml).toContain('Table "orders"');
+    expect(dbml).toContain('Ref "order_customer":"customers"."email" < "orders"."status"');
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("writes a virtual relationship between tables without schemas by bare name", () => {
+    const local = { ...vfk, label: null, fromSchema: null, toSchema: null };
+    const resolve = (id: string) => (id === "c1" ? "shop" : "billing");
+    expect(virtualFkRefs([local], { resolveConnectionName: resolve, inScope: () => true })).toBe(
+      'Ref: "orders"."status" > "customers"."email"',
+    );
+    expect(virtualFkRefs([{ ...local, toConnection: "c2" }], { resolveConnectionName: resolve, inScope: () => true })).toBe(
+      'Ref: "shop"."orders"."status" > "billing"."customers"."email"',
+    );
   });
 });
 
