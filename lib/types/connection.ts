@@ -1,8 +1,8 @@
-export type DbEngine = "postgres" | "mysql" | "mongo" | "duckdb";
+export type DBEngine = "postgres" | "mysql" | "mongo" | "duckdb";
 
-export type NetworkEngine = Exclude<DbEngine, "duckdb">;
+export type NetworkEngine = Exclude<DBEngine, "duckdb">;
 
-export const DB_ENGINES: DbEngine[] = ["postgres", "mysql", "mongo", "duckdb"];
+export const DB_ENGINES: DBEngine[] = ["postgres", "mysql", "mongo", "duckdb"];
 
 export const NETWORK_ENGINES: NetworkEngine[] = ["postgres", "mysql", "mongo"];
 
@@ -11,7 +11,7 @@ export const FILE_CONNECTION_SCHEMA = "main";
 export const POSTGRES_DEFAULT_SCHEMA = "public";
 
 export interface SchemaOwner {
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
 }
 
@@ -22,15 +22,15 @@ export function sqlSchema({ engine, database }: SchemaOwner, schema: string | nu
   return database;
 }
 
-export function hasSQLDialect(engine: DbEngine): engine is Exclude<DbEngine, "mongo"> {
+export function hasSQLDialect(engine: DBEngine): engine is Exclude<DBEngine, "mongo"> {
   return engine !== "mongo";
 }
 
-export function requiresFederation(engines: DbEngine[]): boolean {
+export function requiresFederation(engines: DBEngine[]): boolean {
   return engines.length > 1 || engines.some((e) => !hasSQLDialect(e));
 }
 
-export const DEFAULT_PORTS: Record<DbEngine, number> = {
+export const DEFAULT_PORTS: Record<DBEngine, number> = {
   postgres: 5432,
   mysql: 3306,
   mongo: 27017,
@@ -41,7 +41,7 @@ export interface ConnectionConfig {
   id: string;
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;
@@ -66,3 +66,15 @@ export type ConnectionInput = Omit<ConnectionConfig, "id" | "createdAt" | "disab
   description?: string | null;
   label?: string | null;
 };
+
+export interface GrantingTeam {
+  id: string;
+  name: string;
+  label: string;
+}
+
+export interface ConnectionTeam {
+  id: string;
+  label: string;
+  access: "read" | "write";
+}

@@ -136,7 +136,7 @@ export function BasePanel({
 
   return (
     <div ref={viewportRef} className={`${frame} flex flex-col min-w-0 h-full w-full overflow-hidden`}>
-      <div className="flex items-center gap-1.5 mb-2">
+      <div className="@container flex items-center gap-1.5 mb-2">
         {editable && (
           <span
             className="drag-handle shrink-0 cursor-grab active:cursor-grabbing touch-none print:hidden text-muted-foreground-faint"

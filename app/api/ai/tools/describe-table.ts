@@ -4,7 +4,7 @@ import type { Catalog, SchemaTable } from "@/lib/types";
 import { optional } from "@/lib/zod";
 import { qualifiedName } from "@/lib/utils";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { connectionToDbml, schema2prompt } from "@/lib/introspect/dbml";
+import { connectionToDBML, isMultiConnectionDBML, schema2prompt } from "@/lib/introspect/dbml";
 import { cached, hashKey } from "@/lib/cache";
 import {
   collectionFieldTable,
@@ -43,7 +43,7 @@ export function describeTable(catalog: Catalog, tables: TableRef[]): string {
       const found = group.map((r) => r.table);
       const head = found[0];
       const conn = head ? findTable(catalog, connection, head.schema, head.name)?.conn : undefined;
-      return conn ? [connectionToDbml(conn, found)] : [];
+      return conn ? [connectionToDBML(conn, { tables: found, qualified: isMultiConnectionDBML(catalog) })] : [];
     })
     .toArray();
   return [...blocks, ...missing].join("\n\n");
@@ -85,7 +85,7 @@ async function describeCollection(catalog: Catalog | OnDemandCatalog, ref: Table
   ]);
   return cached(
     ["ai-describe-collection", hashKey(conn.id, ref.schema, ref.table, depth)],
-    async () => connectionToDbml(found.conn, [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)]),
+    async () => connectionToDBML(found.conn, { tables: [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)] }),
     { ttl: AI_TOOL_CACHE_TTL_SECONDS },
   );
 }

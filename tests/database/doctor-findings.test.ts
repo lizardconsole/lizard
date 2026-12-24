@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DoctorFindings } from "@/lib/ai/doctor-findings";
 import { TableIndex, batchTables, compactTable, unlabelledTables, unresolvedForeignKeyColumns } from "@/lib/ai/doctor-batches";
-import { estimateDbmlChars } from "@/lib/introspect/dbml";
+import { estimateDBMLChars } from "@/lib/introspect/dbml";
 import type { ColumnInfo, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
 
 function column(name: string, udtName = "int8"): ColumnInfo {
@@ -190,7 +190,7 @@ describe("doctor batching", () => {
         Array.from({ length: 40 }, (_, i) => `col_${i}`),
       );
     const tables = [wide("a"), wide("b"), wide("c"), table("public", "d", ["id"])];
-    const budget = estimateDbmlChars([tables[0]!]) + estimateDbmlChars([tables[3]!]);
+    const budget = estimateDBMLChars([tables[0]!]) + estimateDBMLChars([tables[3]!]);
     const batches = batchTables(tables, 25, budget);
     expect(batches.map((b) => b.tables.map((t) => t.name))).toEqual([["a"], ["b"], ["c", "d"]]);
   });
@@ -304,7 +304,7 @@ describe("TableIndex.relationshipScope", () => {
     const tight = index.relationshipScope([orders], { charBudget: 1, perColumn: 30 });
     const loose = index.relationshipScope([orders], { charBudget: 1_000, perColumn: 30 });
     expect(tight.length).toBeLessThan(loose.length);
-    expect(estimateDbmlChars(loose.filter((t) => t.name !== "orders"))).toBeLessThanOrEqual(1_000);
+    expect(estimateDBMLChars(loose.filter((t) => t.name !== "orders"))).toBeLessThanOrEqual(1_000);
   });
 });
 

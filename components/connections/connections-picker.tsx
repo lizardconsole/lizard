@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { ChevronDown, Plus, X } from "lucide-react";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { useDebounced } from "@/hooks/timer";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { useQueryClient } from "@tanstack/react-query";
@@ -88,7 +88,7 @@ function ConnectionMenu({ value, exclude, title, searchPlaceholder, triggerClass
 interface ConnectionChipProps {
   id: string;
   label: string;
-  engine: DbEngine | undefined;
+  engine: DBEngine | undefined;
   missing: boolean;
   others: string[];
   removable: boolean;

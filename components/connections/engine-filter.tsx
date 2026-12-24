@@ -1,19 +1,19 @@
 "use client";
 
 import { z } from "zod";
-import { DB_ENGINES, type DbEngine } from "@/lib/types";
+import { DB_ENGINES, type DBEngine } from "@/lib/types";
 import { DataSelect } from "@/components/ui/data-select";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { cn } from "@/lib/utils";
 
 export const engineParamSchema = z
-  .enum(DB_ENGINES as [DbEngine, ...DbEngine[]])
+  .enum(DB_ENGINES as [DBEngine, ...DBEngine[]])
   .nullable()
   .catch(null);
 
 interface EngineFilterProps {
-  value: DbEngine | null;
-  onChange(engine: DbEngine | null): void;
+  value: DBEngine | null;
+  onChange(engine: DBEngine | null): void;
   className?: string;
 }
 

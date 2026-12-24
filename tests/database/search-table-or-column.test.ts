@@ -287,7 +287,7 @@ describe("searchTableOrColumn", () => {
     };
     const { format, text } = await searchTableOrColumn(withOrdersService, ["customers"]);
     expect(format).toBe("dbml");
-    expect(text).toContain('Table "orders"');
+    expect(text).toContain('Table "orders_service.public"."orders"');
     expect(text).toMatch(/^Ref: "orders_service\.public"\."orders"\."customer_id" > "mydb\.public"\."customers"\."id"$/m);
     expect(text).not.toMatch(/VIRTUAL/i);
   });

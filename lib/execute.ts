@@ -1,6 +1,6 @@
 import { range } from "@/lib/utils";
 import { APP_SLUG } from "@/lib/brand";
-import type { ConnectionConfig, DbEngine, QueryDialect, QueryRequest, QueryResult, QueryResultColumn, QueryTarget } from "@/lib/types";
+import type { ConnectionConfig, DBEngine, QueryDialect, QueryRequest, QueryResult, QueryResultColumn, QueryTarget } from "@/lib/types";
 import { guardSql, GuardError, MAX_ROWS, type GuardedSql } from "@/lib/guard/guard";
 import { dialectForEngines, DialectError } from "@/lib/query-target";
 import { SingleFlight } from "@/lib/single-flight";
@@ -60,7 +60,7 @@ export { GuardError };
 
 type PgProvenanceMap = Map<string, { schema: string; table: string; column: string }>;
 
-function resultColumns(engine: DbEngine, fields: QueryResultField[], pgProvenance?: PgProvenanceMap): QueryResultColumn[] {
+function resultColumns(engine: DBEngine, fields: QueryResultField[], pgProvenance?: PgProvenanceMap): QueryResultColumn[] {
   return fields.map((f) => {
     if (engine === "mysql") {
       return {

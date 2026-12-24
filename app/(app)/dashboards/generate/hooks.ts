@@ -30,7 +30,7 @@ export function useDashboardGeneration() {
   const [outline, setOutline] = useState<DashboardOutline | null>(null);
   const [drafts, setDrafts] = useState<GenerationDraft[]>([]);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [dbml, setDbml] = useState("");
+  const [dbml, setDBML] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [planning, setPlanning] = useState(false);
   const [running, setRunning] = useState(0);
@@ -46,18 +46,18 @@ export function useDashboardGeneration() {
     return controller.current.signal;
   }
 
-  function addDbml(text: string): void {
-    setDbml((d) => (d ? `${d}\n\n${text}` : text));
+  function addDBML(text: string): void {
+    setDBML((d) => [...d, text]);
   }
 
   function traceOutline(event: AiDashboardOutlineEvent): void {
-    if (event.type === "dbml") return addDbml(event.dbml);
+    if (event.type === "dbml") return addDBML(event.dbml);
     if (event.type === "error") return setError(event.message);
     if (event.type === "outline") return;
     const label = traceLabelFor(event);
     if (!label) return;
-    const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-    if (stepDbml) addDbml(stepDbml);
+    const stepDBML = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+    if (stepDBML) addDBML(stepDBML);
     setTrace((t) =>
       appendTraceStep(t, {
         label,
@@ -65,7 +65,7 @@ export function useDashboardGeneration() {
         name: "name" in event ? event.name : undefined,
         input: "input" in event ? event.input : undefined,
         output: "output" in event ? event.output : undefined,
-        dbml: stepDbml,
+        dbml: stepDBML,
       }),
     );
   }
@@ -129,7 +129,7 @@ export function useDashboardGeneration() {
     setDrafts([]);
     setError(null);
     setTrace(INITIAL_TRACE);
-    setDbml("");
+    setDBML([]);
     setPlanning(true);
     let planned: DashboardOutline | null = null;
     try {

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { abort, createBody, handler } from "@/lib/handler";
 import { discoverDatabases } from "@/app/api/database/postgres/pool";
 import { getConnection } from "@/lib/metadata/store";
-import { NETWORK_ENGINES, DEFAULT_PORTS, type DbEngine, type NetworkEngine } from "@/lib/types";
+import { NETWORK_ENGINES, DEFAULT_PORTS, type DBEngine, type NetworkEngine } from "@/lib/types";
 import { permission } from "@/lib/auth/permission";
 
 const getBody = createBody(
@@ -19,7 +19,7 @@ const getBody = createBody(
   }),
 );
 
-function defaultDatabase(engine: DbEngine): string {
+function defaultDatabase(engine: DBEngine): string {
   if (engine === "postgres") return "postgres";
   if (engine === "mongo") return "admin";
   return "";
@@ -27,7 +27,7 @@ function defaultDatabase(engine: DbEngine): string {
 
 export const POST = handler(getBody, async function POST(_req, b) {
   await permission.admin();
-  let engine: DbEngine;
+  let engine: DBEngine;
   let host: string;
   let port: number;
   let database: string;

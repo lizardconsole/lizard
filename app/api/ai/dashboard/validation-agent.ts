@@ -10,7 +10,7 @@ import {
   canonicalizeAndValidateScope,
   prepareBudgetedStep,
   countScopeTables,
-  toolDbmlOutput,
+  toolDBMLOutput,
   toolInputObject,
   guidedToolInput,
 } from "../agent";
@@ -210,9 +210,9 @@ export async function* runFixAgent(
     }),
   };
 
-  const initialDbml = skeleton.text;
-  if (initialDbml) {
-    yield { type: "dbml", dbml: initialDbml };
+  const initialDBML = skeleton.text;
+  if (initialDBML) {
+    yield { type: "dbml", dbml: initialDBML };
   }
 
   const tableCount = countScopeTables(catalog, scope);
@@ -227,7 +227,7 @@ export async function* runFixAgent(
       schemas: schemas ?? "all",
       skeletonDetail: skeletonDetail(skeleton),
     },
-    dbml: initialDbml || undefined,
+    dbml: initialDBML || undefined,
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -284,7 +284,7 @@ export async function* runFixAgent(
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: toolDbmlOutput(res.toolName, res.output),
+        dbml: toolDBMLOutput(res.toolName, res.output),
       };
     }
   }

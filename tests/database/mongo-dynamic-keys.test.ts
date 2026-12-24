@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { DYNAMIC_KEY, detectDynamicKeys, inferColumns } from "@/app/api/database/mongo/introspect";
 import { collectionFieldColumns } from "@/app/api/database/mongo/field-tree";
-import { connectionToDbml } from "@/lib/introspect/dbml";
+import { connectionToDBML } from "@/lib/introspect/dbml";
 import type { ConnectionCatalog, SchemaTable } from "@/lib/types";
 
 function range(n: number): number[] {
@@ -79,20 +79,22 @@ describe("collectionFieldColumns", () => {
     const docs = range(100).map((i) => ({ _id: i, metadata: { [`u_${8000 + i}`]: i } }));
     const table = { schema: null, name: "orders", columns: collectionFieldColumns(docs, 2) } as SchemaTable;
     const conn = { connectionName: "events", engine: "mongo", database: "events" } as ConnectionCatalog;
-    const dbml = connectionToDbml(conn, [
-      {
-        ...table,
-        kind: "table",
-        comment: null,
-        rowEstimate: 100,
-        primaryKey: ["_id"],
-        foreignKeys: [],
-        uniqueConstraints: [],
-        checkConstraints: [],
-        indexes: [],
-        indexedColumns: [],
-      } as SchemaTable,
-    ]);
+    const dbml = connectionToDBML(conn, {
+      tables: [
+        {
+          ...table,
+          kind: "table",
+          comment: null,
+          rowEstimate: 100,
+          primaryKey: ["_id"],
+          foreignKeys: [],
+          uniqueConstraints: [],
+          checkConstraints: [],
+          indexes: [],
+          indexedColumns: [],
+        } as SchemaTable,
+      ],
+    });
 
     expect(dbml).toContain('"metadata" "map<string, int>"');
     expect(dbml).toContain('"metadata.<key>" int');

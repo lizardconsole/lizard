@@ -24,7 +24,7 @@ import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { schemaTables } from "@/lib/introspect/catalog-index";
 import { optional } from "@/lib/zod";
-import { tablesToDbml } from "@/lib/introspect/dbml";
+import { tablesToDBML } from "@/lib/introspect/dbml";
 import { createIndexSql, existingCoveringIndex, foldRedundantCandidates, indexName } from "@/lib/ai/index-coverage";
 import { batchQueryGroups, groupPanelQueries, type QueryGroup } from "@/lib/ai/index-doctor-batches";
 import { logAiUsage } from "@/lib/logger";
@@ -197,7 +197,7 @@ async function analyzeBatch({ work, batch }: BatchJob, signal: AbortSignal): Pro
     abortSignal: signal,
     temperature: LLM_DEFAULT_TEMPERATURE,
     system: INDEX_DOCTOR_SYSTEM,
-    prompt: indexDoctorPrompt(work.conn, tablesToDbml(tables, rowNotes(tables)), batch),
+    prompt: indexDoctorPrompt(work.conn, tablesToDBML(tables, rowNotes(tables)), batch),
     tools: {
       [REPORT_TOOL]: tool({
         description: "Report the indexes that would speed up these queries, or an empty list.",

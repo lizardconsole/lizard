@@ -1,20 +1,17 @@
 import { z } from "zod";
-import { handler, createSearchParams, createBody, abort } from "@/lib/handler";
-import { getUserTablePrefs, setUserTablePref } from "@/lib/metadata/store";
+import { handler, createSearchParams, createBody } from "@/lib/handler";
+import { getUserTablePrefs, setUserTablePrefs } from "@/lib/metadata/prefs";
 import { permission } from "@/lib/auth/permission";
 
 const getQuery = createSearchParams({
-  connectionId: z.string().optional(),
+  connectionId: z.string().min(1),
   schema: z.string().nullable().default(null),
-  table: z.string().optional(),
+  table: z.string().min(1),
 });
 
 export const GET = handler(getQuery, async function GET(_req, query) {
   const user = await permission();
-  if (!query.connectionId || !query.table) {
-    abort.badRequest("connectionId and table are required");
-  }
-  return await getUserTablePrefs(user.id, query.connectionId, query.schema, query.table);
+  return await getUserTablePrefs(user.id, query);
 });
 
 const getBody = createBody(
@@ -29,6 +26,6 @@ const getBody = createBody(
 
 export const POST = handler(getBody, async function POST(_req, body) {
   const user = await permission();
-  await setUserTablePref(user.id, body.connectionId, body.schema, body.table, body.key, body.value);
+  await setUserTablePrefs(user.id, body, [{ key: body.key, value: body.value }]);
   return { saved: true };
 });

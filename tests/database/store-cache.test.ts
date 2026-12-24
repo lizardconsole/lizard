@@ -33,7 +33,7 @@ describe("connection registry cache", () => {
     const c = await store.addConnection(connection("probe"));
     expect((await store.getConnection("probe"))?.id).toBe(c.id);
     expect((await store.getConnection(c.id))?.name).toBe("probe");
-    expect((await store.listConnections(["probe"])).map((x) => x.id)).toEqual([c.id]);
+    expect((await store.getConnections(["probe"])).map((x) => x?.id)).toEqual([c.id]);
     await store.deleteConnection(c.id);
   });
 
@@ -123,6 +123,20 @@ describe("override caches", () => {
   });
 });
 
+async function taggedNames(tags: string[]): Promise<string[]> {
+  const { rows } = await store.listConnectionsPage({
+    q: undefined,
+    tags,
+    engine: undefined,
+    teamId: undefined,
+    teamMemberId: undefined,
+    readable: "all",
+    limit: 100,
+    offset: 0,
+  });
+  return rows.map((x) => x.name).sort();
+}
+
 describe("connection tag index", () => {
   beforeAll(async () => await store.initMetadataDb());
 
@@ -131,11 +145,10 @@ describe("connection tag index", () => {
     const b = await store.addConnection({ ...connection("tag-b"), tags: ["billing"] });
     const c = await store.addConnection({ ...connection("tag-c"), tags: [] });
 
-    const names = (conns: { name: string }[]) => conns.map((x) => x.name).sort();
-    expect(names(await store.listConnectionsByTags(["billing"]))).toEqual(["tag-a", "tag-b"]);
-    expect(names(await store.listConnectionsByTags(["billing", "prod"]))).toEqual(["tag-a"]);
-    expect(await store.listConnectionsByTags(["nope"])).toEqual([]);
-    expect(names(await store.listConnectionsByTags([]))).toEqual(expect.arrayContaining(["tag-a", "tag-b", "tag-c"]));
+    expect(await taggedNames(["billing"])).toEqual(["tag-a", "tag-b"]);
+    expect(await taggedNames(["billing", "prod"])).toEqual(["tag-a"]);
+    expect(await taggedNames(["nope"])).toEqual([]);
+    expect(await taggedNames([])).toEqual(expect.arrayContaining(["tag-a", "tag-b", "tag-c"]));
 
     expect(await store.listConnectionTags()).toEqual(["billing", "prod"]);
 
@@ -147,8 +160,8 @@ describe("connection tag index", () => {
     expect(await store.listConnectionTags()).toContain("old");
 
     await store.updateConnection(a.id, { tags: ["new"] });
-    expect(await store.listConnectionsByTags(["old"])).toEqual([]);
-    expect((await store.listConnectionsByTags(["new"])).map((x) => x.name)).toEqual(["tag-edit"]);
+    expect(await taggedNames(["old"])).toEqual([]);
+    expect(await taggedNames(["new"])).toEqual(["tag-edit"]);
 
     await store.deleteConnection(a.id);
     expect(await store.listConnectionTags()).not.toContain("new");

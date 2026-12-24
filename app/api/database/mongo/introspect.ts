@@ -27,7 +27,7 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: dbName,
-    schemas: [{ name: dbName, tables }],
+    schemas: [{ name: null, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { handler, createSearchParams, createBody } from "@/lib/handler";
-import { getUserColumnPrefs, setUserColumnPrefs } from "@/lib/metadata/store";
+import { getUserColumnPrefs, setUserColumnPrefs } from "@/lib/metadata/prefs";
 import { permission } from "@/lib/auth/permission";
 
 const getQuery = createSearchParams({
@@ -9,9 +9,9 @@ const getQuery = createSearchParams({
   table: z.string().min(1),
 });
 
-export const GET = handler(getQuery, async function GET(_req, { connectionId, schema, table }) {
+export const GET = handler(getQuery, async function GET(_req, query) {
   const user = await permission();
-  return await getUserColumnPrefs(user.id, connectionId, schema, table);
+  return await getUserColumnPrefs(user.id, query);
 });
 
 const getBody = createBody(
@@ -25,6 +25,6 @@ const getBody = createBody(
 
 export const POST = handler(getBody, async function POST(_req, body) {
   const user = await permission();
-  await setUserColumnPrefs(user.id, body.connectionId, body.schema, body.table, body.columns);
+  await setUserColumnPrefs(user.id, body, body.columns);
   return { saved: true };
 });

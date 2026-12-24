@@ -1,5 +1,5 @@
 import { MongoClient, type Db } from "mongodb";
-import type { ConnectionConfig, DbEngine } from "@/lib/types";
+import type { ConnectionConfig, DBEngine } from "@/lib/types";
 import type { Role } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { logPoolError } from "@/lib/logger";
@@ -76,7 +76,7 @@ export async function getMongoDb(conn: ConnectionConfig, role: Role): Promise<Db
 }
 
 export interface MongoProbeConfig {
-  engine?: DbEngine;
+  engine?: DBEngine;
   host: string;
   port: number;
   database: string;

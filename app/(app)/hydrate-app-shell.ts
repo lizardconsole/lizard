@@ -3,7 +3,7 @@ import type { User } from "@/lib/auth/store";
 import { listTeamRolesForUser } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
 import { publicUser } from "@/lib/auth/public-user";
-import { getUserPrefs } from "@/lib/metadata/store";
+import { getUserPrefs } from "@/lib/metadata/prefs";
 import { getConnectionOption, listConnectionOptions, toConnectionOption, type ListedConnection } from "@/lib/metadata/connection";
 import { listDashboardsFor } from "@/lib/metadata/dashboard";
 import { ME_QUERY_KEY, connectionListKey, dashboardListKey, userPrefKey } from "@/lib/query-keys";
@@ -20,7 +20,7 @@ const PINNED_PAGE = DASHBOARD_MAX_PINNED + 1;
 export async function resolveSidebarConnectionSeed(
   rows: ListedConnection[],
   user: User,
-  savedConnectionName: string | null,
+  savedConnectionName: string,
 ): Promise<string> {
   if (!savedConnectionName) return "";
   if (rows.some((c) => c.name === savedConnectionName)) return savedConnectionName;
@@ -32,13 +32,13 @@ export async function resolveSidebarConnectionSeed(
 
 export async function hydrateAppShell(qc: QueryClient, user: User): Promise<void> {
   const { rows } = await listConnectionOptions({ user, q: undefined, tags: [], limit: DEFAULT_PAGE_SIZE });
-  const [savedConnectionName, savedOpen, savedPinsOpen, dashboardsFilter] = await getUserPrefs(user.id, [
-    SIDEBAR_CONNECTION_PREF_KEY,
-    SIDEBAR_OPEN_PREF_KEY,
-    SIDEBAR_PINS_OPEN_PREF_KEY,
-    DASHBOARDS_FILTER_PREF_KEY,
-  ]);
-  const seedSavedConnection = await resolveSidebarConnectionSeed(rows, user, savedConnectionName as string | null);
+  const [savedConnectionName = "", savedOpen = true, savedPinsOpen = true, dashboardsFilter = {}] = await getUserPrefs<
+    [string, boolean, boolean, unknown]
+  >(
+    user.id,
+    [SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_OPEN_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, DASHBOARDS_FILTER_PREF_KEY],
+  );
+  const seedSavedConnection = await resolveSidebarConnectionSeed(rows, user, savedConnectionName);
 
   qc.setQueryData(ME_QUERY_KEY, { user: publicUser(user, await listTeamRolesForUser(user.id)) });
   qc.setQueryData(
@@ -47,7 +47,7 @@ export async function hydrateAppShell(qc: QueryClient, user: User): Promise<void
   );
   qc.setQueryData(dashboardListKey("", PINNED_PAGE, true), await listDashboardsFor(user, { limit: PINNED_PAGE, pinnedOnly: true }));
   qc.setQueryData(userPrefKey(SIDEBAR_CONNECTION_PREF_KEY), seedSavedConnection);
-  qc.setQueryData(userPrefKey(SIDEBAR_OPEN_PREF_KEY), savedOpen !== false);
-  qc.setQueryData(userPrefKey(SIDEBAR_PINS_OPEN_PREF_KEY), savedPinsOpen !== false);
-  qc.setQueryData(userPrefKey(DASHBOARDS_FILTER_PREF_KEY), dashboardsFilter ?? {});
+  qc.setQueryData(userPrefKey(SIDEBAR_OPEN_PREF_KEY), savedOpen);
+  qc.setQueryData(userPrefKey(SIDEBAR_PINS_OPEN_PREF_KEY), savedPinsOpen);
+  qc.setQueryData(userPrefKey(DASHBOARDS_FILTER_PREF_KEY), dashboardsFilter);
 }

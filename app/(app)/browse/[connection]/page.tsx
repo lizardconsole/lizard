@@ -22,7 +22,7 @@ import { Breadcrumbs } from "@/components/breadcrumbs";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MoreHorizontal, Search, Settings2, X } from "lucide-react";
+import { FileCode2, MoreHorizontal, Search, Settings2, X } from "lucide-react";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 interface TableCardProps {
@@ -189,6 +189,16 @@ export default function ConnectionPage() {
             <Settings2 className="size-3.5" />
           </Button>
         )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="DDL and ER diagram"
+          title="DDL and ER diagram"
+          nativeButton={false}
+          render={<Link href={`/browse/${encodeURIComponent(conn.name)}/ddl`} />}
+        >
+          <FileCode2 className="size-3.5" />
+        </Button>
       </div>
       <p className="text-[13px] mb-4 text-muted-foreground">
         {conn.database}

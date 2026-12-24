@@ -1,6 +1,6 @@
 import { getConnection } from "@/lib/metadata/store";
 import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
-import { connectionToDbml } from "@/lib/introspect/dbml";
+import { connectionToDBML, isMultiConnectionDBML } from "@/lib/introspect/dbml";
 import type { Catalog, ConnectionCatalog, ConnectionConfig, SchemaTable } from "@/lib/types";
 import type { FoundTable } from "@/app/api/ai/catalog-text";
 import type { TableRef } from "@/app/api/ai/tools/describe-table";
@@ -81,10 +81,10 @@ export class OnDemandCatalog {
     const blocks = Map.groupBy(resolved, (r) => r.connection)
       .entries()
       .map(([connection, group]) =>
-        connectionToDbml(
-          this.getConnectionCatalog(connection)!,
-          group.map((r) => r.table),
-        ),
+        connectionToDBML(this.getConnectionCatalog(connection)!, {
+          tables: group.map((r) => r.table),
+          qualified: isMultiConnectionDBML(this.catalog),
+        }),
       )
       .toArray();
 

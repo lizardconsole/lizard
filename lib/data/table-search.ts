@@ -20,6 +20,10 @@ export interface TableSearchResult {
   scannedConnections: number;
 }
 
+export interface TableSearchResponse extends TableSearchResult {
+  truncated: boolean;
+}
+
 interface Params {
   q: string;
   schema: string | null;

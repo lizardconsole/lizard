@@ -14,7 +14,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { EngineFilter, engineParamSchema } from "@/components/connections/engine-filter";
-import { invalidateConnections } from "@/components/connections/hooks";
+import { invalidateConnections, useConnectionTeams } from "@/components/connections/hooks";
+import { TeamFilter, teamParamSchema } from "@/components/connections/team-filter";
+import { TeamBadges } from "@/components/connections/team-badges";
+import type { ConnectionTeam } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConnectionTags, useConnections } from "../hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -33,6 +36,7 @@ const useConnectionsParams = createQuerySchema({
   q: z.string().default(""),
   tags: z.array(z.string()).default([]),
   engine: engineParamSchema,
+  team: teamParamSchema,
   page: z.coerce.number().default(0),
 });
 
@@ -64,11 +68,13 @@ export interface ConnectionStatusFailureProps {
 interface ConnectionParamPatch {
   q?: string;
   tags?: string[];
+  team?: string | null;
   page?: number | null;
 }
 
 interface ConnectionCardProps {
   connection: ConnectionRow;
+  teams: ConnectionTeam[] | undefined;
   tagFilter: string[];
   setParams(patch: ConnectionParamPatch): void;
   onToggleDisabled(id: string, disabled: boolean): void;
@@ -134,7 +140,7 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
   return <p className="text-[11.5px] mt-1.5 line-clamp-2 text-destructive">{failure}</p>;
 }
 
-function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
+function ConnectionCard({ connection: c, teams, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
   const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
   const openable = isAdmin || c.managed;
 
@@ -202,6 +208,9 @@ function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled,
               ))}
             </div>
           )}
+          <div className="mt-1.5">
+            <TeamBadges teams={teams} onTeamClick={(team) => setParams({ team, page: null })} />
+          </div>
           {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
         </div>
       </div>
@@ -219,7 +228,7 @@ export function ConnectionsTab() {
   const qc = useQueryClient();
   const { isAdmin } = useAuth();
 
-  const [{ q: search, tags: tagFilter, engine, page: pageParam }, setParams] = useConnectionsParams({
+  const [{ q: search, tags: tagFilter, engine, team, page: pageParam }, setParams] = useConnectionsParams({
     debounce: TYPING_DEBOUNCE_MS,
   });
   const page = Math.max(1, pageParam || 1);
@@ -230,10 +239,12 @@ export function ConnectionsTab() {
     q: search,
     tags: tagFilter,
     engine,
+    team,
     limit: config.DEFAULT_PAGE_SIZE,
     offset: pageIndex * config.DEFAULT_PAGE_SIZE,
   });
   const connections = connectionsPage?.rows;
+  const teamsByConnection = useConnectionTeams((connections ?? []).map((c) => c.id));
   const total = connectionsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / config.DEFAULT_PAGE_SIZE));
 
@@ -268,6 +279,7 @@ export function ConnectionsTab() {
             onChange={(e) => handleSearchChange(e.target.value)}
           />
         </InputGroup>
+        <TeamFilter value={team} onChange={(next) => setParams({ team: next, page: null })} />
         <EngineFilter value={engine} onChange={(next) => setParams({ engine: next, page: null })} />
         {isAdmin && (
           <Button className="ml-auto" nativeButton={false} render={<Link href="/settings/connections/create" />}>
@@ -293,7 +305,7 @@ export function ConnectionsTab() {
             </Card>
           ))}
         </div>
-      ) : connections?.length === 0 && (search || engine || tagFilter.length > 0) ? (
+      ) : connections?.length === 0 && (search || engine || team || tagFilter.length > 0) ? (
         <p className="text-[13px] py-6 text-center text-muted-foreground">No connections match these filters.</p>
       ) : connections?.length === 0 ? (
         <Card className="px-6 py-10 text-center">
@@ -306,6 +318,7 @@ export function ConnectionsTab() {
             <ConnectionCard
               key={c.id}
               connection={c}
+              teams={teamsByConnection[c.id]}
               tagFilter={tagFilter}
               setParams={setParams}
               onToggleDisabled={(id, disabled) => toggleDisabled.mutate({ id, disabled })}

@@ -24,7 +24,7 @@ import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { DbmlDiagram } from "@/components/ai/dbml-diagram";
+import { DBMLDiagram } from "@/components/ai/dbml-diagram";
 import { cn } from "@/lib/utils";
 
 export type TraceStepType = "phase" | "tool_call" | "tool_result" | "info" | "dbml" | string;
@@ -72,7 +72,7 @@ export function appendTraceStep(steps: TraceStep[] | undefined, stepOrLabel: str
 
 export interface AgentTraceProps {
   steps: TraceStep[] | undefined;
-  dbml?: string | undefined;
+  dbml?: string[] | undefined;
   running?: boolean | undefined;
   variant?: "badge" | "button" | "minimal" | undefined;
   className?: ComponentProps<"div">["className"] | undefined;
@@ -227,10 +227,10 @@ function StepDetailsItem({ step, defaultExpanded = false }: StepDetailsItemProps
 
 interface LlmDataFeedTabProps {
   steps: TraceStep[];
-  combinedDbml: string;
+  combinedDBML: string;
 }
 
-function LlmDataFeedTab({ steps, combinedDbml }: LlmDataFeedTabProps) {
+function LlmDataFeedTab({ steps, combinedDBML }: LlmDataFeedTabProps) {
   const initialFeed = steps.find((s) => s.name === "initial_schema_feed");
   const finalPlan = steps.find((s) => s.name === "final_query_plan");
   const toolSteps = steps.filter((s) => s.name && s.name !== "initial_schema_feed" && s.name !== "final_query_plan");
@@ -269,7 +269,7 @@ function LlmDataFeedTab({ steps, combinedDbml }: LlmDataFeedTabProps) {
           <div className="p-2.5 rounded-lg bg-muted/30 border border-border/40">
             <span className="text-[10px] uppercase font-semibold text-muted-foreground block mb-0.5">Skeleton Detail</span>
             <span className="font-mono text-[11px] text-primary font-medium">
-              {String(feedOutput.skeletonDetail || (combinedDbml ? "dbml" : "standard"))}
+              {String(feedOutput.skeletonDetail || (combinedDBML ? "dbml" : "standard"))}
             </span>
           </div>
         </div>
@@ -282,10 +282,10 @@ function LlmDataFeedTab({ steps, combinedDbml }: LlmDataFeedTabProps) {
             <Database className="size-4 text-primary" />
             <h4 className="text-xs font-semibold text-foreground">Initial Schema Skeleton (Prompt Payload)</h4>
           </div>
-          <CopyButton text={String(feedOutput.skeletonText || combinedDbml || "")} label="Copy Initial Schema" />
+          <CopyButton text={String(feedOutput.skeletonText || combinedDBML || "")} label="Copy Initial Schema" />
         </div>
         <pre className="p-3 rounded-lg bg-muted/40 font-mono text-[11px] text-foreground/85 max-h-72 overflow-x-auto scrollbar-thin border border-border/30">
-          {String(feedOutput.skeletonText || combinedDbml || "No raw skeleton text available.")}
+          {String(feedOutput.skeletonText || combinedDBML || "No raw skeleton text available.")}
         </pre>
       </div>
 
@@ -339,13 +339,13 @@ function LlmDataFeedTab({ steps, combinedDbml }: LlmDataFeedTabProps) {
   );
 }
 
-export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badge", className }: AgentTraceProps) {
+export function AgentTrace({ steps, dbml: explicitDBML, running, variant = "badge", className }: AgentTraceProps) {
   const [open, setOpen] = useState(false);
   const [searchFilter, setSearchFilter] = useState("");
 
   // Extract combined DBML from props or collected steps
-  const combinedDbml = useMemo(() => {
-    if (explicitDbml && explicitDbml.trim()) return explicitDbml;
+  const dbmlPieces = useMemo(() => {
+    if (explicitDBML && explicitDBML.length > 0) return explicitDBML;
     const pieces: string[] = [];
     for (const step of steps ?? []) {
       if (step.dbml && !pieces.includes(step.dbml)) {
@@ -355,11 +355,12 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
         if (!pieces.includes(step.output)) pieces.push(step.output);
       }
     }
-    return pieces.join("\n\n").trim();
-  }, [explicitDbml, steps]);
+    return pieces;
+  }, [explicitDBML, steps]);
+  const combinedDBML = dbmlPieces.join("\n\n").trim();
 
-  const hasDbml = combinedDbml.length > 0;
-  const defaultTab = hasDbml ? "diagram" : "trace";
+  const hasDBML = combinedDBML.length > 0;
+  const defaultTab = hasDBML ? "diagram" : "trace";
 
   const filteredSteps = useMemo(() => {
     if (!steps) return [];
@@ -392,7 +393,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
             <Activity className="size-3.5 text-primary shrink-0" />
           )}
           <span>Agent Trace</span>
-          {hasDbml && (
+          {hasDBML && (
             <span className="flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.2 rounded-full bg-primary/10 text-primary border border-primary/20">
               <TableIcon className="size-2.5" />
               <span>ERD</span>
@@ -415,7 +416,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
             <Sparkles className="size-3.5 text-primary shrink-0" />
           )}
           <span className="font-medium truncate max-w-72">{running ? steps.at(-1)?.label : "Agent Trace & Schema"}</span>
-          {hasDbml && (
+          {hasDBML && (
             <span className="flex items-center gap-0.5 text-[10.5px] font-semibold text-primary shrink-0">
               <TableIcon className="size-2.5" />
               <span>ERD</span>
@@ -477,7 +478,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
                   <Bot className="size-3.5" />
                   <span>Data Fed to LLM</span>
                 </TabsTrigger>
-                {hasDbml && (
+                {hasDBML && (
                   <TabsTrigger value="code" className="text-xs gap-1.5 h-7 px-3">
                     <Code2 className="size-3.5" />
                     <span>Schema Definition</span>
@@ -488,7 +489,7 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
 
             {/* Diagram View */}
             <TabsContent value="diagram" className="flex-1 min-h-0 p-3 m-0 flex flex-col overflow-hidden">
-              <DbmlDiagram dbml={combinedDbml} height="100%" className="flex-1 min-h-0 border-0 shadow-none rounded-lg" />
+              <DBMLDiagram dbml={dbmlPieces} height="100%" className="flex-1 min-h-0 border-0 shadow-none rounded-lg" />
             </TabsContent>
 
             {/* Trace Steps View */}
@@ -521,11 +522,11 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
 
             {/* Data Fed to LLM View */}
             <TabsContent value="llm-feed" className="flex-1 min-h-0 m-0 flex flex-col overflow-y-auto scrollbar-thin">
-              <LlmDataFeedTab steps={steps} combinedDbml={combinedDbml} />
+              <LlmDataFeedTab steps={steps} combinedDBML={combinedDBML} />
             </TabsContent>
 
             {/* Schema Code View */}
-            {hasDbml && (
+            {hasDBML && (
               <TabsContent value="code" className="flex-1 min-h-0 p-3 m-0 flex flex-col overflow-hidden">
                 <div className="flex-1 min-h-0 flex flex-col rounded-xl border border-border/70 overflow-hidden bg-background shadow-xs">
                   <div className="px-4 py-2 border-b border-border/60 bg-muted/40 flex items-center justify-between shrink-0">
@@ -533,13 +534,13 @@ export function AgentTrace({ steps, dbml: explicitDbml, running, variant = "badg
                       <Code2 className="size-4 text-primary" />
                       <span className="text-xs font-semibold text-foreground">Schema Definition</span>
                       <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-muted text-muted-foreground">
-                        {combinedDbml.split("\n").length} lines
+                        {combinedDBML.split("\n").length} lines
                       </span>
                     </div>
-                    <CopyButton text={combinedDbml} label="Copy Schema" />
+                    <CopyButton text={combinedDBML} label="Copy Schema" />
                   </div>
                   <pre className="flex-1 min-h-0 overflow-auto p-4 text-xs font-mono text-foreground/90 whitespace-pre leading-relaxed select-text scrollbar-thin bg-card/40">
-                    {combinedDbml}
+                    {combinedDBML}
                   </pre>
                 </div>
               </TabsContent>

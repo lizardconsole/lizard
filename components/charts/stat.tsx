@@ -107,7 +107,7 @@ export function StatIcon({ view, result, format }: StatPartProps) {
       role={label ? "img" : undefined}
       aria-label={label}
       title={label}
-      className="relative flex size-8 shrink-0 items-center justify-center rounded-full"
+      className="relative hidden size-8 shrink-0 items-center justify-center rounded-full @[12rem]:flex"
       style={{ color }}
     >
       <span className="absolute inset-0 rounded-full bg-current opacity-15" />

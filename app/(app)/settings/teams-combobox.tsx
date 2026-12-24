@@ -45,16 +45,17 @@ interface TeamPickerProps {
   onChange(team: TeamOption | null): void;
   placeholder?: string;
   className?: string;
+  searchUrl?: string;
 }
 
-export function TeamPicker({ value, onChange, placeholder = "Any team…", className }: TeamPickerProps) {
+export function TeamPicker({ value, onChange, placeholder = "Any team…", className, searchUrl = "/api/teams/search" }: TeamPickerProps) {
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const debounced = useDebounced(search, 250);
 
   const { data: teams = [], isFetching } = useQuery<TeamOption[]>({
-    queryKey: ["teams", "search", debounced],
-    queryFn: ({ signal }) => request<TeamOption[]>("/api/teams/search", { params: { q: debounced }, signal }),
+    queryKey: ["teams", "search", searchUrl, debounced],
+    queryFn: ({ signal }) => request<TeamOption[]>(searchUrl, { params: { q: debounced }, signal }),
     enabled: open,
   });
   const loading = useDebounced(isFetching, 250);

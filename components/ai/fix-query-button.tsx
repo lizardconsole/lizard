@@ -59,7 +59,7 @@ export function FixQueryButton({
 }: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [dbml, setDbml] = useState<string>("");
+  const [dbml, setDBML] = useState<string[]>([]);
   const [ownSettings, setOwnSettings] = useState<AiSettingsValue>(DEFAULT_FIX_SETTINGS);
   const settings = externalSettings ?? ownSettings;
   const signal = useSignal();
@@ -67,7 +67,7 @@ export function FixQueryButton({
   async function run() {
     setFixing(true);
     setTrace(INITIAL_TRACE);
-    setDbml("");
+    setDBML([]);
     try {
       for await (const event of request.sse.post<AiStreamEvent<QueryRequest>>(
         "/api/ai/dashboard/fix-panel",
@@ -84,13 +84,13 @@ export function FixQueryButton({
         { signal: signal() },
       )) {
         if (event.type === "dbml") {
-          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          setDBML((d) => [...d, event.dbml]);
           continue;
         }
         const label = traceLabelFor(event);
         if (label) {
-          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
+          const stepDBML = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+          if (stepDBML) setDBML((d) => [...d, stepDBML]);
           setTrace((t) =>
             appendTraceStep(t, {
               label,
@@ -98,7 +98,7 @@ export function FixQueryButton({
               name: "name" in event ? event.name : undefined,
               input: "input" in event ? event.input : undefined,
               output: "output" in event ? event.output : undefined,
-              dbml: stepDbml,
+              dbml: stepDBML,
             }),
           );
         } else if (event.type === "plan") {

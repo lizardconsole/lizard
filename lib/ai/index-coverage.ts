@@ -1,8 +1,15 @@
-import { POSTGRES_DEFAULT_SCHEMA, type DbEngine, type IndexInfo, type IndexSuggestion, type SchemaTable, type TableInfo } from "@/lib/types";
+import {
+  POSTGRES_DEFAULT_SCHEMA,
+  type DBEngine,
+  type IndexInfo,
+  type IndexSuggestion,
+  type SchemaTable,
+  type TableInfo,
+} from "@/lib/types";
 import { NUL, qualifiedName } from "@/lib/utils";
 import { ident } from "@/lib/database/query";
 
-const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
+const MAX_INDEX_NAME_LENGTH: Partial<Record<DBEngine, number>> = {
   postgres: 63,
   mysql: 64,
 };
@@ -68,7 +75,7 @@ function shortHash(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export function indexName(engine: DbEngine, table: string, columns: string[]): string {
+export function indexName(engine: DBEngine, table: string, columns: string[]): string {
   const limit = MAX_INDEX_NAME_LENGTH[engine] ?? 63;
   const name = `idx_${slug(table)}_${columns.map(slug).join("_")}`;
   if (name.length <= limit) return name;
@@ -82,11 +89,11 @@ export interface CreateIndexOptions {
 
 export interface IndexScriptOptions extends CreateIndexOptions {
   connection: string;
-  engine: DbEngine;
+  engine: DBEngine;
 }
 
 export function createIndexSql(
-  engine: DbEngine,
+  engine: DBEngine,
   schema: string | null,
   table: string,
   columns: string[],

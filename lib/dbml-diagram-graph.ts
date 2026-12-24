@@ -1,6 +1,6 @@
 import dagre from "@dagrejs/dagre";
 
-export interface DbmlField {
+export interface DBMLField {
   name: string;
   type: string;
   pk: boolean;
@@ -11,25 +11,26 @@ export interface DbmlField {
   isForeignKey?: boolean | undefined;
 }
 
-export interface DbmlIndex {
+export interface DBMLIndex {
   name?: string | undefined;
   unique?: boolean | undefined;
   pk?: boolean | undefined;
   columns: string[];
 }
 
-export interface DbmlTable {
+export interface DBMLTable {
   id: string;
   name: string;
   schema: string;
+  displaySchema: string | null;
   headerColor: string;
   note?: string | undefined;
-  fields: DbmlField[];
-  indexes: DbmlIndex[];
+  fields: DBMLField[];
+  indexes: DBMLIndex[];
   connection?: string | undefined;
 }
 
-export interface DbmlRelationship {
+export interface DBMLRelationship {
   id: string;
   fromTable: string;
   fromSchema: string;
@@ -44,9 +45,9 @@ export interface DbmlRelationship {
   label?: string | undefined;
 }
 
-export interface DbmlDiagramGraph {
-  tables: DbmlTable[];
-  relationships: DbmlRelationship[];
+export interface DBMLDiagramGraph {
+  tables: DBMLTable[];
+  relationships: DBMLRelationship[];
   stats: {
     tableCount: number;
     fieldCount: number;
@@ -89,15 +90,15 @@ export const DBML_FIELD_HEIGHT = 26;
 export const DBML_INDEX_HEIGHT = 22;
 export const DBML_FOOTER_HEIGHT = 24;
 
-export function calculateTableHeight(table: DbmlTable, expanded = true): number {
+export function calculateTableHeight(table: DBMLTable, expanded = true): number {
   const visibleFields = expanded ? table.fields.length : Math.min(table.fields.length, 8);
   const baseHeight = DBML_HEADER_HEIGHT + visibleFields * DBML_FIELD_HEIGHT;
   const toggleHeight = table.fields.length > 8 ? DBML_FOOTER_HEIGHT : 8;
   return baseHeight + toggleHeight;
 }
 
-export function layoutDbmlGraph(
-  graph: DbmlDiagramGraph,
+export function layoutDBMLGraph(
+  graph: DBMLDiagramGraph,
   direction: "TB" | "LR" = "LR",
   expandedMap?: Map<string, boolean>,
 ): Map<string, { x: number; y: number }> {

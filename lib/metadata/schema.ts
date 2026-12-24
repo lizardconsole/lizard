@@ -1,6 +1,6 @@
 import type { Generated } from "kysely";
 import type { Access, TeamRole } from "@/lib/auth/store";
-import type { DbEngine, StorageProvider } from "@/lib/types";
+import type { DBEngine, StorageProvider } from "@/lib/types";
 
 export interface TeamsTable {
   id: string;
@@ -71,7 +71,7 @@ export interface ConnectionsTable {
   id: string;
   name: string;
   label: string | null;
-  engine: Generated<DbEngine>;
+  engine: Generated<DBEngine>;
   host: string;
   port: number;
   database: string;

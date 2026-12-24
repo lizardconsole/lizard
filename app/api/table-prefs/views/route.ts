@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { handler, createSearchParams } from "@/lib/handler";
-import { listUserTableViews } from "@/lib/metadata/store";
+import { listUserTableViews } from "@/lib/metadata/prefs";
 import { permission } from "@/lib/auth/permission";
 
 const getQuery = createSearchParams({

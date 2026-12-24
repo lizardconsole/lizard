@@ -11,7 +11,7 @@ import { DIALECT, history, type CountRow, type Param, statement, transaction } f
 import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 import { resetMetadataCaches } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
-import { flushPrefs } from "@/lib/metadata/prefs-writes";
+import { flushPrefs } from "@/lib/metadata/prefs";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { closePools } from "@/app/api/database/pool/pools";
 import { CrudError } from "@/lib/errors";

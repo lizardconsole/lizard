@@ -1,5 +1,5 @@
 import type { IdParams, ParamsProps } from "@/lib/types/route";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { runGuardedQuery } from "@/lib/execute";
@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
     }
     if (isEmptyViewState(state)) return ok(await runGuardedQuery(query, options));
     const { columns } = await runGuardedQuery({ ...query, maxRows: 0 }, options);
-    const { shape, params: values } = buildViewShape(state, columns, getDialect(query.dialect as DbEngine));
+    const { shape, params: values } = buildViewShape(state, columns, getDialect(query.dialect as DBEngine));
     return ok(await runGuardedQuery({ ...query, shape, params: values }, options));
   } catch (e) {
     return fail(e);

@@ -7,7 +7,7 @@ import {
   openServerSession,
   readAll,
 } from "./duckdb-runtime";
-import { sqlSchema, type AbortOptions, type ConnectionConfig, type DbEngine, type QueryResult } from "@/lib/types";
+import { sqlSchema, type AbortOptions, type ConnectionConfig, type DBEngine, type QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file/cache";
@@ -28,7 +28,7 @@ const federationLimiter = new Semaphore(FEDERATED_QUERY_CONCURRENCY);
 
 const federationLog = logger.child({ component: "federation" });
 
-const EXTENSIONS: Partial<Record<DbEngine, string>> = {
+const EXTENSIONS: Partial<Record<DBEngine, string>> = {
   postgres: "INSTALL postgres; LOAD postgres;",
   mysql: "INSTALL mysql; LOAD mysql;",
   mongo: "INSTALL mongo FROM community; LOAD mongo;",

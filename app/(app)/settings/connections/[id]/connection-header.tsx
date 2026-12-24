@@ -70,7 +70,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
     onError: (e) => toast.error(e instanceof Error ? e.message : "Refresh failed"),
   });
 
-  const exportDbmlMutation = useMutation({
+  const exportDBMLMutation = useMutation({
     mutationFn: () => request.text(`/api/connections/${encodeURIComponent(connection.name)}/dbml`),
     onSuccess: (dbml) => downloadBlob(dbml, "text/plain;charset=utf-8", `${connection.name}.dbml`),
     onError: (e) => toast.error(e instanceof Error ? e.message : "Schema export failed"),
@@ -157,7 +157,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
                   <RefreshCw /> Refresh tables
                 </DropdownMenuItem>
                 {!connection.disabled && (
-                  <DropdownMenuItem disabled={exportDbmlMutation.isPending} onClick={() => exportDbmlMutation.mutate()}>
+                  <DropdownMenuItem disabled={exportDBMLMutation.isPending} onClick={() => exportDBMLMutation.mutate()}>
                     <FileCode /> Export schema (DBML)
                   </DropdownMenuItem>
                 )}

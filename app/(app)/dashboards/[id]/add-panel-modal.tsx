@@ -165,7 +165,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [viewType, setViewType] = useState<ViewHint>();
   const [preview, setPreview] = useImmerState<BlockPreview | null>(null);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [dbml, setDbml] = useState<string>("");
+  const [dbml, setDBML] = useState<string[]>([]);
   const generateSignal = useSignal();
 
   const knownConnectionNames = [...new Set([...draft.sqlConns, ...scope])];
@@ -187,7 +187,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
     setBusy(true);
     setPreview(() => null);
     setTrace(INITIAL_TRACE);
-    setDbml("");
+    setDBML([]);
     let planned: BlockPreview | null = null;
     try {
       for await (const event of request.sse.post<AiChartEvent>(
@@ -203,13 +203,13 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
         { signal: generateSignal() },
       )) {
         if (event.type === "dbml") {
-          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          setDBML((d) => [...d, event.dbml]);
           continue;
         }
         const label = traceLabelFor(event);
         if (label) {
-          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
+          const stepDBML = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+          if (stepDBML) setDBML((d) => [...d, stepDBML]);
           setTrace((t) =>
             appendTraceStep(t, {
               label,
@@ -217,7 +217,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
               name: "name" in event ? event.name : undefined,
               input: "input" in event ? event.input : undefined,
               output: "output" in event ? event.output : undefined,
-              dbml: stepDbml,
+              dbml: stepDBML,
             }),
           );
         } else if (event.type === "plan") {

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DB_ENGINES, DEFAULT_PORTS, type ConnectionConfig, type DbEngine } from "@/lib/types";
+import { DB_ENGINES, DEFAULT_PORTS, type ConnectionConfig, type DBEngine } from "@/lib/types";
 
 export const connectionBaseSchema = z.object({
   name: z
@@ -8,7 +8,7 @@ export const connectionBaseSchema = z.object({
     .max(40)
     .regex(/^[a-zA-Z0-9_-]+$/, "letters, digits, hyphens and underscores"),
   label: z.string().min(1).max(120).nullish(),
-  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]),
+  engine: z.enum(DB_ENGINES as [DBEngine, ...DBEngine[]]),
   host: z.string().min(1),
   port: z.coerce.number().int().min(1).max(65535).optional(),
   database: z.string().min(1),

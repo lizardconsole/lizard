@@ -38,7 +38,7 @@ vi.mock("@/app/api/database/mongo/client", () => ({
 }));
 
 const { introspectMongo } = await import("@/app/api/database/mongo/introspect");
-const { tablesToDbml } = await import("@/lib/introspect/dbml");
+const { tablesToDBML } = await import("@/lib/introspect/dbml");
 
 const conn = { id: "c1", name: "events", engine: "mongo", database: "events" } as ConnectionConfig;
 
@@ -48,7 +48,7 @@ describe("introspectMongo indexes", () => {
     const table = catalog.schemas[0]!.tables[0]!;
 
     expect(table.indexes.find((i) => i.name === "linked_orders")?.columns).toEqual(["linkedOrders"]);
-    expect(() => tablesToDbml([{ ...table, schema: null }])).not.toThrow();
+    expect(() => tablesToDBML([{ ...table, schema: null }])).not.toThrow();
   });
 
   it("collapses compound keys inside a sub-document to its root column", async () => {
@@ -56,6 +56,6 @@ describe("introspectMongo indexes", () => {
     const table = catalog.schemas[0]!.tables[0]!;
 
     expect(table.indexes.find((i) => i.name === "customer_city")?.columns).toEqual(["customer"]);
-    expect(() => tablesToDbml([{ ...table, schema: null }])).not.toThrow();
+    expect(() => tablesToDBML([{ ...table, schema: null }])).not.toThrow();
   });
 });

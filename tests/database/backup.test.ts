@@ -140,7 +140,7 @@ describe("backup", () => {
     const before = await dump();
     const backup = await exportBackup();
 
-    const extra = (await auth.listUsers())[0]!;
+    const extra = (await auth.getUserByEmail("owner@corp.com"))!;
     await dashboard.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
     await statement("UPDATE dashboards SET name = ? WHERE name = ?").run("Renamed after the backup", "Dashboard 0");
     await statement("DELETE FROM dashboards WHERE name = ?").run("Dashboard 1");
@@ -157,7 +157,7 @@ describe("backup", () => {
 
   it("lets new rows get fresh ids after a restore", async () => {
     await restore(await exportBackup());
-    const owner = (await auth.listUsers())[0]!;
+    const owner = (await auth.getUserByEmail("owner@corp.com"))!;
     const dash = await dashboard.addDashboard({ name: "After restore", ownerId: owner.id, tags: ["brand-new-tag"] });
     await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!, new Map()));
     const versions = await statement("SELECT COUNT(*) AS n FROM dashboard_versions WHERE dashboard_id = ?").get<{ n: number }>(dash.id);
@@ -244,7 +244,7 @@ describe("backup", () => {
     ];
 
     async function diverge(): Promise<void> {
-      const owner = (await auth.listUsers())[0]!;
+      const owner = (await auth.getUserByEmail("owner@corp.com"))!;
       await dashboard.addDashboard({ name: `Diverged ${v7()}`, ownerId: owner.id });
     }
 
@@ -273,7 +273,7 @@ describe("backup", () => {
   });
 
   it("exports a consistent snapshot while rows are being written", async () => {
-    const owner = (await auth.listUsers())[0]!;
+    const owner = (await auth.getUserByEmail("owner@corp.com"))!;
     const exporting = exportBackup();
     for (let i = 0; i < 20; i++) await dashboard.addDashboard({ name: `Concurrent ${i}`, ownerId: owner.id });
     const entries = entriesOf(await exporting);

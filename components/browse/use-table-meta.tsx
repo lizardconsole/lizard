@@ -8,7 +8,16 @@ import { useMemo, type ReactNode } from "react";
 import { request } from "@/lib/request";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, Mail, Star } from "lucide-react";
-import type { CatalogColumn, CatalogTable, ColumnOptionEntry, Relation, RelationEnd, CatalogResponse, DbEngine, TableInfo } from "@/lib/types";
+import type {
+  CatalogColumn,
+  CatalogTable,
+  ColumnOptionEntry,
+  Relation,
+  RelationEnd,
+  CatalogResponse,
+  DBEngine,
+  TableInfo,
+} from "@/lib/types";
 import { humanize, optionLabelFor, type Widget } from "@/lib/introspect/heuristics";
 import { toBoolean, getLocalCurrency } from "@/lib/data/widgets";
 import { splitDateAndTime } from "@/lib/date";
@@ -44,7 +53,7 @@ export interface ColumnMeta {
 export interface TableMeta {
   connection: string;
   connectionId: string;
-  engine: DbEngine;
+  engine: DBEngine;
   schema: string | null;
   table: CatalogTable;
   label: string;

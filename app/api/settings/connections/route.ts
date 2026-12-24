@@ -1,14 +1,14 @@
 import { z } from "zod";
 import { ok } from "@/lib/api";
 import { abort, createBody, createSearchParams, handler } from "@/lib/handler";
-import { addConnection, listConnections, listConnectionsByTags, getConnection } from "@/lib/metadata/store";
+import { addConnection, listConnectionsPage, getConnection } from "@/lib/metadata/store";
 import { testConnection } from "../../database/postgres/pool";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { allowedSchemaList, connectionSchema, redact } from "@/lib/connections-shared";
 import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { DEFAULT_PAGE_SIZE, PAGE_MAX_SIZE } from "@/config";
-import { DB_ENGINES, type DbEngine } from "@/lib/types";
+import { DB_ENGINES, type DBEngine } from "@/lib/types";
 import { assertStoredFile, claimStorageKey } from "./file-connection";
 import { storageConnectionFormat } from "@/lib/storage-formats";
 import { assertStorageConnection } from "@/app/api/database/duckdb/storage/tables";
@@ -18,24 +18,16 @@ const getQuery = createSearchParams({
   limit: z.coerce.number().int().min(1).max(PAGE_MAX_SIZE).default(DEFAULT_PAGE_SIZE),
   offset: z.coerce.number().int().min(0).default(0),
   tags: z.array(z.string()).default([]),
-  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
+  engine: z.enum(DB_ENGINES as [DBEngine, ...DBEngine[]]).optional(),
+  team: z.string().optional(),
 });
 
-export const GET = handler(getQuery, async function GET(_req, { q, limit, offset, tags, engine }) {
+export const GET = handler(getQuery, async function GET(_req, { q, limit, offset, tags, engine, team }) {
   const user = await permission();
   const [readable, managed] = await Promise.all([readableConnectionIds(user), permission.managed(user)]);
-
-  let conns = (await listConnectionsByTags(tags)).filter(
-    (c) => (readable === "all" || readable.has(c.id)) && (!engine || c.engine === engine),
-  );
-
-  if (q) {
-    const term = q.trim().toLowerCase();
-    conns = conns.filter((c) => c.name.toLowerCase().includes(term) || c.database.toLowerCase().includes(term));
-  }
-
-  const total = conns.length;
-  const page = conns.slice(offset, offset + limit).map((c) => ({ ...redact(c), managed: managed === "all" || managed.has(c.id) }));
+  const teamMemberId = user.isAdmin ? undefined : user.id;
+  const { rows, total } = await listConnectionsPage({ q, tags, engine, teamId: team, teamMemberId, readable, limit, offset });
+  const page = rows.map((c) => ({ ...redact(c), managed: managed === "all" || managed.has(c.id) }));
   return ok(page, { headers: { "X-Total-Count": String(total) } });
 });
 
@@ -43,7 +35,7 @@ const getBody = createBody(connectionSchema.and(z.object({ cloneFrom: z.string()
 
 export const POST = handler(getBody, async function POST(_req, body) {
   await permission.admin();
-  if ((await listConnections()).some((c) => c.name === body.name)) {
+  if (await getConnection(body.name)) {
     abort.conflict(`A connection named "${body.name}" already exists`);
   }
 

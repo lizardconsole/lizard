@@ -1,4 +1,5 @@
 import {
+  FILE_CONNECTION_SCHEMA,
   sqlSchema,
   type Catalog,
   type ConnectionCatalog,
@@ -61,9 +62,10 @@ export function findTableIn(conn: ConnectionCatalog, schema: string | null, tabl
 }
 
 function catalogSchemaName(conn: ConnectionCatalog, schema: string | null): string | null {
-  const fallback = sqlSchema(conn, null);
-  if (conn.schemas.some((s) => s.name === null)) return schema === fallback ? null : schema;
-  return schema ?? fallback;
+  if (conn.schemas.some((s) => s.name === null)) {
+    return conn.engine === "duckdb" && schema === FILE_CONNECTION_SCHEMA ? null : schema;
+  }
+  return schema ?? sqlSchema(conn, null);
 }
 
 export function incomingFksFor(conn: ConnectionCatalog, schema: string | null, table: string): IncomingForeignKey[] {

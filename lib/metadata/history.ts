@@ -1,4 +1,4 @@
-import type { HistoryRow, HistoryAction } from "@/lib/types";
+import type { HistoryRow, HistoryAction, TableScope } from "@/lib/types";
 import { HISTORY_BATCH_SIZE, HISTORY_FLUSH_INTERVAL, HISTORY_MAX_REVISIONS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
@@ -22,27 +22,18 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
 
 const SYSTEM_ACTOR = "system";
 
-export interface HistoryEntryInput {
-  connectionId: string;
-  schema: string | null;
-  table: string;
+export interface HistoryEntryInput extends TableScope {
   pk: Record<string, unknown>;
   action: HistoryAction;
   data: Record<string, unknown> | null;
   actor: string | undefined;
 }
 
-export interface HistoryScope {
-  connectionId: string;
-  schema: string | null;
-  table: string;
-}
-
-export interface HistoryListQuery extends HistoryScope {
+export interface HistoryListQuery extends TableScope {
   limit?: number;
 }
 
-export interface HistoryRevisionsQuery extends HistoryScope {
+export interface HistoryRevisionsQuery extends TableScope {
   pk: Record<string, unknown>;
 }
 

@@ -36,7 +36,7 @@ export interface Turn {
   running: boolean;
   queryRunning: boolean;
   trace: TraceStep[];
-  dbml?: string | undefined;
+  dbml?: string[] | undefined;
 }
 
 export interface AskOptions extends Partial<AiSettingsValue> {
@@ -123,7 +123,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     if (event.type === "dbml") {
       updateTurn(id, (t) => ({
         ...t,
-        dbml: t.dbml ? `${t.dbml}\n\n${event.dbml}` : event.dbml,
+        dbml: [...(t.dbml ?? []), event.dbml],
       }));
       return;
     }
@@ -138,7 +138,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
 
       updateTurn(id, (t) => ({
         ...t,
-        dbml: dbml ? (t.dbml ? `${t.dbml}\n\n${dbml}` : dbml) : t.dbml,
+        dbml: dbml ? [...(t.dbml ?? []), dbml] : t.dbml,
         trace: appendTraceStep(t.trace, {
           label,
           type,

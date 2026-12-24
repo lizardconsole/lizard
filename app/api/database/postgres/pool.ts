@@ -1,5 +1,5 @@
 import { Pool, types, type PoolClient } from "pg";
-import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
+import type { ConnectionConfig, DBEngine, AbortOptions } from "@/lib/types";
 import { onConnectionChange, getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
@@ -228,7 +228,7 @@ export function connectionUri(conn: ConnectionConfig, role: Role): string {
 }
 
 interface ProbeConfig {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;
@@ -379,7 +379,7 @@ export async function testConnection(conn: ConnectionConfig, signal?: AbortSigna
 }
 
 export interface DiscoverDatabasesConfig {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;

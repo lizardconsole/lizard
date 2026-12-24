@@ -64,12 +64,19 @@ describe("connection index", () => {
   });
 
   it("finds a table of a public-only Postgres connection by public or by no schema", () => {
+    const publicOrders = table("public", "orders");
+    const publicOnly = connection("public_only", [publicOrders]);
+    expect(findTableIn(publicOnly, "public", "orders")).toEqual(publicOrders);
+    expect(findTableIn(publicOnly, null, "orders")).toEqual(publicOrders);
+    expect(findTableIn(publicOnly, "other", "orders")).toBeUndefined();
+  });
+
+  it("finds a table of a connection without schemas only by no schema, never by its database name", () => {
     const flatOrders = table(null, "orders");
-    const flat = connection("flat", [flatOrders]);
+    const flat = connection("flat", [flatOrders], { engine: "mysql", database: "shop" });
     expect(findTableIn(flat, null, "orders")).toEqual(flatOrders);
-    expect(findTableIn(flat, "public", "orders")).toEqual(flatOrders);
-    expect(findSchemaIn(flat, "public")?.name).toBeNull();
-    expect(findTableIn(flat, "other", "orders")).toBeUndefined();
+    expect(findSchemaIn(flat, null)?.name).toBeNull();
+    expect(findTableIn(flat, "shop", "orders")).toBeUndefined();
   });
 
   it("is memoized per ConnectionCatalog object", () => {

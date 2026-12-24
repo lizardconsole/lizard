@@ -1,4 +1,4 @@
-import type { DbEngine } from "./connection";
+import type { DBEngine } from "./connection";
 
 export type IndexImpact = "high" | "medium" | "low";
 
@@ -28,7 +28,7 @@ export interface CoveredIndexSuggestion {
 export interface IndexDoctorConnection {
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   panels: IndexDoctorPanelRef[];
   unsupportedReason: string | null;
   canApply: boolean;

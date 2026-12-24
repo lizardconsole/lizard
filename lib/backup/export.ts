@@ -9,7 +9,7 @@ import { createGzip, type Gzip } from "node:zlib";
 import { EXPORT_BATCH_SIZE } from "@/config";
 import { DIALECT, history, snapshot, type Row, statement } from "@/lib/metadata";
 import { logAudit } from "@/lib/metadata/audit";
-import { flushPrefs } from "@/lib/metadata/prefs-writes";
+import { flushPrefs } from "@/lib/metadata/prefs";
 import { logger } from "@/lib/logger";
 import { AbortError, isAbortError } from "@/lib/errors";
 import { MANIFEST_TABLE, listBackupTables } from "./schema";

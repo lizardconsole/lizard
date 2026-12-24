@@ -11,7 +11,7 @@ import {
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listConnections, listVirtualFksForConnections, onConnectionChange } from "@/lib/metadata/store";
+import { getConnections, listVirtualFksForConnections, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { errorMessage, CrudError } from "@/lib/errors";
@@ -138,7 +138,8 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   assertNotAborted(signal);
-  const conns = (await listConnections(scope)).filter((c) => !c.disabled);
+  const found = (await getConnections(scope)).filter((c): c is ConnectionConfig => c !== null && !c.disabled);
+  const conns = [...new Map(found.map((c) => [c.id, c])).values()];
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
   assertNotAborted(signal);
   const byId = new Map(conns.map((c) => [c.id, c]));

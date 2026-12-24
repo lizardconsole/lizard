@@ -4,7 +4,7 @@ import { permission } from "@/lib/auth/permission";
 import { readableConnectionIds } from "@/lib/auth/store";
 import { CrudError } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
-import { DBML_MEDIA_TYPE, connectionSchemaDbml } from "@/lib/introspect/dbml";
+import { DBML_MEDIA_TYPE, connectionSchemaDBML } from "@/lib/introspect/dbml";
 import { getConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
 
 export async function GET(_req: Request, { params }: ParamsProps<ConnectionParams>) {
@@ -22,7 +22,7 @@ export async function GET(_req: Request, { params }: ParamsProps<ConnectionParam
       (v) => v.fromConnection === conn.id && v.toConnection === conn.id,
     );
 
-    return new Response(connectionSchemaDbml(catalog, virtualFks), {
+    return new Response(connectionSchemaDBML(catalog, virtualFks), {
       headers: {
         "Content-Type": `${DBML_MEDIA_TYPE}; charset=utf-8`,
         "Content-Disposition": `attachment; filename="${conn.name}.dbml"`,

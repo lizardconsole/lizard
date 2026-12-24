@@ -1,6 +1,6 @@
 import { search } from "fast-fuzzy";
 import type { SchemaTable, TableOverride } from "@/lib/types";
-import { estimateDbmlChars } from "@/lib/introspect/dbml";
+import { estimateDBMLChars } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 
@@ -30,7 +30,7 @@ export function batchTables(tables: SchemaTable[], size: number, charBudget = Nu
   let current: SchemaTable[] = [];
   let chars = 0;
   for (const table of tables) {
-    const tableChars = estimateDbmlChars([table]);
+    const tableChars = estimateDBMLChars([table]);
     if (current.length > 0 && (current.length >= step || chars + tableChars > charBudget)) {
       groups.push(current);
       current = [];
@@ -129,7 +129,7 @@ export class TableIndex {
       const key = qualifiedName(target.schema, target.name);
       if (picked.has(key)) return;
       const compact = compactTable(target);
-      const size = estimateDbmlChars([compact]);
+      const size = estimateDBMLChars([compact]);
       if (!required && chars + size > opts.charBudget) return;
       picked.set(key, compact);
       chars += size;
@@ -149,7 +149,7 @@ export class TableIndex {
 
   relationshipScope(batch: SchemaTable[], opts: RelationshipScopeOptions): SchemaTable[] {
     const all = this.all();
-    if (estimateDbmlChars(all) <= opts.charBudget) return all;
+    if (estimateDBMLChars(all) <= opts.charBudget) return all;
     return this.fuzzyTargets(batch, opts);
   }
 }

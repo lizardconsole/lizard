@@ -1,4 +1,4 @@
-import type { CatalogColumn, CatalogTable, ColumnOverride, DbEngine, TableInfo, TableOverride } from "@/lib/types";
+import type { CatalogColumn, CatalogTable, ColumnOverride, DBEngine, TableInfo, TableOverride } from "@/lib/types";
 import {
   effectiveKey,
   findUpdatedAtColumn,
@@ -14,7 +14,7 @@ import {
 
 export function resolveCatalogTable(
   raw: TableInfo,
-  engine: DbEngine,
+  engine: DBEngine,
   tableOverride: TableOverride | null,
   columnOverrides: ColumnOverride[],
 ): CatalogTable {

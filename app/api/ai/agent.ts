@@ -130,7 +130,7 @@ export function countScopeTables(catalog: Catalog, scope: string[]): number {
     .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
 }
 
-export function toolDbmlOutput(toolName: string, output: unknown): string | undefined {
+export function toolDBMLOutput(toolName: string, output: unknown): string | undefined {
   return (toolName === "describe_table" || toolName === "get_relations") && typeof output === "string" ? output : undefined;
 }
 
@@ -439,9 +439,9 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }),
   };
 
-  const initialDbml = skeleton.text;
-  if (initialDbml) {
-    yield { type: "dbml", dbml: initialDbml };
+  const initialDBML = skeleton.text;
+  if (initialDBML) {
+    yield { type: "dbml", dbml: initialDBML };
   }
 
   const tableCount = countScopeTables(catalog, rawScope);
@@ -461,7 +461,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       savedExamples: examples || undefined,
       today,
     },
-    dbml: initialDbml || undefined,
+    dbml: initialDBML || undefined,
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -506,7 +506,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: toolDbmlOutput(res.toolName, res.output),
+        dbml: toolDBMLOutput(res.toolName, res.output),
       };
     }
   }

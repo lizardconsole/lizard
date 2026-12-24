@@ -1,4 +1,4 @@
-import type { DbEngine } from "./connection";
+import type { DBEngine } from "./connection";
 import type { Widget } from "@/lib/data/widgets";
 import type { VirtualFk, VfkConstant, TableOverride, ColumnOverride, ColumnOptionEntry } from "./overrides";
 
@@ -81,7 +81,7 @@ export interface SchemaCatalog {
 export interface ConnectionCatalog {
   connectionId: string;
   connectionName: string;
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
   schemas: SchemaCatalog[];
   fetchedAt: string;
@@ -95,10 +95,13 @@ export interface Catalog {
   virtualFks: VirtualFk[];
 }
 
-export interface RelationEnd {
+export interface TableScope {
   connectionId: string;
   schema: string | null;
   table: string;
+}
+
+export interface RelationEnd extends TableScope {
   columns: string[];
 }
 
@@ -125,7 +128,10 @@ export interface CatalogColumn extends Pick<ColumnInfo, "name" | "dataType" | "u
   required: boolean;
 }
 
-export interface CatalogTable extends Pick<TableInfo, "name" | "kind" | "comment" | "rowEstimate" | "sizeBytes" | "primaryKey" | "indexedColumns"> {
+export interface CatalogTable extends Pick<
+  TableInfo,
+  "name" | "kind" | "comment" | "rowEstimate" | "sizeBytes" | "primaryKey" | "indexedColumns"
+> {
   columns: CatalogColumn[];
   label: string | null;
   hidden: boolean;

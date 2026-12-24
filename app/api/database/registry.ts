@@ -1,58 +1,29 @@
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { EngineNotSupportedError, type Dialect, type Driver } from "@/app/api/database/driver";
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
 import { mysqlDialect } from "@/app/api/database/mysql/dialect";
-import { introspectMongo } from "@/app/api/database/mongo/introspect";
 import { duckdbDialect } from "@/app/api/database/duckdb/dialect";
-import { NEVER_ABORTED } from "@/lib/timeout";
 
-const DIALECTS: Partial<Record<DbEngine, Dialect>> = {
+const DIALECTS: Partial<Record<DBEngine, Dialect>> = {
   postgres: postgresDialect,
   mysql: mysqlDialect,
   duckdb: duckdbDialect,
 };
 
-const DRIVERS: Partial<Record<DbEngine, Driver>> = {
-  postgres: {
-    engine: "postgres",
-    dialect: postgresDialect,
-    introspect: async (conn) => {
-      const { getConnectionCatalog } = await import("@/lib/introspect/catalog");
-      return getConnectionCatalog(conn, true);
-    },
-  },
-  mysql: {
-    engine: "mysql",
-    dialect: mysqlDialect,
-    introspect: async (conn) => {
-      const { introspectMysql } = await import("@/app/api/database/mysql/introspect");
-      return introspectMysql(conn);
-    },
-  },
-  mongo: {
-    engine: "mongo",
-    dialect: null,
-    introspect: (conn) => {
-      return introspectMongo(conn);
-    },
-  },
-  duckdb: {
-    engine: "duckdb",
-    dialect: duckdbDialect,
-    introspect: async (conn) => {
-      const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-      return introspectFile(conn, { signal: NEVER_ABORTED });
-    },
-  },
+const DRIVERS: Partial<Record<DBEngine, Driver>> = {
+  postgres: { engine: "postgres", dialect: postgresDialect },
+  mysql: { engine: "mysql", dialect: mysqlDialect },
+  mongo: { engine: "mongo", dialect: null },
+  duckdb: { engine: "duckdb", dialect: duckdbDialect },
 };
 
-export function getDialect(engine: DbEngine): Dialect {
+export function getDialect(engine: DBEngine): Dialect {
   const d = DIALECTS[engine];
   if (!d) throw new EngineNotSupportedError(engine, "SQL dialect");
   return d;
 }
 
-export function getDriver(engine: DbEngine): Driver {
+export function getDriver(engine: DBEngine): Driver {
   const d = DRIVERS[engine];
   if (!d) throw new EngineNotSupportedError(engine, "driver");
   return d;

@@ -30,7 +30,7 @@ import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage, isAbortError } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
-import { tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
+import { tablesToDBML, virtualFkRefs } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
 import { batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { schemaTables } from "@/lib/introspect/catalog-index";
@@ -236,7 +236,7 @@ async function runLabels(
       description: "Report a label, tags and a note for every table.",
       schema: labelsSchema,
       system: LABEL_SYSTEM,
-      prompt: labelPrompt(conn, { dbml: tablesToDbml(batch.tables, notes), knownTags, review }),
+      prompt: labelPrompt(conn, { dbml: tablesToDBML(batch.tables, notes), knownTags, review }),
       temperature: opts.temperature ?? LLM_DEFAULT_TEMPERATURE,
     },
     signal,
@@ -273,7 +273,7 @@ async function runRelationships(
     virtualFks.filter((v) => inScope.has(qualifiedName(v.fromSchema, v.fromTable)) || inScope.has(qualifiedName(v.toSchema, v.toTable))),
     { resolveConnectionName: () => conn.connectionName, inScope: () => true },
   );
-  const dbml = [tablesToDbml(scope, tableNotes), existing].filter(Boolean).join("\n\n");
+  const dbml = [tablesToDBML(scope, tableNotes), existing].filter(Boolean).join("\n\n");
   const sources = batch.tables.map((t) => qualifiedName(t.schema, t.name));
 
   let handled = 0;
