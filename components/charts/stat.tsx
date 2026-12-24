@@ -4,7 +4,7 @@ import { useId } from "react";
 import dynamic from "next/dynamic";
 import { Activity, ArrowDown, ArrowUp, CircleCheck, OctagonAlert, TriangleAlert, type LucideIcon } from "lucide-react";
 import type { ChartThresholds, ChartView, QueryResult } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import { cn, toNumber } from "@/lib/utils";
 import { useTheme } from "@/components/theme";
 import { CHART_THEMES } from "@/components/charts/chart-renderer";
 
@@ -77,7 +77,7 @@ function statField(view: ChartView, result: QueryResult): string {
 }
 
 function currentLevel(view: ChartView, result: QueryResult): StatLevel | null {
-  return statLevel(Number(result.rows.at(-1)?.[statField(view, result)]), view.thresholds);
+  return statLevel(toNumber(result.rows.at(-1)?.[statField(view, result)]), view.thresholds);
 }
 
 function useStatColor(level: StatLevel | null): string {
@@ -122,9 +122,9 @@ interface StatProps extends StatPartProps {
 
 export function Stat({ view, result, height, format }: StatProps) {
   const field = statField(view, result);
-  const values = result.rows.map((r) => Number(r[field]));
+  const values = result.rows.map((r) => toNumber(r[field]));
   const raw = result.rows.at(-1)?.[field];
-  const current = Number(raw);
+  const current = toNumber(raw);
   const first = values[0] ?? NaN;
   const hasDelta = values.length > 1 && Number.isFinite(first) && Number.isFinite(current);
   const delta = hasDelta ? current - first : null;

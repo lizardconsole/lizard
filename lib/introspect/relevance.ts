@@ -1,7 +1,6 @@
 import type { Catalog, ConnectionCatalog, SchemaTable } from "@/lib/types";
 import { qualifiedName } from "@/lib/utils";
-import { findTableIn, incomingFksFor, catalogIndex, schemaTables } from "./catalog-index";
-import { inScope } from "@/app/api/ai/catalog-text";
+import { findTableIn, incomingFksFor, catalogIndex, inScope, schemaTables } from "./catalog-index";
 
 interface ConnectionTable {
   conn: ConnectionCatalog;

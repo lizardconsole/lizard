@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ConnectionConfig } from "@/lib/types";
+import { isPresent } from "@/lib/utils";
 import { createSearchParams, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { getConnections } from "@/lib/metadata/store";
@@ -19,7 +19,7 @@ export const GET = handler(getQuery, async function GET(_req, { q, connection: c
   if (q.length < 2 && !connectionPrefix) return { hits: [], scannedConnections: 0, truncated: false } satisfies TableSearchResponse;
 
   const { rows, total } = await listConnectionOptions({ user, q: undefined, namePrefix: connectionPrefix, tags: [], limit: PAGE_MAX_SIZE });
-  const conns = (await getConnections(rows.map((c) => c.id))).filter((c): c is ConnectionConfig => c !== null);
+  const conns = (await getConnections(rows.map((c) => c.id))).filter(isPresent);
 
   const saved = await listUserTableViews(user.id);
   const views = new Map(saved.map((v) => [tableViewKey(v.connectionId, v.schema, v.table), v.view]));

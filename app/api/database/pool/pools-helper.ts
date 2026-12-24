@@ -1,5 +1,5 @@
 import { logQuery, type QueryLogContext } from "@/lib/logger";
-import { withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 
 export type Role = "read" | "write";
@@ -32,15 +32,6 @@ export class QueryCancelledError extends Error {
     super(message);
     this.name = "QueryCancelledError";
   }
-}
-
-export function once(): (fn: () => void) => void {
-  let done = false;
-  return (fn) => {
-    if (done) return;
-    done = true;
-    fn();
-  };
 }
 
 interface PooledQueryResult {
@@ -102,7 +93,7 @@ export function acquireWithTimeout<T extends { release: () => void }>(
     if (abandoned) conn.release();
     return conn;
   });
-  return withTimeout(tracked, ms, message, opts).catch((e) => {
+  return timeout(tracked, ms, { message, signal: opts.signal }).catch((e) => {
     abandoned = true;
     throw e;
   });

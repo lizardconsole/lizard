@@ -29,9 +29,31 @@ async function attachAndLock(conn: ConnectionConfig): Promise<DuckDBInstance> {
   }
 }
 
-function createInstance(conn: ConnectionConfig): Promise<DuckDBInstance> & AsyncDisposable {
-  const pending = attachAndLock(conn);
-  return disposable(pending, () => pending.then((db) => db.closeSync()));
+interface PooledInstance {
+  instance: DuckDBInstance;
+  leases: number;
+  retired: boolean;
+}
+
+export interface MongoInstanceLease extends Disposable {
+  instance: DuckDBInstance;
+}
+
+function closeIfIdle(pooled: PooledInstance): void {
+  if (!pooled.retired || pooled.leases > 0) return;
+  try {
+    pooled.instance.closeSync();
+  } catch {}
+}
+
+function retire(pooled: PooledInstance): void {
+  pooled.retired = true;
+  closeIfIdle(pooled);
+}
+
+function createInstance(conn: ConnectionConfig): Promise<PooledInstance> & AsyncDisposable {
+  const pending = attachAndLock(conn).then((instance): PooledInstance => ({ instance, leases: 0, retired: false }));
+  return disposable(pending, () => pending.then(retire));
 }
 
 const instances = new PoolRegistry(createInstance, {
@@ -41,8 +63,20 @@ const instances = new PoolRegistry(createInstance, {
   settled: (pending) => pending,
 });
 
-export function getPooledMongoDuckDBInstance(conn: ConnectionConfig): Promise<DuckDBInstance> {
-  return instances.acquire(conn);
+export async function acquireMongoDuckDBInstance(conn: ConnectionConfig): Promise<MongoInstanceLease> {
+  for (;;) {
+    const pooled = await instances.acquire(conn);
+    if (pooled.retired) continue;
+    pooled.leases++;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      pooled.leases--;
+      closeIfIdle(pooled);
+    };
+    return { instance: pooled.instance, [Symbol.dispose]: release };
+  }
 }
 
 export function closePools(connectionId: string): void {

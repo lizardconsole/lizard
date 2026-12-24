@@ -6,7 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ColumnOverride, ConnectionConfig } from "@/lib/types";
 import { formatFileOptions } from "@/lib/connection-files";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 
 const metadata = vi.hoisted(() => ({
   overrides: [] as ColumnOverride[],

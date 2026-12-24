@@ -11,9 +11,10 @@ import { permission } from "@/lib/auth/permission";
 const MAX_PANELS = 500;
 
 function panelQueryChanged(before: PanelWithSpec, after: PanelWithSpec): boolean {
-  return (
-    JSON.stringify(before.connections) !== JSON.stringify(after.connections) || JSON.stringify(before.spec) !== JSON.stringify(after.spec)
-  );
+  if (JSON.stringify(before.connections) !== JSON.stringify(after.connections)) return true;
+  if (before.spec.query.sql !== after.spec.query.sql) return true;
+  if (before.spec.query.dialect !== after.spec.query.dialect) return true;
+  return before.spec.query.target !== after.spec.query.target;
 }
 
 const getBody = createBody(

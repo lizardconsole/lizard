@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionInput, TableInfo } from "@/lib/types";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { lakeLayoutOption } from "@/lib/connection-files";
 import { storageUrlLabel } from "@/lib/data-storage/location-rules";
 import { testMetadataUrl } from "../support/metadata-url";

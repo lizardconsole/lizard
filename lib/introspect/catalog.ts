@@ -13,12 +13,13 @@ import { leadingIndexColumns } from "@/lib/introspect/heuristics";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { getConnections, listVirtualFksForConnections, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { NEVER_ABORTED, withTimeout } from "@/lib/timeout";
+import { NEVER_ABORTED, timeout } from "@/lib/promise";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
 import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
+import { isPresent } from "@/lib/utils";
 import { supportsSchemas } from "@/lib/connection-files";
 import { CATALOG_CACHE_TTL, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT } from "@/config";
 
@@ -115,11 +116,9 @@ const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
 });
 
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
-  return withTimeout(
-    introspect(conn),
-    CATALOG_INTROSPECT_TIMEOUT,
-    `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT}ms`,
-  );
+  return timeout(introspect(conn), CATALOG_INTROSPECT_TIMEOUT, {
+    message: `Introspecting "${conn.name}" timed out after ${CATALOG_INTROSPECT_TIMEOUT}ms`,
+  });
 }
 
 export interface GetCatalogOptions {
@@ -138,7 +137,7 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
     throw new Error("getCatalog requires a non-empty connection scope");
   }
   assertNotAborted(signal);
-  const found = (await getConnections(scope)).filter((c): c is ConnectionConfig => c !== null && !c.disabled);
+  const found = (await getConnections(scope)).filter(isPresent).filter((c) => !c.disabled);
   const conns = [...new Map(found.map((c) => [c.id, c])).values()];
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
   assertNotAborted(signal);

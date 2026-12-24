@@ -61,6 +61,10 @@ export function findTableIn(conn: ConnectionCatalog, schema: string | null, tabl
   return connectionIndex(conn).tables.get(tableKey(catalogSchemaName(conn, schema), table));
 }
 
+export function inScope(name: string, scope?: string[]): boolean {
+  return !scope || scope.length === 0 || scope.includes(name);
+}
+
 function catalogSchemaName(conn: ConnectionCatalog, schema: string | null): string | null {
   if (conn.schemas.some((s) => s.name === null)) {
     return conn.engine === "duckdb" && schema === FILE_CONNECTION_SCHEMA ? null : schema;

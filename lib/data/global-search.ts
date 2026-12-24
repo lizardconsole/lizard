@@ -9,7 +9,7 @@ import { range } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
-import { withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import { requestTimezone } from "@/lib/timezone";
 
 export interface GlobalSearchHit {
@@ -145,7 +145,7 @@ async function runWithBudget<T>(
       if (!task) continue;
       const remaining = deadline - Date.now();
       try {
-        results.push(...(await withTimeout(task(), remaining, "search timeout", { signal })));
+        results.push(...(await timeout(task(), remaining, { signal })));
       } catch {
         skipped++;
       }

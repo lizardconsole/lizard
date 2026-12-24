@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { DUCKDB_MEMORY_LIMIT, DUCKDB_THREADS, DUCKDB_URL, FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { joinRuntimePath } from "@/lib/resolve-path";
 import { createGlobal } from "@/lib/global";
-import { createSingleton, type Singleton } from "@/lib/promise";
+import { once, timeout } from "@/lib/promise";
 import { logger } from "@/lib/logger";
 import { onConnectionChange } from "@/lib/metadata/store";
-import { withTimeout } from "@/lib/timeout";
 import { ident, quote } from "@/lib/database/query";
 import { uniqueSqlName } from "@/lib/uuid";
 import { assertServerQueryAllowed, collectReferences } from "./duckdb-guard";
@@ -56,7 +55,7 @@ function createSession(conn: DuckDBConnection, close: CloseSession): DuckDBSessi
     conn,
     bounded(work, signal, message, timeoutMs = FEDERATED_QUERY_TIMEOUT) {
       inFlight = work.catch(() => {});
-      return withTimeout(work, timeoutMs, message, { signal });
+      return timeout(work, timeoutMs, { message, signal });
     },
     interrupt() {
       interrupted = true;
@@ -84,8 +83,8 @@ export async function openLocalSession(): Promise<DuckDBSession> {
 }
 
 interface ServerState {
-  getClient: Singleton<DuckDBInstance>;
-  attached: Singleton<string>;
+  getClient: once.cached.ByKey<DuckDBInstance>;
+  attached: once.cached.ByKey<string>;
   staleNames: Set<string>;
 }
 
@@ -100,8 +99,8 @@ interface ServerLease {
 }
 
 const server = createGlobal<ServerState>("duckdb.server", () => ({
-  getClient: createSingleton(),
-  attached: createSingleton(),
+  getClient: once.cached.byKey(),
+  attached: once.cached.byKey(),
   staleNames: new Set(),
 }));
 
@@ -159,7 +158,7 @@ async function connectToServer(target: ServerTarget): Promise<ServerLease> {
   } catch (e) {
     release(false);
     server.getClient.delete(target.uri, pending);
-    server.attached = createSingleton();
+    server.attached = once.cached.byKey();
     runtimeLog.warn({ err: e instanceof Error ? e.message : String(e) }, "DuckDB server connection failed; will reattach");
     throw e;
   }
@@ -170,7 +169,7 @@ async function connectToServer(target: ServerTarget): Promise<ServerLease> {
 export async function openServerSession(target: ServerTarget, signal: AbortSignal): Promise<DuckDBSession> {
   const connecting = connectToServer(target);
   try {
-    const lease = await withTimeout(connecting, FEDERATED_QUERY_TIMEOUT, "Timed out connecting to the DuckDB server", { signal });
+    const lease = await timeout(connecting, FEDERATED_QUERY_TIMEOUT, { message: "Timed out connecting to the DuckDB server", signal });
     return createSession(lease.conn, lease.release);
   } catch (e) {
     connecting.then((lease) => lease.release(false)).catch(() => {});

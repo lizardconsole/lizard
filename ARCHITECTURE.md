@@ -38,7 +38,7 @@ How Lizard works inside, for contributors and coding agents. What it does and ho
 
 ```
 app/(app)/           signed-in UI: browse, explore, ai, dashboards, views, settings, audit, profile
-app/login/           sign-in, setup
+app/login/           sign-in
 app/api/             route handlers + the backend modules they use
   database/          engine layer: driver.ts (Dialect/Driver seam), registry.ts, pool/, postgres/, mysql/, mongo/, duckdb/
   ai/                agent, tools, prompts, provider, doctor, index doctor, chart/dashboard generation

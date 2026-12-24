@@ -22,13 +22,12 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
-  once,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { disposable } from "@/lib/utils";
 
 export type { DBClient } from "../pool/pools-helper";
@@ -145,7 +144,12 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
     throw e;
   }
 
-  const dispose = once();
+  let disposed = false;
+  function dispose(release: () => void): void {
+    if (disposed) return;
+    disposed = true;
+    release();
+  }
   let pendingCancel: Promise<void> | null = null;
   let inFlight: InFlightQuery | null = null;
 

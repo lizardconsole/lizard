@@ -331,11 +331,11 @@ The defaults suit most installs. Every one of these can be changed the same way.
 
 Access in Lizard is by team: each team is granted connections (read, or read & write), and each member has a role on the team — **reader**, **editor** (can write where the team has write access) or **manager** (manages the team). Admins are simply the members of the built-in `admin` team. How people get into those teams depends on `LIZARD_AUTH_MODE`:
 
-| Mode       | Sign-in                                               | Team membership                                                                     |
-| ---------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `password` | Email + password; the first visitor creates the admin | Managed in Lizard, from each team's page                                            |
-| `sso`      | `/login` goes straight to the identity provider       | From the provider's `roles` claim, re-applied at every sign-in; read-only in Lizard |
-| `hybrid`   | Password form plus a **Continue with …** button       | SSO users from the provider; password users managed in Lizard                       |
+| Mode       | Sign-in                                                        | Team membership                                                                     |
+| ---------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `password` | Email + password; the admin comes from `LIZARD_ADMIN_PASSWORD` | Managed in Lizard, from each team's page                                            |
+| `sso`      | `/login` goes straight to the identity provider                | From the provider's `roles` claim, re-applied at every sign-in; read-only in Lizard |
+| `hybrid`   | Password form plus a **Continue with …** button                | SSO users from the provider; password users managed in Lizard                       |
 
 Sign-in validity depends on how the user signed in, in days: SSO sessions last `LIZARD_SSO_SESSION_TTL_DAYS` (default `1`) and password sessions last `LIZARD_PASSWORD_SESSION_TTL_DAYS` (default `30`).
 

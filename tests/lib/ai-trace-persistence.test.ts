@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 
 const server = vi.hoisted(() => new Map<string, unknown>());
 
@@ -60,12 +60,12 @@ describe("Agent Trace & Persistence", () => {
   });
 
   it("extracts trace labels from stream events", () => {
-    expect(traceLabelFor({ type: "phase", phase: "exploring" })).toBe("Exploring schema…");
-    expect(traceLabelFor({ type: "phase", phase: "planning" })).toBe("Writing SQL…");
-    expect(traceLabelFor({ type: "tool_call", id: "1", name: "describe_table", label: "Inspect table orders" })).toBe(
+    expect(traceStepFor({ type: "phase", phase: "exploring" })?.label).toBe("Exploring schema…");
+    expect(traceStepFor({ type: "phase", phase: "planning" })?.label).toBe("Writing SQL…");
+    expect(traceStepFor({ type: "tool_call", id: "1", name: "describe_table", label: "Inspect table orders" })?.label).toBe(
       "Inspect table orders",
     );
-    expect(traceLabelFor({ type: "tool_result", id: "1", name: "describe_table", summary: "1 table: orders (12 columns)" })).toBe(
+    expect(traceStepFor({ type: "tool_result", id: "1", name: "describe_table", summary: "1 table: orders (12 columns)" })?.label).toBe(
       "→ 1 table: orders (12 columns)",
     );
   });

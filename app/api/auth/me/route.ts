@@ -6,7 +6,8 @@ import { publicUser } from "@/lib/auth/public-user";
 import { updateUser, verifyPassword, listTeamRolesForUser, getUserPasswordHash, type UpdateUserFields } from "@/lib/auth/store";
 import { clearSessionCookie } from "@/lib/auth/cookie";
 import { assertCanChangeOwnPassword } from "@/lib/auth/auth-mode";
-import { fail, ok } from "@/lib/api";
+import { z } from "zod";
+import { abort, createBody, handler } from "@/lib/handler";
 
 export async function GET() {
   const user = await currentUser();
@@ -18,28 +19,29 @@ export async function GET() {
   return NextResponse.json({ user: publicUser(user, await listTeamRolesForUser(user.id)) });
 }
 
-export async function PATCH(req: Request) {
-  try {
-    const user = await permission();
-    const body = await req.json();
-    const fields: UpdateUserFields = { name: undefined, disabled: undefined, password: undefined };
+const patchBody = createBody(
+  z.object({
+    name: z.string().nullable().optional(),
+    currentPassword: z.string().optional(),
+    newPassword: z.string().optional(),
+  }),
+);
 
-    if ("name" in body) {
-      fields.name = body.name?.trim() || null;
-    }
+export const PATCH = handler(patchBody, async function PATCH(_req, { name, currentPassword, newPassword }) {
+  const user = await permission();
+  const fields: UpdateUserFields = { name: undefined, disabled: undefined, password: undefined };
 
-    if (body.newPassword) {
-      assertCanChangeOwnPassword(user);
-      if (!body.currentPassword) throw new Error("Current password is required to set a new password");
-      if (body.newPassword.length < 8) throw new Error("New password must be at least 8 characters");
-      const hash = await getUserPasswordHash(user.id);
-      if (!hash || !verifyPassword(body.currentPassword, hash)) throw new Error("Current password is incorrect");
-      fields.password = body.newPassword;
-    }
+  if (name !== undefined) fields.name = name?.trim() || null;
 
-    const updated = await updateUser(user.id, fields);
-    return ok({ user: updated ? publicUser(updated, await listTeamRolesForUser(updated.id)) : null });
-  } catch (e) {
-    return fail(e);
+  if (newPassword) {
+    assertCanChangeOwnPassword(user);
+    if (!currentPassword) abort.unprocessable("Current password is required to set a new password");
+    if (newPassword.length < 8) abort.unprocessable("New password must be at least 8 characters");
+    const hash = await getUserPasswordHash(user.id);
+    if (!hash || !verifyPassword(currentPassword, hash)) abort.unprocessable("Current password is incorrect");
+    fields.password = newPassword;
   }
-}
+
+  const updated = await updateUser(user.id, fields);
+  return { user: updated ? publicUser(updated, await listTeamRolesForUser(updated.id)) : null };
+});

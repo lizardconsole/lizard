@@ -186,10 +186,10 @@ function TtlTag({ seconds, field }: TtlTagProps) {
   const title =
     seconds === 0
       ? `Documents are deleted at the time stored in "${field}"`
-      : `Documents are deleted ${humanize.duration(seconds)} after the time in "${field}"`;
+      : `Documents are deleted ${humanize.duration(seconds * 1000)} after the time in "${field}"`;
   return (
     <Modifier title={title} warning>
-      TTL {seconds === 0 ? "at date" : humanize.duration(seconds)}
+      TTL {seconds === 0 ? "at date" : humanize.duration(seconds * 1000)}
     </Modifier>
   );
 }

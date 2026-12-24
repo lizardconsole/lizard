@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import type { AiDashboardOutlineEvent, AiDashboardPanelEvent, DashboardOutline, DashboardPanelBrief } from "@/lib/types";
 import { request } from "@/lib/request";
 import { errorMessage, isAbortError } from "@/lib/errors";
-import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { INITIAL_TRACE, appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 import { config } from "@/config/client";
 import { queuedDraft, type GenerationDraft } from "./draft-export";
 
@@ -54,20 +54,10 @@ export function useDashboardGeneration() {
     if (event.type === "dbml") return addDBML(event.dbml);
     if (event.type === "error") return setError(event.message);
     if (event.type === "outline") return;
-    const label = traceLabelFor(event);
-    if (!label) return;
-    const stepDBML = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-    if (stepDBML) addDBML(stepDBML);
-    setTrace((t) =>
-      appendTraceStep(t, {
-        label,
-        type: event.type,
-        name: "name" in event ? event.name : undefined,
-        input: "input" in event ? event.input : undefined,
-        output: "output" in event ? event.output : undefined,
-        dbml: stepDBML,
-      }),
-    );
+    const step = traceStepFor(event);
+    if (!step) return;
+    if (step.dbml) addDBML(step.dbml);
+    setTrace((t) => appendTraceStep(t, step));
   }
 
   async function runPanel(brief: DashboardPanelBrief, { outline, input, signal }: PanelRun): Promise<void> {

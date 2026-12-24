@@ -6,10 +6,8 @@ import { z } from "zod";
 import { ChevronRight, Sparkles, LayoutDashboard, ScrollText, Settings, Search, X, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
 import { config } from "@/config/client";
-import { useConnections, useConnectionTeams, type ConnectionOption } from "@/components/connections/hooks";
+import { useConnections, type ConnectionOption } from "@/components/connections/hooks";
 import { TeamFilter, teamParamSchema } from "@/components/connections/team-filter";
-import { TeamBadges } from "@/components/connections/team-badges";
-import type { ConnectionTeam } from "@/lib/types";
 import { useConnectionTags } from "./settings/hooks";
 import { useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -83,7 +81,6 @@ export function HomeContent() {
     team,
     limit: config.DEFAULT_PAGE_SIZE,
   });
-  const teamsByConnection = useConnectionTeams(visible.map((c) => c.id));
   const [totalVisible, setTotalVisible] = useState<number | null>(null);
   useEffect(() => {
     if (search === "" && !engine && !team && !isFetching) setTotalVisible(visible.length);
@@ -178,13 +175,7 @@ export function HomeContent() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
         {visible.map((c) => (
-          <ConnectionCard
-            key={c.id}
-            connection={c}
-            teams={teamsByConnection[c.id]}
-            onTagClick={handleTagClick}
-            onTeamClick={(id) => setParams({ team: id })}
-          />
+          <ConnectionCard key={c.id} connection={c} onTagClick={handleTagClick} />
         ))}
       </div>
       {!isLoading && visible.length === 0 && (tagFilter.length > 0 || search || engine || team) && (
@@ -201,12 +192,10 @@ export function HomeContent() {
 
 interface ConnectionCardProps {
   connection: ConnectionOption;
-  teams: ConnectionTeam[] | undefined;
   onTagClick?: ((tag: string) => void) | undefined;
-  onTeamClick(teamId: string): void;
 }
 
-function ConnectionCard({ connection: c, teams, onTagClick, onTeamClick }: ConnectionCardProps) {
+function ConnectionCard({ connection: c, onTagClick }: ConnectionCardProps) {
   const tagColor = c.tags?.length > 0 ? tagColorFor(c.tags).border : null;
   return (
     <Link
@@ -255,9 +244,6 @@ function ConnectionCard({ connection: c, teams, onTagClick, onTeamClick }: Conne
                 ))}
               </div>
             )}
-            <div className="mt-1.5">
-              <TeamBadges teams={teams} onTeamClick={onTeamClick} />
-            </div>
           </div>
           <ChevronRight className="size-4 mt-0.5 shrink-0 opacity-0 -translate-x-1 transition-all group-hover:opacity-100 group-hover:translate-x-0 text-muted-foreground-faint" />
         </div>

@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import type { ModelMessage } from "ai";
 import type { AiQueryEvent, QueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { INITIAL_TRACE, appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { useConnection } from "@/components/connections/hooks";
 import { SCHEMA_SCOPE_PREF_KEY } from "@/components/ai/hooks";
@@ -128,25 +128,12 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
       return;
     }
 
-    const label = traceLabelFor(event);
-    if (label) {
-      const dbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-      const input = "input" in event ? event.input : undefined;
-      const output = "output" in event ? event.output : undefined;
-      const name = "name" in event ? event.name : undefined;
-      const type = event.type;
-
+    const step = traceStepFor(event);
+    if (step) {
       updateTurn(id, (t) => ({
         ...t,
-        dbml: dbml ? [...(t.dbml ?? []), dbml] : t.dbml,
-        trace: appendTraceStep(t.trace, {
-          label,
-          type,
-          name,
-          input,
-          output,
-          dbml,
-        }),
+        dbml: step.dbml ? [...(t.dbml ?? []), step.dbml] : t.dbml,
+        trace: appendTraceStep(t.trace, step),
       }));
       return;
     }

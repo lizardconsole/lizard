@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { useQueries, useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ConnectionOption } from "@/lib/metadata/connection";
-import type { AbortOptions, ConnectionTeam, DBEngine, GrantingTeam } from "@/lib/types";
+import type { AbortOptions, DBEngine, GrantingTeam } from "@/lib/types";
 import { CONNECTIONS_QUERY_KEY, connectionListKey, connectionByNameKey } from "@/lib/query-keys";
 import { config } from "@/config/client";
 import { EMPTY_ARRAY } from "@/lib/empty";
@@ -42,19 +42,6 @@ export function useConnections({
 
 const TEAM_GRANTS_STALE_TIME_MS = 60_000;
 
-export function useConnectionTeams(connectionIds: string[]): Record<string, ConnectionTeam[]> {
-  const ids = connectionIds.toSorted();
-  const { data } = useQuery<Record<string, ConnectionTeam[]>>({
-    queryKey: [...CONNECTIONS_QUERY_KEY, "team-grants", ids],
-    queryFn: ({ signal }) => request<Record<string, ConnectionTeam[]>>("/api/connections/team-grants", { params: { ids }, signal }),
-    enabled: ids.length > 0,
-    staleTime: TEAM_GRANTS_STALE_TIME_MS,
-  });
-  return data ?? EMPTY_TEAM_GRANTS;
-}
-
-const EMPTY_TEAM_GRANTS: Record<string, ConnectionTeam[]> = {};
-
 export function useGrantingTeam(id: string | null): GrantingTeam | null {
   const { data } = useQuery<GrantingTeam[]>({
     queryKey: [...CONNECTIONS_QUERY_KEY, "granting-team", id],
@@ -65,11 +52,8 @@ export function useGrantingTeam(id: string | null): GrantingTeam | null {
   return data?.[0] ?? null;
 }
 
-async function fetchConnectionByName(name: string, signal: AbortSignal | undefined): Promise<ConnectionOption | null> {
-  const res = await fetch(`/api/connections/${encodeURIComponent(name)}`, { signal: signal ?? null });
-  if (res.status === 404) return null;
-  if (!res.ok) throw new Error("Failed to load connection");
-  return res.json();
+function fetchConnectionByName(name: string, signal: AbortSignal | undefined): Promise<ConnectionOption | null> {
+  return request.nullable<ConnectionOption>(`/api/connections/${encodeURIComponent(name)}`, { signal: signal ?? null });
 }
 
 export function useConnection(name: string | undefined) {

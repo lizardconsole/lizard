@@ -95,6 +95,9 @@ export namespace abort {
   export function conflict(data: unknown = "Conflict"): never {
     return abort(errorBody(data), 409);
   }
+  export function unprocessable(data: unknown = "Unprocessable"): never {
+    return abort(errorBody(data), 422);
+  }
   export function closed(message?: string): never {
     return abort(errorBody(message ?? "Operation cancelled by client"), 499);
   }

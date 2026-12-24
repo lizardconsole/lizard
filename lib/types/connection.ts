@@ -72,9 +72,3 @@ export interface GrantingTeam {
   name: string;
   label: string;
 }
-
-export interface ConnectionTeam {
-  id: string;
-  label: string;
-  access: "read" | "write";
-}

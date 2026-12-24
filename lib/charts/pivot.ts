@@ -30,6 +30,14 @@ function finish(cell: Cell | undefined, aggregate: PivotAggregate): number | nul
   return aggregate === "min" ? cell.min : cell.max;
 }
 
+function cellValue(row: Record<string, unknown>, valueField: string | undefined, aggregate: PivotAggregate): number {
+  if (!valueField) return 1;
+  const raw = row[valueField];
+  if (raw === null || raw === undefined || raw === "") return NaN;
+  if (aggregate === "count") return 1;
+  return Number(raw);
+}
+
 function label(value: unknown): string {
   return value === null || value === undefined ? "∅" : String(value);
 }
@@ -47,7 +55,7 @@ export function pivotResult(result: QueryResult, { rowField, columnField, valueF
       seenColumns.add(columnKey);
       columnValues.push(columnKey);
     }
-    const value = aggregate === "count" || !valueField ? 1 : Number(row[valueField]);
+    const value = cellValue(row, valueField, aggregate);
     if (!Number.isFinite(value)) continue;
 
     let byColumn = cells.get(rowKey);

@@ -8,7 +8,7 @@ import {
   type SchemaTable,
 } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
-import { deadlineSignal } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { acquireFileInstance } from "./pool";
@@ -120,7 +120,7 @@ function toColumn(row: ColumnRow): ColumnInfo {
 export async function introspectFile(conn: ConnectionConfig, opts: AbortOptions): Promise<ConnectionCatalog> {
   using lease = await acquireFileInstance(conn, opts);
   const session = await lease.instance.connect();
-  const signal = deadlineSignal(opts.signal, FEDERATED_QUERY_TIMEOUT);
+  const signal = timeout.signal(opts.signal, FEDERATED_QUERY_TIMEOUT);
   try {
     using _interrupt = interruptOnAbort(session, signal);
     signal.throwIfAborted();

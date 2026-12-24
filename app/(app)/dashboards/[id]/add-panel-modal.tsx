@@ -29,7 +29,7 @@ import { SchemaScopePicker } from "@/components/connections/schema-scope-picker"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { DialogRoot as Dialog, DialogContent } from "@/components/dialog";
-import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useLLMScopePrefs } from "@/components/ai/hooks";
 import { request } from "@/lib/request";
@@ -206,20 +206,11 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
           setDBML((d) => [...d, event.dbml]);
           continue;
         }
-        const label = traceLabelFor(event);
-        if (label) {
-          const stepDBML = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
+        const step = traceStepFor(event);
+        if (step) {
+          const { dbml: stepDBML } = step;
           if (stepDBML) setDBML((d) => [...d, stepDBML]);
-          setTrace((t) =>
-            appendTraceStep(t, {
-              label,
-              type: event.type,
-              name: "name" in event ? event.name : undefined,
-              input: "input" in event ? event.input : undefined,
-              output: "output" in event ? event.output : undefined,
-              dbml: stepDBML,
-            }),
-          );
+          setTrace((t) => appendTraceStep(t, step));
         } else if (event.type === "plan") {
           const { title, connections, spec } = event.plan;
           const next: BlockPreview = { spec, connections };

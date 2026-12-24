@@ -3,7 +3,8 @@ import type { Catalog, ColumnInfo, ConnectionCatalog, SchemaTable, VirtualFk } f
 import { qualifiedName } from "@/lib/utils";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
 import { selectOptions } from "./heuristics";
-import { schemaTables } from "./catalog-index";
+import { inScope, schemaTables } from "./catalog-index";
+import { resolveToSchema, vfkMatchesSource } from "./virtual-fk";
 
 export const DBML_MEDIA_TYPE = "application/vnd.dbml";
 
@@ -255,29 +256,37 @@ export function tablesToDBML(tables: SchemaTable[], tableNotes?: Map<string, str
 
 export function connectionSchemaDBML(conn: ConnectionCatalog, virtualFks: VirtualFk[]): string {
   const header = `// ${conn.engine} database "${conn.database}" (connection "${conn.connectionName}"), exported by Lizard`;
-  const tables = schemaTables(conn)
-    .filter((t) => t.columns.length > 0)
-    .map((t) => withVirtualFks(t, virtualFks));
+  const readable = schemaTables(conn).filter((t) => t.columns.length > 0);
+  const known = new Set(readable.map((t) => qualifiedName(t.schema, t.name)));
+  const tables = readable.map((t) => withVirtualFks(t, { virtualFks, connectionId: conn.connectionId, known }));
   const body = tables.length ? String(importer.generateDbml(toDBMLSchema(tables, { hints: false }))).trim() : "// no readable tables";
   return `${header}\n${body}\n`;
 }
 
-function withVirtualFks(table: SchemaTable, virtualFks: VirtualFk[]): SchemaTable {
+interface VirtualFkMerge {
+  virtualFks: VirtualFk[];
+  connectionId: string;
+  known: Set<string>;
+}
+
+function withVirtualFks(table: SchemaTable, { virtualFks, connectionId, known }: VirtualFkMerge): SchemaTable {
   const fkKey = (columns: string[], schema: string | null, name: string, refColumns: string[]) =>
     `${columns}>${qualifiedName(schema, name)}(${refColumns})`;
   const seen = new Set(table.foreignKeys.map((fk) => fkKey(fk.columns, fk.referencedSchema, fk.referencedTable, fk.referencedColumns)));
   const foreignKeys = [...table.foreignKeys];
   for (const v of virtualFks) {
-    if (v.fromSchema !== table.schema || v.fromTable !== table.name || v.pairs.length === 0) continue;
+    if (v.pairs.length === 0 || !vfkMatchesSource(v, connectionId, table.schema, table.name)) continue;
+    const toSchema = resolveToSchema(v, table.schema);
+    if (!known.has(qualifiedName(toSchema, v.toTable))) continue;
     const columns = v.pairs.map((p) => p.from);
     const referencedColumns = v.pairs.map((p) => p.to);
-    const key = fkKey(columns, v.toSchema, v.toTable, referencedColumns);
+    const key = fkKey(columns, toSchema, v.toTable, referencedColumns);
     if (seen.has(key)) continue;
     seen.add(key);
     foreignKeys.push({
-      constraintName: refName(v.label).trim(),
+      constraintName: refName(v.label && v.fromTable !== table.name ? `${v.label} ${table.name}` : v.label).trim(),
       columns,
-      referencedSchema: v.toSchema,
+      referencedSchema: toSchema,
       referencedTable: v.toTable,
       referencedColumns,
     });
@@ -380,7 +389,7 @@ export interface CatalogDBMLOptions {
 }
 
 function scopeFilter(scope: string[] | undefined): (name: string) => boolean {
-  return (name) => !scope || scope.length === 0 || scope.includes(name);
+  return (name) => inScope(name, scope);
 }
 
 function readableConnections(catalog: Catalog, scope?: string[]): ConnectionCatalog[] {

@@ -10,7 +10,7 @@ import { EXPORT_BATCH_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";

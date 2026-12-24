@@ -190,11 +190,12 @@ export function humanize(identifier: string): string {
 
 export namespace humanize {
   const BYTE_UNITS = ["KB", "MB", "GB", "TB", "PB"];
-  const DURATION_UNITS: [number, string][] = [
-    [86_400, "day"],
-    [3_600, "hour"],
-    [60, "minute"],
-    [1, "second"],
+  const TIME_UNITS: [number, string][] = [
+    [86_400_000, "day"],
+    [3_600_000, "hour"],
+    [60_000, "minute"],
+    [1_000, "second"],
+    [1, "millisecond"],
   ];
 
   function roundBytes(value: number): number {
@@ -213,12 +214,12 @@ export namespace humanize {
     return `${value.toFixed(roundBytes(value) < 10 ? 1 : 0)} ${BYTE_UNITS[unit]}`;
   }
 
-  export function duration(seconds: number): string {
-    for (const [size, name] of DURATION_UNITS) {
-      const value = Math.round((seconds / size) * 10) / 10;
+  export function duration(ms: number): string {
+    for (const [size, name] of TIME_UNITS) {
+      const value = Math.round((ms / size) * 10) / 10;
       if (value >= 1 || size === 1) return `${value} ${name}${value === 1 ? "" : "s"}`;
     }
-    return `${seconds} seconds`;
+    return `${ms} milliseconds`;
   }
 }
 

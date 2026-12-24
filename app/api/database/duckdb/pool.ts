@@ -2,11 +2,10 @@ import type { DuckDBInstance } from "@duckdb/node-api";
 import { createLocalInstance, interruptOnAbort } from "@/lib/federation/duckdb-runtime";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
 import { DUCKDB_MAX_INSTANCES, FILE_CACHE_BUILD_TIMEOUT, STORAGE_TIMEOUT } from "@/config";
-import { deadlineSignal, NEVER_ABORTED, withTimeout } from "@/lib/timeout";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";
 import { onStorageChange } from "@/lib/data-storage/store";
 import { createGlobal } from "@/lib/global";
-import { shareTask, type SharedTask } from "@/lib/promise";
+import { NEVER_ABORTED, share, timeout } from "@/lib/promise";
 import { v7 } from "@/lib/uuid";
 import { disposable } from "@/lib/utils";
 import { PoolRegistry } from "../pool/registry";
@@ -84,8 +83,8 @@ async function loadAndLock(conn: ConnectionConfig, { signal }: AbortOptions): Pr
   }
 }
 
-function createLoadedFile(conn: ConnectionConfig): SharedTask<LoadedFile> & AsyncDisposable {
-  const task = shareTask(({ signal }) => loadAndLock(conn, { signal: deadlineSignal(signal, loadTimeout(conn)) }));
+function createLoadedFile(conn: ConnectionConfig): share.Task<LoadedFile> & AsyncDisposable {
+  const task = share(({ signal }) => loadAndLock(conn, { signal: timeout.signal(signal, loadTimeout(conn)) }));
   return disposable(task, () => task.promise.then(retire));
 }
 
@@ -100,7 +99,7 @@ function waitForLoad(conn: ConnectionConfig, opts: AbortOptions): Promise<Loaded
   const cancelled = loadedFiles.get([conn.id]);
   if (cancelled?.cancelled) loadedFiles.delete([conn.id], cancelled);
   const task = loadedFiles.acquire(conn);
-  return withTimeout(task.join(opts), loadTimeout(conn), `Timed out loading "${conn.name}"`, opts);
+  return timeout(task.join(opts), loadTimeout(conn), { message: `Timed out loading "${conn.name}"`, signal: opts.signal });
 }
 
 async function expectedSignature(conn: ConnectionConfig, opts: AbortOptions): Promise<string> {
@@ -183,7 +182,7 @@ export async function probeStorageConnection({ host, database, options }: Storag
     description: null,
     createdAt: "",
   };
-  const probe = probeStorage(conn, { signal: deadlineSignal(signal, STORAGE_TIMEOUT) });
+  const probe = probeStorage(conn, { signal: timeout.signal(signal, STORAGE_TIMEOUT) });
   void probe
     .finally(async () => {
       closePools(id);
@@ -191,7 +190,7 @@ export async function probeStorageConnection({ host, database, options }: Storag
     })
     .catch(() => {});
   try {
-    return await withTimeout(probe, STORAGE_TIMEOUT, `Timed out loading ${host}`, { signal });
+    return await timeout(probe, STORAGE_TIMEOUT, { message: `Timed out loading ${host}`, signal });
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }

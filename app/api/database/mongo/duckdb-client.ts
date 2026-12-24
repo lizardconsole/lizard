@@ -2,11 +2,11 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import { sqlSchema, type ConnectionConfig, type AbortOptions } from "@/lib/types";
 import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
-import { withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import { ident } from "@/lib/database/query";
 import { DUCKDB_TARGET, assertAllowedOnServer, openServerSession, readAll } from "@/lib/federation/duckdb-runtime";
 import { attachConnections } from "@/lib/federation/duckdb";
-import { getPooledMongoDuckDBInstance } from "./duckdb-pool";
+import { acquireMongoDuckDBInstance } from "./duckdb-pool";
 import { bindAbort, QueryCancelledError, type DBClient } from "../pool/pools-helper";
 
 type InterruptQuery = () => void;
@@ -30,13 +30,11 @@ export class MongoDuckdbClient implements DBClient {
       );
     }
 
-    const instance = await withTimeout(
-      getPooledMongoDuckDBInstance(this.conn),
-      FEDERATED_QUERY_TIMEOUT,
-      `Timed out attaching mongo connection "${this.conn.name}"`,
-      { signal: opts.signal },
-    );
-    const session = await instance.connect();
+    using lease = await timeout(acquireMongoDuckDBInstance(this.conn), FEDERATED_QUERY_TIMEOUT, {
+      message: `Timed out attaching mongo connection "${this.conn.name}"`,
+      signal: opts.signal,
+    });
+    const session = await lease.instance.connect();
     try {
       return await this.run(session, () => session.interrupt(), wrappedSql, params, opts.signal, false);
     } finally {

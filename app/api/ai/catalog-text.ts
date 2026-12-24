@@ -1,10 +1,7 @@
 import type { Catalog, ConnectionCatalog, SchemaTable } from "@/lib/types";
-import { catalogIndex, findTableIn, schemaTables } from "@/lib/introspect/catalog-index";
+import { catalogIndex, findTableIn, inScope, schemaTables } from "@/lib/introspect/catalog-index";
 import { getConnections } from "@/lib/metadata/store";
-
-export function inScope(name: string, scope?: string[]): boolean {
-  return !scope || scope.length === 0 || scope.includes(name);
-}
+import { isPresent } from "@/lib/utils";
 
 export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
   const inScopeConnections = catalog.connections.filter(
@@ -51,7 +48,7 @@ export function catalogConnectionNameResolver(catalog: Catalog): (id: string) =>
 export async function connectionNameResolver(catalog: Catalog): Promise<(id: string) => string> {
   const { nameById } = catalogIndex(catalog);
   const outside = [...new Set(catalog.virtualFks.flatMap((v) => [v.fromConnection, v.toConnection]))].filter((id) => !nameById.has(id));
-  const outsideById = new Map((await getConnections(outside)).flatMap((c) => (c ? [[c.id, c.name] as const] : [])));
+  const outsideById = new Map((await getConnections(outside)).filter(isPresent).map((c) => [c.id, c.name]));
   return (id) => nameById.get(id) ?? outsideById.get(id) ?? id;
 }
 

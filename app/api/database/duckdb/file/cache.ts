@@ -8,10 +8,9 @@ import { FILE_CACHE_BUILD_TIMEOUT, FILE_CACHE_SHARE_MAX_BYTES } from "@/config";
 import { parseFileOptions } from "@/lib/connection-files";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
-import { createSharedRunner } from "@/lib/promise";
+import { share, timeout } from "@/lib/promise";
 import { interruptOnAbort, LOCAL_INSTANCE_OPTIONS } from "@/lib/federation/duckdb-runtime";
 import { joinRuntimePath } from "@/lib/resolve-path";
-import { deadlineSignal, withTimeout } from "@/lib/timeout";
 import { ident, quote } from "@/lib/database/query";
 import { v7 } from "@/lib/uuid";
 import { fileColumnWidgets, materializeFile, widgetSignature, type FileColumnWidgets } from "./tables";
@@ -26,7 +25,7 @@ const CACHE_NAMESPACE = "duckdb";
 const FILE_CACHE_FORMAT = "2";
 const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
-const runBuild = createGlobal("duckdb.file-cache.builds", () => createSharedRunner<void>());
+const runBuild = createGlobal("duckdb.file-cache.builds", () => share.byKey<void>());
 
 function localDir(): string {
   return joinRuntimePath(cacheDirectory, CACHE_NAMESPACE);
@@ -136,10 +135,10 @@ export async function ensureFileCache(conn: ConnectionConfig, opts: AbortOptions
   if (!(await exists(target))) {
     const building = runBuild(
       target,
-      ({ signal }) => fetchOrBuild(conn, key, target, widgets, { signal: deadlineSignal(signal, FILE_CACHE_BUILD_TIMEOUT) }),
+      ({ signal }) => fetchOrBuild(conn, key, target, widgets, { signal: timeout.signal(signal, FILE_CACHE_BUILD_TIMEOUT) }),
       opts,
     );
-    await withTimeout(building, FILE_CACHE_BUILD_TIMEOUT, `Timed out building the cache for "${conn.name}"`);
+    await timeout(building, FILE_CACHE_BUILD_TIMEOUT, { message: `Timed out building the cache for "${conn.name}"` });
     await removeStaleLocalCaches(conn, target);
   }
   return { path: target, signature: versionedSignature(signature, version) };

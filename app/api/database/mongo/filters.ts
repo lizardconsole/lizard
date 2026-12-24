@@ -1,6 +1,7 @@
 import type { TableInfo } from "@/lib/types";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { coerceId } from "@/lib/mongo";
+import { isPresent } from "@/lib/utils";
 import { findColumn, hasColumn } from "@/lib/introspect/heuristics";
 
 type MongoFilter = Record<string, unknown>;
@@ -108,7 +109,7 @@ function conditionToMongo(table: TableInfo, f: FilterCondition): MongoFilter | n
 }
 
 export function buildMongoFilter(table: TableInfo, conditions: FilterCondition[], combinator: Combinator): MongoFilter {
-  const parts = conditions.map((c) => conditionToMongo(table, c)).filter((p): p is MongoFilter => p !== null);
+  const parts = conditions.map((c) => conditionToMongo(table, c)).filter(isPresent);
   if (parts.length === 0) return {};
   if (parts.length === 1 && parts[0]) return parts[0];
   return combinator === "or" ? { $or: parts } : { $and: parts };

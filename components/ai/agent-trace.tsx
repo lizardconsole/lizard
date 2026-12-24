@@ -50,11 +50,24 @@ const PHASE_LABEL: Record<string, string> = {
 
 export const INITIAL_TRACE: TraceStep[] = [{ label: PHASE_LABEL.exploring ?? "Exploring…", type: "phase" }];
 
-export function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
+function traceLabelFor(event: AiStreamEvent<unknown>): string | null {
   if (event.type === "phase") return PHASE_LABEL[event.phase] ?? event.phase;
   if (event.type === "tool_call") return event.label;
   if (event.type === "tool_result") return `→ ${event.summary}`;
   return null;
+}
+
+export function traceStepFor(event: AiStreamEvent<unknown>): TraceStep | null {
+  const label = traceLabelFor(event);
+  if (!label) return null;
+  return {
+    label,
+    type: event.type,
+    name: "name" in event ? event.name : undefined,
+    input: "input" in event ? event.input : undefined,
+    output: "output" in event ? event.output : undefined,
+    dbml: "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined,
+  };
 }
 
 export function appendTraceStep(steps: TraceStep[] | undefined, stepOrLabel: string | TraceStep, extra?: Partial<TraceStep>): TraceStep[] {

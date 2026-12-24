@@ -20,7 +20,6 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
-  once,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
@@ -113,7 +112,12 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
     throw e;
   }
 
-  const dispose = once();
+  let disposed = false;
+  function dispose(release: () => void): void {
+    if (disposed) return;
+    disposed = true;
+    release();
+  }
   let pendingCancel: Promise<void> | null = null;
   let inFlight: InFlightQuery | null = null;
 

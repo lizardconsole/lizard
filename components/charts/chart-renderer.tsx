@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
+import { isPresent, toNumber } from "@/lib/utils";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
@@ -132,7 +133,7 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | undefined, max: numbe
   const warnColor = "var(--warning)";
   const bad = "var(--destructive)";
   const colorsAsc = highIsBad ? [good, warnColor, bad] : [bad, warnColor, good];
-  const points = [warn, crit].filter((n): n is number => n !== null).sort((a, b) => a - b);
+  const points = [warn, crit].filter(isPresent).sort((a, b) => a - b);
   const segColors = points.length === 1 ? [colorsAsc[0], colorsAsc[2]] : colorsAsc;
   const boundaries = [...points.map((p) => Math.min(1, Math.max(0, p / max))), 1];
   const fallback = segColors.at(-1) ?? t.gridLine;
@@ -185,7 +186,8 @@ function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme)
     const xi = xIndex.get(String(r[xField!]));
     const yi = yIndex.get(String(r[yField!]));
     if (xi === undefined || yi === undefined) continue;
-    const v = Number(r[valueField!]);
+    const v = toNumber(r[valueField!]);
+    if (Number.isNaN(v)) continue;
     data.push([xi, yi, v]);
     if (v > max) max = v;
   }

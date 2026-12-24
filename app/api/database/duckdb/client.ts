@@ -1,7 +1,7 @@
 import type { DuckDBValue } from "@duckdb/node-api";
 import { sqlSchema, type ConnectionConfig, type AbortOptions } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
-import { deadlineSignal, withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import { ident } from "@/lib/database/query";
 import { bindAbort, QueryCancelledError, type DBClient } from "../pool/pools-helper";
 import { acquireFileInstance } from "./pool";
@@ -13,7 +13,7 @@ export class DuckdbFileClient implements DBClient {
     if (opts.signal.aborted) throw new QueryCancelledError();
     using lease = await acquireFileInstance(this.conn, opts);
     const session = await lease.instance.connect();
-    const signal = deadlineSignal(opts.signal, FEDERATED_QUERY_TIMEOUT);
+    const signal = timeout.signal(opts.signal, FEDERATED_QUERY_TIMEOUT);
     let detach = () => {};
     try {
       detach = bindAbort(signal, () => {
@@ -24,7 +24,10 @@ export class DuckdbFileClient implements DBClient {
       await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(sqlSchema(this.conn, null), "duckdb")}`);
       if (signal.aborted) throw new QueryCancelledError();
       const run = session.runAndReadAll(sql, params as DuckDBValue[] | undefined);
-      const reader = await withTimeout(run, FEDERATED_QUERY_TIMEOUT, `Query on "${this.conn.name}" timed out`, opts);
+      const reader = await timeout(run, FEDERATED_QUERY_TIMEOUT, {
+        message: `Query on "${this.conn.name}" timed out`,
+        signal: opts.signal,
+      });
       const rows = reader.getRowObjectsJson() as Record<string, unknown>[];
       return {
         rows,

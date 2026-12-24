@@ -46,6 +46,15 @@ export namespace disposable {
   }
 }
 
+export function isPresent<T>(value: T): value is NonNullable<T> {
+  return value !== null && value !== undefined;
+}
+
+export function toNumber(value: unknown): number {
+  if (value === null || value === undefined || value === "") return NaN;
+  return Number(value);
+}
+
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

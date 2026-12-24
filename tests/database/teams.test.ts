@@ -585,7 +585,7 @@ describe("grant delegation", () => {
 });
 
 describe("connection team filter", () => {
-  it("offers only granting teams the user can see, and filters and labels connections by team", async () => {
+  it("offers only granting teams the user can see, and filters connections by team", async () => {
     const admin = await createAdmin({ email: "team-filter-admin@corp.com", password: "pw12345678" });
     const created = await auth.createUser({ email: "team-filter-member@corp.com", password: "pw12345678" });
     const member = (await auth.getUserById(created.id))!;
@@ -601,10 +601,6 @@ describe("connection team filter", () => {
     const query = { q: "tf-", id: undefined, limit: 50 };
     expect((await auth.searchGrantingTeams(member, query)).map((t) => t.name)).toEqual(["tf-analytics"]);
     expect((await auth.searchGrantingTeams(admin, query)).map((t) => t.name)).toEqual(["tf-analytics", "tf-billing"]);
-
-    const badges = await auth.listConnectionTeams(member, [a.id, b.id]);
-    expect(badges[a.id]).toEqual([expect.objectContaining({ id: analytics.id, access: "write" })]);
-    expect(badges[b.id]).toBeUndefined();
 
     const page = (teamId: string, teamMemberId: string | undefined) =>
       store.listConnectionsPage({ q: undefined, tags: [], engine: undefined, teamId, teamMemberId, readable: "all", limit: 50, offset: 0 });

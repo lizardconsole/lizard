@@ -4,7 +4,7 @@ import { getClient } from "@/app/api/database";
 import { getDialect } from "@/app/api/database/registry";
 import { getMongoDb } from "@/app/api/database/mongo/client";
 import { Semaphore } from "@/lib/federation/semaphore";
-import { TimeoutError, withTimeout } from "@/lib/timeout";
+import { TimeoutError, timeout } from "@/lib/promise";
 import { errorMessage } from "@/lib/errors";
 import { logAiError } from "@/lib/logger";
 import { matchRatio, mongoProbePipeline, probeSql, readSample } from "./relationship-probe";
@@ -63,11 +63,11 @@ export class RelationshipBatchCheck implements Disposable {
     }
 
     const { timeoutMs, minMatchRatio } = this.options;
-    const probeSignal = AbortSignal.any([this.signal, AbortSignal.timeout(timeoutMs)]);
+    const probeSignal = timeout.signal(this.signal, timeoutMs);
     const probe = this.probe(finding, probeSignal);
     probe.then(release, release);
     try {
-      const sample = await withTimeout(probe, timeoutMs, "Relationship probe", { signal: this.signal });
+      const sample = await timeout(probe, timeoutMs, { signal: this.signal });
       if (!sample) return unchecked(finding, "this field path can't be checked against the data");
       const sampled = { ...finding, sample };
       if (matchRatio(sample) < minMatchRatio) return { verified: [], rejected: [sampled], warnings: [] };

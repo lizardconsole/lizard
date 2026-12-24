@@ -1,23 +1,17 @@
-import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
-import { ok, fail } from "@/lib/api";
+import { z } from "zod";
+import { createParams, createSearchParams, handler } from "@/lib/handler";
 import { referenceOptions } from "@/app/api/data/crud";
 import { permission } from "@/lib/auth/permission";
 
-type Params = ParamsProps<ConnectionTableParams>;
+const getRouteParams = createParams({ connection: z.string(), table: z.string() });
 
-export async function GET(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.connection(connection, "read");
-    const url = new URL(req.url);
-    const schema = url.searchParams.get("schema");
-    const column = url.searchParams.get("column");
-    if (!column) return fail(new Error("column query param is required"));
-    const options = await referenceOptions(connection, schema, table, column, url.searchParams.get("q") ?? "", {
-      signal: req.signal,
-    });
-    return ok(options);
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getQuery = createSearchParams({
+  schema: z.string().nullable().default(null),
+  column: z.string().min(1),
+  q: z.string().default(""),
+});
+
+export const GET = handler(getRouteParams, getQuery, async function GET(req, { connection, table }, { schema, column, q }) {
+  await permission.connection(connection, "read");
+  return referenceOptions(connection, schema, table, column, q, { signal: req.signal });
+});

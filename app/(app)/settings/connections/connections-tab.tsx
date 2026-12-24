@@ -14,10 +14,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/components/auth-context";
 import { EngineIcon, ENGINE_LABELS } from "@/components/engine-icon";
 import { EngineFilter, engineParamSchema } from "@/components/connections/engine-filter";
-import { invalidateConnections, useConnectionTeams } from "@/components/connections/hooks";
+import { invalidateConnections } from "@/components/connections/hooks";
 import { TeamFilter, teamParamSchema } from "@/components/connections/team-filter";
-import { TeamBadges } from "@/components/connections/team-badges";
-import type { ConnectionTeam } from "@/lib/types";
 import { useConnectionSchemas } from "@/components/browse/hooks";
 import { useConnectionTags, useConnections } from "../hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -74,7 +72,6 @@ interface ConnectionParamPatch {
 
 interface ConnectionCardProps {
   connection: ConnectionRow;
-  teams: ConnectionTeam[] | undefined;
   tagFilter: string[];
   setParams(patch: ConnectionParamPatch): void;
   onToggleDisabled(id: string, disabled: boolean): void;
@@ -140,7 +137,7 @@ export function ConnectionStatusFailure({ id, enabled = true }: ConnectionStatus
   return <p className="text-[11.5px] mt-1.5 line-clamp-2 text-destructive">{failure}</p>;
 }
 
-function ConnectionCard({ connection: c, teams, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
+function ConnectionCard({ connection: c, tagFilter, setParams, onToggleDisabled, isToggling, isAdmin }: ConnectionCardProps) {
   const [ref, inView] = useInView<HTMLDivElement>({ margin: "200px" });
   const openable = isAdmin || c.managed;
 
@@ -208,9 +205,6 @@ function ConnectionCard({ connection: c, teams, tagFilter, setParams, onToggleDi
               ))}
             </div>
           )}
-          <div className="mt-1.5">
-            <TeamBadges teams={teams} onTeamClick={(team) => setParams({ team, page: null })} />
-          </div>
           {!c.disabled && <ConnectionStatusFailure id={c.id} enabled={inView} />}
         </div>
       </div>
@@ -244,7 +238,6 @@ export function ConnectionsTab() {
     offset: pageIndex * config.DEFAULT_PAGE_SIZE,
   });
   const connections = connectionsPage?.rows;
-  const teamsByConnection = useConnectionTeams((connections ?? []).map((c) => c.id));
   const total = connectionsPage?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / config.DEFAULT_PAGE_SIZE));
 
@@ -318,7 +311,6 @@ export function ConnectionsTab() {
             <ConnectionCard
               key={c.id}
               connection={c}
-              teams={teamsByConnection[c.id]}
               tagFilter={tagFilter}
               setParams={setParams}
               onToggleDisabled={(id, disabled) => toggleDisabled.mutate({ id, disabled })}

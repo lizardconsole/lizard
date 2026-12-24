@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionConfig } from "@/lib/types";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { testMetadataUrl } from "../support/metadata-url";
 
 const SERVER_URL = process.env.LIZARD_TEST_DUCKDB_URL;
