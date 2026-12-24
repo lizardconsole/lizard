@@ -25,10 +25,7 @@ export interface SaveScope {
   setPattern(next: string): void;
 }
 
-export function useSaveScope(
-  meta: TableMeta | null | undefined,
-  connection: string,
-): SaveScope {
+export function useSaveScope(meta: TableMeta | null | undefined, connection: string): SaveScope {
   const [{ scope: urlScope, pattern: urlPattern }, setScopeParams] = useScopeParams();
   const { schemas: connSchemas } = useConnectionSchemas(connection);
 
@@ -59,10 +56,7 @@ export function useSaveScope(
 
 export function useTableVirtualFks(meta: TableMeta | null | undefined): VirtualFk[] {
   const all = useVirtualFks(meta?.connectionId);
-  return useMemo(
-    () => (meta ? all.filter((v) => vfkMatchesSource(v, meta.connectionId, meta.schema, meta.table.name)) : []),
-    [all, meta],
-  );
+  return useMemo(() => (meta ? all.filter((v) => vfkMatchesSource(v, meta.connectionId, meta.schema, meta.table.name)) : []), [all, meta]);
 }
 
 export function withoutVfk(searchParams: URLSearchParams): URLSearchParams {

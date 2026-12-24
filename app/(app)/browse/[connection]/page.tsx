@@ -131,13 +131,7 @@ function SchemaGrid({ connection, connectionId, schema, search, sort }: SchemaGr
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2">
       {tables.map((t) => (
-        <TableCard
-          key={t.name}
-          connection={connection}
-          schema={schema}
-          table={t}
-          view={views[t.name]}
-        />
+        <TableCard key={t.name} connection={connection} schema={schema} table={t} view={views[t.name]} />
       ))}
     </div>
   );
@@ -150,13 +144,7 @@ export default function ConnectionPage() {
   const [search, setSearch] = useState("");
   const [{ sort }, setParams] = useBrowseParams();
   const [activeSchema, setActiveSchema] = useState<string | null>(null);
-  const {
-    schemas,
-    hasSchemas,
-    showSchemaPicker,
-    isLoading: schemasLoading,
-    error: schemasError,
-  } = useConnectionSchemas(conn?.name);
+  const { schemas, hasSchemas, showSchemaPicker, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(conn?.name);
   const databaseSize = useDatabaseSize(conn?.name);
 
   const sortedSchemas = useMemo(() => schemas.toSorted((a, b) => a.localeCompare(b)), [schemas]);

@@ -98,7 +98,8 @@ function ColumnInfoBody({ meta, column, table, col, onClose }: ColumnInfoBodyPro
   const constraintCount = (details.primaryKey ? 1 : 0) + details.uniqueConstraints.length + details.checks.length + (col.nullable ? 0 : 1);
   const referenceCount = details.outgoing.length + details.incoming.length;
   const endConnection = (end: RelationEnd) => meta.connectionNames.get(end.connectionId) ?? end.connectionId;
-  const endHref = (end: RelationEnd) => schemaHref({ connection: endConnection(end), schema: end.schema, table: end.table, tab: "columns" });
+  const endHref = (end: RelationEnd) =>
+    schemaHref({ connection: endConnection(end), schema: end.schema, table: end.table, tab: "columns" });
   const endLabel = (end: RelationEnd) =>
     qualifiedName(
       end.connectionId === meta.connectionId ? null : endConnection(end),

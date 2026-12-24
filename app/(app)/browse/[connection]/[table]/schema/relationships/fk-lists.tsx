@@ -103,7 +103,12 @@ export function ForeignKeyLists({
     <div className="space-y-5">
       {outgoing.length > 0 && (
         <section>
-          <SectionHeader icon={Upload} label="References" count={outgoing.length} hint={`Columns on ${table.name} pointing at another table`} />
+          <SectionHeader
+            icon={Upload}
+            label="References"
+            count={outgoing.length}
+            hint={`Columns on ${table.name} pointing at another table`}
+          />
           <CardGrid>
             {outgoing.map((r) => (
               <Row key={r.id} title={r.name ?? ""}>

@@ -116,7 +116,10 @@ function referencedTables(tables: SchemaTable[], groups: QueryGroup[]): SchemaTa
 
 function rowNotes(tables: SchemaTable[]): Map<string, string> {
   return new Map(
-    tables.map((t) => [qualifiedName(t.schema, t.name), t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)"]),
+    tables.map((t) => [
+      qualifiedName(t.schema, t.name),
+      t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)",
+    ]),
   );
 }
 

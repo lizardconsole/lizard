@@ -53,13 +53,7 @@ interface VirtualFkEditorProps {
 
 const useVfkParams = createQuerySchema({ vfk: z.string().default("") });
 
-export function VirtualFkEditor({
-  meta,
-  fromSchema,
-  fromTable,
-  defaultToSchema,
-  onSaved,
-}: VirtualFkEditorProps) {
+export function VirtualFkEditor({ meta, fromSchema, fromTable, defaultToSchema, onSaved }: VirtualFkEditorProps) {
   const id = useId();
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [toConnection, setToConnection] = useState(meta.connection);
@@ -250,11 +244,7 @@ export function VirtualFkEditor({
         </div>
 
         <p className="text-[12.5px] text-muted-foreground">
-          Links{" "}
-          <span className="code">
-            {qualifiedName(fromSchema, fromTable)}
-          </span>{" "}
-          to a target table. Source scope follows this page.
+          Links <span className="code">{qualifiedName(fromSchema, fromTable)}</span> to a target table. Source scope follows this page.
         </p>
 
         <div className="grid lg:grid-cols-2 gap-x-6 gap-y-3 items-start">

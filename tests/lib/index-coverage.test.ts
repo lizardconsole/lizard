@@ -137,7 +137,9 @@ describe("createIndexSql", () => {
     expect(createIndexSql("postgres", null, "orders", ["status"], "idx_orders_status")).toBe(
       'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_orders_status" ON "public"."orders" ("status");',
     );
-    expect(dropInvalidIndexSql(null, "idx_orders_status", { concurrent: false })).toBe('DROP INDEX IF EXISTS "public"."idx_orders_status";');
+    expect(dropInvalidIndexSql(null, "idx_orders_status", { concurrent: false })).toBe(
+      'DROP INDEX IF EXISTS "public"."idx_orders_status";',
+    );
   });
 
   it("builds a mysql statement with backtick quoting", () => {

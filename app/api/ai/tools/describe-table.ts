@@ -85,7 +85,8 @@ async function describeCollection(catalog: Catalog | OnDemandCatalog, ref: Table
   ]);
   return cached(
     ["ai-describe-collection", hashKey(conn.id, ref.schema, ref.table, depth)],
-    async () => connectionToDBML(found.conn, { tables: [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)] }),
+    async () =>
+      connectionToDBML(found.conn, { tables: [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)] }),
     { ttl: AI_TOOL_CACHE_TTL_SECONDS },
   );
 }

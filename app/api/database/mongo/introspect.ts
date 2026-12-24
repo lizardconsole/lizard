@@ -32,11 +32,7 @@ export async function introspectMongo(conn: ConnectionConfig): Promise<Connectio
   };
 }
 
-async function introspectCollection(
-  db: Awaited<ReturnType<typeof getMongoDb>>,
-  name: string,
-  kind: "table" | "view",
-): Promise<TableInfo> {
+async function introspectCollection(db: Awaited<ReturnType<typeof getMongoDb>>, name: string, kind: "table" | "view"): Promise<TableInfo> {
   const coll = db.collection(name);
 
   const [docs, rowEstimate, sizeBytes, indexes] = await Promise.all([

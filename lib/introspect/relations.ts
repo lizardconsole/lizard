@@ -34,7 +34,8 @@ export function buildRelations(catalog: ConnectionCatalog, schema: string | null
           : [{ schema: v.fromSchema, table: v.fromTable }];
 
     for (const source of sources) {
-      const toSchema = v.fromConnection === connectionId ? resolveToSchema(v, source.schema) : v.toSchema === SAME_SCHEMA ? source.schema : v.toSchema;
+      const toSchema =
+        v.fromConnection === connectionId ? resolveToSchema(v, source.schema) : v.toSchema === SAME_SCHEMA ? source.schema : v.toSchema;
       const touchesSchema =
         (v.fromConnection === connectionId && source.schema === schema) || (v.toConnection === connectionId && toSchema === schema);
       if (!touchesSchema || isPattern(toSchema) || isPattern(v.toTable)) continue;

@@ -94,9 +94,7 @@ export function toConnectionOption(row: ConnectionPickerRow, actorCanWrite: bool
 }
 
 export function grantedToTeamSql(teamId: string, user: User) {
-  const member = user.isAdmin
-    ? sql``
-    : sql` AND tc.team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.user_id = ${user.id})`;
+  const member = user.isAdmin ? sql`` : sql` AND tc.team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.user_id = ${user.id})`;
   return sql`SELECT tc.connection_id FROM team_connections tc WHERE tc.team_id = ${teamId}${member}`;
 }
 

@@ -464,13 +464,7 @@ function FieldList({ meta, row, fkLabels, configurable: allowSettings = false }:
           onSettings={configurable ? () => setSettingsFor(cm) : undefined}
         />
       ))}
-      {settingsFor && (
-        <ColumnSettingsDialog
-          meta={meta}
-          column={settingsFor}
-          onClose={() => setSettingsFor(null)}
-        />
-      )}
+      {settingsFor && <ColumnSettingsDialog meta={meta} column={settingsFor} onClose={() => setSettingsFor(null)} />}
     </div>
   );
 }
@@ -978,12 +972,7 @@ function RecordView() {
                   : []
               }
             >
-              <FieldList
-                meta={meta}
-                row={row}
-                fkLabels={data!.fkLabels}
-                configurable
-              />
+              <FieldList meta={meta} row={row} fkLabels={data!.fkLabels} configurable />
             </RelatedCard>
           </div>
 

@@ -161,7 +161,11 @@ export function optionLabel(o: ColumnOptionEntry): string | null {
   return typeof o === "string" ? null : o.label;
 }
 
-export function resolveOptions(table: TableShape, col: ColumnInfo, override: ColumnOptionEntry[] | null | undefined): ColumnOptionEntry[] | null {
+export function resolveOptions(
+  table: TableShape,
+  col: ColumnInfo,
+  override: ColumnOptionEntry[] | null | undefined,
+): ColumnOptionEntry[] | null {
   const native = selectOptions(table, col);
   if (!native) return override?.length ? override : null;
   const labelOf = new Map(override?.flatMap((o) => (typeof o === "string" ? [] : [[o.name, o.label] as const])));

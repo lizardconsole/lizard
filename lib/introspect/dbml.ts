@@ -292,7 +292,10 @@ export interface ConnectionDBMLOptions {
   qualified?: boolean | undefined;
 }
 
-export function connectionToDBML(conn: ConnectionCatalog, { tables, tableNotes, columnNotes, qualified }: ConnectionDBMLOptions = {}): string {
+export function connectionToDBML(
+  conn: ConnectionCatalog,
+  { tables, tableNotes, columnNotes, qualified }: ConnectionDBMLOptions = {},
+): string {
   const header = `// connection "${conn.connectionName}" — ${conn.engine} database "${conn.database}"`;
   const withColumns = (tables ?? schemaTables(conn)).filter((t) => t.columns.length > 0);
   if (withColumns.length === 0) return `${header}\n// no readable tables`;
@@ -417,7 +420,8 @@ export function subgraphToDBML(
     const filteredTables = subgraphTableKeys
       ? allTables.filter(
           (t) =>
-            subgraphTableKeys.has(qualifiedName(conn.connectionName, t.schema, t.name)) || subgraphTableKeys.has(qualifiedName(t.schema, t.name)),
+            subgraphTableKeys.has(qualifiedName(conn.connectionName, t.schema, t.name)) ||
+            subgraphTableKeys.has(qualifiedName(t.schema, t.name)),
         )
       : allTables;
 

@@ -184,7 +184,9 @@ export async function searchTableOrColumn(
   if (terms.length === 0) return { format: "text", text: "no matches" };
 
   const tables = [...scopedTables(catalog, scope)];
-  const tableByKey = new Map(tables.map((found) => [qualifiedName(found.conn.connectionName, found.table.schema, found.table.name), found]));
+  const tableByKey = new Map(
+    tables.map((found) => [qualifiedName(found.conn.connectionName, found.table.schema, found.table.name), found]),
+  );
   const meta = await loadMetadata(
     catalog,
     catalog.connections.map((c) => c.connectionId),

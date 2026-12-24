@@ -34,25 +34,25 @@ export function ColumnCards({ columns, table, primaryKey }: ColumnCardsProps) {
         const col = detailFor.get(cm.col.name);
         if (!col) return null;
         return (
-        <div key={cm.col.name} className="rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-ring/60">
-          <ColumnHeader
-            col={col}
-            isPk={primaryKey.includes(cm.col.name)}
-            label={cm.label === humanize(cm.col.name) ? undefined : cm.label}
-          />
-          <div className="mt-1.5">
-            <ColumnFacts col={col} isUnique={table.uniqueConstraints.some((uc) => uc.includes(cm.col.name))} reference={cm.ref} />
+          <div key={cm.col.name} className="rounded-lg border border-border bg-card px-3 py-2.5 transition-colors hover:border-ring/60">
+            <ColumnHeader
+              col={col}
+              isPk={primaryKey.includes(cm.col.name)}
+              label={cm.label === humanize(cm.col.name) ? undefined : cm.label}
+            />
+            <div className="mt-1.5">
+              <ColumnFacts col={col} isUnique={table.uniqueConstraints.some((uc) => uc.includes(cm.col.name))} reference={cm.ref} />
+            </div>
+            <ColumnFlags
+              col={col}
+              widget={cm.widget}
+              hidden={cm.hidden}
+              hiddenInGrid={cm.hiddenInGrid}
+              showOnCard={cm.showOnCard}
+              readonly={cm.readonly}
+              redacted={cm.redacted}
+            />
           </div>
-          <ColumnFlags
-            col={col}
-            widget={cm.widget}
-            hidden={cm.hidden}
-            hiddenInGrid={cm.hiddenInGrid}
-            showOnCard={cm.showOnCard}
-            readonly={cm.readonly}
-            redacted={cm.redacted}
-          />
-        </div>
         );
       })}
     </CardList>

@@ -64,7 +64,7 @@ export default function ConstraintsTab() {
 
         {!hasPrimaryKey && (
           <p className="px-4 pb-2.5 text-[12.5px] text-muted-foreground-faint">
-            No primary key{!meta.hasRealKey && meta.table.primaryKey.length ?" — using a configured key, see Settings." : "."}
+            No primary key{!meta.hasRealKey && meta.table.primaryKey.length ? " — using a configured key, see Settings." : "."}
           </p>
         )}
 

@@ -75,9 +75,7 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-[13.5px]">{tbl.label || finding?.label || tbl.name}</span>
-                      <span className="text-[12px] font-mono text-muted-foreground">
-                        {qualifiedName(schemaName, tbl.name)}
-                      </span>
+                      <span className="text-[12px] font-mono text-muted-foreground">{qualifiedName(schemaName, tbl.name)}</span>
                       {tbl.kind === "view" && (
                         <Badge variant="outline" className="text-[10px] py-0">
                           view
