@@ -38,7 +38,15 @@ import { useSignal } from "@/hooks/signal";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
-import { PanelViewSection, SpecControls, defaultPivotView, groupableColumns, viewTypeLabel } from "@/components/charts/spec-controls";
+import {
+  PanelViewSection,
+  SpecControls,
+  defaultFlowView,
+  defaultHTMLView,
+  defaultPivotView,
+  groupableColumns,
+  viewTypeLabel,
+} from "@/components/charts/spec-controls";
 import { suggestCharts } from "@/lib/charts/suggest";
 import { ResultGrid as PreviewResultGrid } from "@/components/charts/result-grid";
 import { SectionLabel } from "@/components/charts/panel-editor-sections";
@@ -82,6 +90,14 @@ function viewFor(viewType: ViewHint, result: QueryResult): ChosenView {
   }
   if (viewType === "pivot") {
     const view: BlockView = defaultPivotView(result) ?? table;
+    return { view, hint: mismatchHint(viewType, view) };
+  }
+  if (viewType === "flow") {
+    const view: BlockView = defaultFlowView(result) ?? table;
+    return { view, hint: mismatchHint(viewType, view) };
+  }
+  if (viewType === "html") {
+    const view: BlockView = defaultHTMLView(result) ?? table;
     return { view, hint: mismatchHint(viewType, view) };
   }
   const charts = suggestCharts(result).flatMap((s) => (s.view.kind === "chart" ? [s.view] : []));

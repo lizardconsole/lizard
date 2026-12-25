@@ -50,6 +50,7 @@ export function panelRequiredColumns({ view }: BlockSpec): string[] {
     return [view.xField, ...view.yFields, view.seriesField].filter((c): c is string => !!c);
   }
   if (view.kind === "table") return view.columns ?? [];
+  if (view.kind === "html") return [view.field];
   return [];
 }
 

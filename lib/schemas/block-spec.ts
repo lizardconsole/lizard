@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHART_TYPES, PIVOT_AGGREGATES, type ChartType } from "@/lib/types";
+import { CHART_TYPES, FLOW_DIRECTIONS, PIVOT_AGGREGATES, type ChartType } from "@/lib/types";
 import { optional } from "@/lib/zod";
 import { panelPositionSchema, queryDialectSchema } from "./dashboard";
 
@@ -65,6 +65,17 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     columnField: optional(z.string()),
     valueField: optional(z.string()),
     aggregate: z.enum(PIVOT_AGGREGATES),
+  }),
+  z.object({
+    kind: z.literal("flow"),
+    sourceField: z.string().min(1),
+    targetField: z.string().min(1),
+    labelField: optional(z.string()),
+    direction: z.enum(FLOW_DIRECTIONS),
+  }),
+  z.object({
+    kind: z.literal("html"),
+    field: z.string().min(1),
   }),
 ]);
 

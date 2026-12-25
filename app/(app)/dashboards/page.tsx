@@ -187,7 +187,7 @@ export default function DashboardsPage() {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <InputGroup className="min-w-0 flex-[0_1_24rem] max-sm:grow">
+        <InputGroup className="min-w-40 flex-[0_1_18rem] max-sm:grow">
           <InputGroupAddon align="inline-start">
             <Search className="size-3.5" />
           </InputGroupAddon>
@@ -205,7 +205,7 @@ export default function DashboardsPage() {
           >
             <ComboboxInput
               placeholder={ownersLoading ? "Loading…" : "All creators"}
-              className="min-w-0 flex-[0_1_13rem] bg-card max-sm:grow"
+              className="min-w-32 flex-[0_1_11rem] bg-card max-sm:grow"
               showClear
             />
             <ComboboxContent>
@@ -228,7 +228,7 @@ export default function DashboardsPage() {
           onChange={(c) => applyFilter({ connection: c?.id ?? "" })}
           placeholder="Any connection"
           clearable
-          className="h-8 min-w-0 flex-[0_1_13rem] bg-card max-sm:grow"
+          className="h-8 min-w-32 flex-[0_1_11rem] bg-card max-sm:grow"
         />
         <Combobox<AudienceOption>
           items={audiences}
@@ -239,7 +239,7 @@ export default function DashboardsPage() {
           filter={(audience, query) => audience.label.toLowerCase().includes(query.trim().toLowerCase())}
           autoHighlight
         >
-          <ComboboxInput placeholder="Everyone" className="min-w-0 flex-[0_1_11rem] bg-card max-sm:grow" showClear />
+          <ComboboxInput placeholder="Everyone" className="min-w-32 flex-[0_1_10rem] bg-card max-sm:grow" showClear />
           <ComboboxContent>
             <ComboboxEmpty>No matching teams</ComboboxEmpty>
             <ComboboxList>

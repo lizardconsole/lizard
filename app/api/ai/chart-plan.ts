@@ -8,7 +8,9 @@ export const chartPlanSchema = z.object({
   title: z.string(),
   viewType: z
     .enum(VIEW_HINTS as unknown as readonly [ViewHint, ...ViewHint[]])
-    .describe("combo: first yField bars, rest lines. pivot: xField rows, seriesField columns, yFields[0] summed."),
+    .describe(
+      "combo: first yField bars, rest lines. pivot: xField rows, seriesField columns, yFields[0] summed. flow and sankey: xField source, seriesField target, yFields[0] edge value. html: xField is the column holding HTML markup.",
+    ),
   target: z.enum(["single", "federated"]),
   connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
@@ -40,6 +42,12 @@ function toBlockView(plan: ChartPlan): BlockView {
       return { kind: "record", titleField: plan.titleField, imageField: plan.imageField };
     case "document":
       return { kind: "document" };
+    case "flow":
+      return plan.xField && plan.seriesField
+        ? { kind: "flow", sourceField: plan.xField, targetField: plan.seriesField, labelField: plan.yFields[0], direction: "LR" }
+        : { kind: "table" };
+    case "html":
+      return plan.xField ? { kind: "html", field: plan.xField } : { kind: "table" };
     case "pivot":
       return plan.xField
         ? { kind: "pivot", rowField: plan.xField, columnField: plan.seriesField, valueField: plan.yFields[0], aggregate: "sum" }

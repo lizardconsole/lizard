@@ -10,7 +10,7 @@ export const CHART_TYPE_HINTS = [
 ] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
 
-export const VIEW_HINTS = [...(Object.keys(CHART_TYPES) as ChartType[]), "table", "kanban", "gallery", "record", "document", "pivot"] as const;
+export const VIEW_HINTS = [...(Object.keys(CHART_TYPES) as ChartType[]), "table", "kanban", "gallery", "record", "document", "pivot", "flow", "html"] as const;
 export type ViewHint = (typeof VIEW_HINTS)[number];
 export interface VariableWarning {
   name: string;

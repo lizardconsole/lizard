@@ -2,13 +2,15 @@
 
 import type { ChildrenProps } from "@/lib/types";
 import { useId, useMemo, type ReactNode } from "react";
-import { BarChart3, Braces, FileText, LayoutGrid, Sheet, SquareKanban, Table2, type LucideIcon } from "lucide-react";
+import { BarChart3, Braces, CodeXml, FileText, LayoutGrid, Sheet, SquareKanban, Table2, Workflow, type LucideIcon } from "lucide-react";
 import type {
   BlockSpec,
   BlockView,
   ChartType,
   ChartView,
   DocumentView,
+  FlowView,
+  HTMLView,
   GalleryView,
   KanbanView,
   PivotView,
@@ -17,7 +19,7 @@ import type {
   RecordView,
   ViewHint,
 } from "@/lib/types";
-import { CHART_TYPES, PIVOT_AGGREGATES } from "@/lib/types";
+import { CHART_TYPES, FLOW_DIRECTIONS, PIVOT_AGGREGATES, type FlowDirection } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { classifyColumns } from "@/lib/charts/suggest";
 import { Input } from "@/components/ui/input";
@@ -83,6 +85,28 @@ export function defaultPivotView(result: QueryResult): PivotView | null {
   return { kind: "pivot", rowField, valueField, aggregate: valueField ? "sum" : "count" };
 }
 
+export function defaultFlowView(result: QueryResult): FlowView | null {
+  const roles = classifyColumns(result);
+  const names = result.columns.map((c) => c.name);
+  const candidates = names.filter((n) => roles[n] !== "numeric");
+  const [sourceField, targetField] = candidates.length >= 2 ? candidates : names;
+  if (!sourceField || !targetField) return null;
+  const view: FlowView = { kind: "flow", sourceField, targetField, direction: "LR" };
+  const labelField = names.find((n) => roles[n] === "numeric");
+  if (labelField) view.labelField = labelField;
+  return view;
+}
+
+export function defaultHTMLView(result: QueryResult): HTMLView | null {
+  const first = result.rows[0] ?? {};
+  const looksLikeHTML = result.columns.find((c) => {
+    const value = first[c.name];
+    return typeof value === "string" && value.trimStart().startsWith("<");
+  });
+  const field = looksLikeHTML?.name ?? result.columns[0]?.name;
+  return field ? { kind: "html", field } : null;
+}
+
 const VIEW_TILES: Record<Exclude<ViewHint, ChartType>, { label: string; icon: LucideIcon }> = {
   table: { label: "Table", icon: Table2 },
   kanban: { label: "Kanban", icon: SquareKanban },
@@ -90,9 +114,11 @@ const VIEW_TILES: Record<Exclude<ViewHint, ChartType>, { label: string; icon: Lu
   record: { label: "Details", icon: FileText },
   document: { label: "Document", icon: Braces },
   pivot: { label: "Pivot", icon: Sheet },
+  flow: { label: "Flow", icon: Workflow },
+  html: { label: "HTML", icon: CodeXml },
 };
 
-const TILE_ORDER = ["table", "chart", "pivot", "kanban", "gallery", "record", "document"] as const;
+const TILE_ORDER = ["table", "chart", "pivot", "kanban", "gallery", "record", "document", "flow", "html"] as const;
 
 function isChartType(hint: ViewHint): hint is ChartType {
   return hint in CHART_TYPES;
@@ -159,6 +185,111 @@ export function PanelViewSection({ value, onChange, kanbanDisabled = false, clea
         </div>
       )}
       {footer}
+    </Section>
+  );
+}
+
+function withSankeyFields(view: ChartView, result: QueryResult): ChartView {
+  const roles = classifyColumns(result);
+  const labels = result.columns.map((c) => c.name).filter((n) => roles[n] !== "numeric" && !view.yFields.includes(n));
+  const xField = view.xField && labels.includes(view.xField) ? view.xField : labels[0];
+  const seriesField = view.seriesField && view.seriesField !== xField && labels.includes(view.seriesField) ? view.seriesField : labels.find((n) => n !== xField);
+  return { ...view, xField, seriesField };
+}
+
+function valueFieldsLabel(chartType: ChartType): string {
+  if (chartType === "combo") return "Y fields (first = bars, rest = lines)";
+  if (chartType === "sankey") return "Value field (optional, counts rows if empty)";
+  if (CHART_TYPES[chartType].singleValueField) return "Value field";
+  return "Y fields";
+}
+
+function seriesFieldLabel(chartType: ChartType): string {
+  if (chartType === "heatmap") return "Y field (rows)";
+  if (chartType === "treemap") return "Group into parents by (optional)";
+  if (chartType === "sankey") return "Target";
+  return "Split into series by (optional)";
+}
+
+const FLOW_DIRECTION_LABELS: Record<FlowDirection, string> = {
+  LR: "Left to right",
+  TB: "Top to bottom",
+};
+
+export interface FlowFieldsProps {
+  view: FlowView;
+  result: QueryResult;
+  onChange(view: FlowView): void;
+}
+
+export function FlowFields({ view, result, onChange }: FlowFieldsProps) {
+  const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
+  return (
+    <Section title="Fields">
+      <div>
+        <label className="label">Source</label>
+        <ColumnsSelect
+          items={result.columns.filter((c) => c.name !== view.targetField)}
+          value={columnsByName.get(view.sourceField) ?? null}
+          onChange={(col) => col && onChange({ ...view, sourceField: col.name })}
+          placeholder="—"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Target</label>
+        <ColumnsSelect
+          items={result.columns.filter((c) => c.name !== view.sourceField)}
+          value={columnsByName.get(view.targetField) ?? null}
+          onChange={(col) => col && onChange({ ...view, targetField: col.name })}
+          placeholder="—"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Edge label</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={(view.labelField ? columnsByName.get(view.labelField) : null) ?? null}
+          onChange={(col) => onChange({ ...view, labelField: col?.name ?? undefined })}
+          placeholder="— none —"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Direction</label>
+        <DataSelect
+          items={[...FLOW_DIRECTIONS]}
+          value={view.direction}
+          onChange={(direction) => direction && onChange({ ...view, direction })}
+          getValue={(d) => d}
+          getLabel={(d) => FLOW_DIRECTION_LABELS[d]}
+          className="w-full"
+        />
+      </div>
+    </Section>
+  );
+}
+
+export interface HTMLFieldsProps {
+  view: HTMLView;
+  result: QueryResult;
+  onChange(view: HTMLView): void;
+}
+
+export function HTMLFields({ view, result, onChange }: HTMLFieldsProps) {
+  return (
+    <Section title="Fields">
+      <div>
+        <label className="label">HTML column</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={result.columns.find((c) => c.name === view.field) ?? null}
+          onChange={(col) => col && onChange({ ...view, field: col.name })}
+          placeholder="—"
+          className="w-full"
+        />
+      </div>
     </Section>
   );
 }
@@ -287,6 +418,8 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
   const record = spec.view.kind === "record" ? spec.view : null;
   const pivot = spec.view.kind === "pivot" ? spec.view : null;
+  const flow = spec.view.kind === "flow" ? spec.view : null;
+  const html = spec.view.kind === "html" ? spec.view : null;
   const setPivot = (patch: Partial<PivotView>) => {
     if (pivot) onChange({ ...spec, view: { ...pivot, ...patch } });
   };
@@ -300,8 +433,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
     if (hint === "document") return DEFAULT_DOCUMENT_VIEW;
     if (hint === "kanban") return groupable[0] ? defaultKanbanView(groupable[0]) : spec.view;
     if (hint === "pivot") return defaultPivotView(result) ?? spec.view;
+    if (hint === "flow") return defaultFlowView(result) ?? spec.view;
+    if (hint === "html") return defaultHTMLView(result) ?? spec.view;
     if (!chart) return { ...DEFAULT_CHART_VIEW, chartType: hint };
-    return { ...chart, chartType: hint, yFields: CHART_TYPES[hint].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields };
+    const next: ChartView = { ...chart, chartType: hint, yFields: CHART_TYPES[hint].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields };
+    return hint === "sankey" ? withSankeyFields(next, result) : next;
   }
 
   const link = spec.linkTo;
@@ -341,7 +477,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         <Section title="Fields">
           {CHART_TYPES[chart.chartType].needsXField && (
             <div>
-              <label className="label">X field</label>
+              <label className="label">{chart.chartType === "sankey" ? "Source" : "X field"}</label>
               <ColumnsSelect
                 items={result.columns}
                 value={(chart.xField ? columnsByName.get(chart.xField) : null) ?? null}
@@ -352,13 +488,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             </div>
           )}
           <div>
-            <label className="label">
-              {chart.chartType === "combo"
-                ? "Y fields (first = bars, rest = lines)"
-                : CHART_TYPES[chart.chartType].singleValueField
-                  ? "Value field"
-                  : "Y fields"}
-            </label>
+            <label className="label">{valueFieldsLabel(chart.chartType)}</label>
             <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
               {cols.map((c) => {
                 const active = chart.yFields.includes(c);
@@ -392,15 +522,12 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
           </div>
           {(chart.chartType === "heatmap" ||
             chart.chartType === "treemap" ||
+            chart.chartType === "sankey" ||
             (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(chart.chartType) &&
               chart.yFields.length === 1)) && (
             <div>
               <label className="label">
-                {chart.chartType === "heatmap"
-                  ? "Y field (rows)"
-                  : chart.chartType === "treemap"
-                    ? "Group into parents by (optional)"
-                    : "Split into series by (optional)"}
+                {seriesFieldLabel(chart.chartType)}
               </label>
               <ColumnsSelect
                 items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
@@ -467,6 +594,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
       {kanban && <KanbanFields view={kanban} result={result} groupable={groupable} onChange={(view) => onChange({ ...spec, view })} />}
 
       {gallery && <GalleryFields view={gallery} result={result} onChange={(view) => onChange({ ...spec, view })} />}
+
+      {flow && <FlowFields view={flow} result={result} onChange={(view) => onChange({ ...spec, view })} />}
+      {html && <HTMLFields view={html} result={result} onChange={(view) => onChange({ ...spec, view })} />}
 
       {record && (
         <Section title="Fields">

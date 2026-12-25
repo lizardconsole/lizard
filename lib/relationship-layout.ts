@@ -1,21 +1,29 @@
 import dagre from "@dagrejs/dagre";
-import type { RelationshipGraph } from "@/lib/relationship-graph";
 
 export const NODE_WIDTH = 260;
 
-export function layoutGraph(
-  graph: RelationshipGraph,
-  nodeHeight: (nodeId: string) => number,
-  direction: "LR" | "TB" = "LR",
-): Map<string, { x: number; y: number }> {
+export interface LayoutEdge {
+  source: string;
+  target: string;
+}
+
+export interface LayoutOptions {
+  nodeWidth: number;
+  nodeHeight(nodeId: string): number;
+  direction: "LR" | "TB";
+  nodesep: number;
+  ranksep: number;
+}
+
+export function layoutGraph(nodeIds: string[], edges: LayoutEdge[], options: LayoutOptions): Map<string, { x: number; y: number }> {
   const g = new dagre.graphlib.Graph();
-  g.setGraph({ rankdir: direction, nodesep: 40, ranksep: 100 });
+  g.setGraph({ rankdir: options.direction, nodesep: options.nodesep, ranksep: options.ranksep });
   g.setDefaultEdgeLabel(() => ({}));
 
-  for (const node of graph.nodes) {
-    g.setNode(node.id, { width: NODE_WIDTH, height: nodeHeight(node.id) });
+  for (const id of nodeIds) {
+    g.setNode(id, { width: options.nodeWidth, height: options.nodeHeight(id) });
   }
-  for (const edge of graph.edges) {
+  for (const edge of edges) {
     if (edge.source === edge.target) continue;
     g.setEdge(edge.source, edge.target);
   }
@@ -23,9 +31,9 @@ export function layoutGraph(
   dagre.layout(g);
 
   const positions = new Map<string, { x: number; y: number }>();
-  for (const node of graph.nodes) {
-    const { x, y } = g.node(node.id);
-    positions.set(node.id, { x: x - NODE_WIDTH / 2, y: y - nodeHeight(node.id) / 2 });
+  for (const id of nodeIds) {
+    const { x, y } = g.node(id);
+    positions.set(id, { x: x - options.nodeWidth / 2, y: y - options.nodeHeight(id) / 2 });
   }
   return positions;
 }

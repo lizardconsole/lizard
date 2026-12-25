@@ -16,6 +16,7 @@ import {
   ChartNoAxesCombined,
   Funnel,
   LayoutPanelLeft,
+  Waypoints,
   type LucideIcon,
 } from "lucide-react";
 import type { ChartType } from "@/lib/types";
@@ -39,6 +40,7 @@ const CHART_TYPE_ICONS: Record<ChartType, LucideIcon> = {
   combo: ChartNoAxesCombined,
   funnel: Funnel,
   treemap: LayoutPanelLeft,
+  sankey: Waypoints,
 };
 
 const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
@@ -57,6 +59,7 @@ const CHART_TYPE_COLORS: Record<ChartType, { dark: string; light: string }> = {
   combo: { dark: "#5b8def", light: "#3567c9" },
   funnel: { dark: "#f08c4a", light: "#d06a1f" },
   treemap: { dark: "#4fb38a", light: "#23855d" },
+  sankey: { dark: "#7c8cf0", light: "#4c5fd5" },
 };
 
 const TYPES = Object.keys(CHART_TYPES) as ChartType[];

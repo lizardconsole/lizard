@@ -231,7 +231,17 @@ export function RelationshipDiagram({ graph, focusId, height, onNodeClick }: Rel
 
   const positions = useMemo(() => {
     const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
-    return layoutGraph(graph, (id) => nodeHeight(nodesById.get(id)!, graph.edges, expandedIds.has(id)));
+    return layoutGraph(
+      graph.nodes.map((n) => n.id),
+      graph.edges,
+      {
+        nodeWidth: NODE_WIDTH,
+        nodeHeight: (id) => nodeHeight(nodesById.get(id)!, graph.edges, expandedIds.has(id)),
+        direction: "LR",
+        nodesep: 40,
+        ranksep: 100,
+      },
+    );
   }, [graph, expandedIds]);
 
   const rfNodes: Node<TableNodeData>[] = useMemo(

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { isPresent, toNumber } from "@/lib/utils";
+import { aggregateEdges, type AggregatedEdge } from "@/lib/charts/edges";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
@@ -292,6 +293,83 @@ function buildTreemapOption(view: ChartView, result: QueryResult, t: ChartTheme)
   };
 }
 
+interface SankeyLink {
+  source: string;
+  target: string;
+  value: number;
+}
+
+function reaches(adjacency: Map<string, Set<string>>, from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node === to) return true;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    stack.push(...(adjacency.get(node) ?? []));
+  }
+  return false;
+}
+
+interface SankeyData {
+  links: SankeyLink[];
+  dropped: number;
+}
+
+function edgeTotal(edge: AggregatedEdge, summed: boolean): number {
+  if (!summed) return edge.rows;
+  return edge.values.reduce<number>((sum, v) => sum + Math.max(0, Number(v) || 0), 0);
+}
+
+function sankeyData(view: ChartView, result: QueryResult): SankeyData {
+  const { edges, selfLoops } = aggregateEdges(result.rows, {
+    source: view.xField ?? "",
+    target: view.seriesField ?? "",
+    value: view.yFields[0],
+  });
+  const summed = !!view.yFields[0];
+  const adjacency = new Map<string, Set<string>>();
+  const links: SankeyLink[] = [];
+  let dropped = selfLoops;
+  for (const edge of edges) {
+    if (reaches(adjacency, edge.target, edge.source)) {
+      dropped += edge.rows;
+      continue;
+    }
+    const targets = adjacency.get(edge.source) ?? new Set<string>();
+    targets.add(edge.target);
+    adjacency.set(edge.source, targets);
+    links.push({ source: edge.source, target: edge.target, value: edgeTotal(edge, summed) });
+  }
+  return { links, dropped };
+}
+
+function buildSankeyOption({ links }: SankeyData, t: ChartTheme) {
+  const names = new Set(links.flatMap((l) => [l.source, l.target]));
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "sankey",
+        top: 8,
+        bottom: 8,
+        left: 8,
+        right: 96,
+        nodeGap: 10,
+        emphasis: { focus: "adjacency" as const },
+        label: { color: t.textDim, fontSize: 11 },
+        lineStyle: { color: "gradient" as const, opacity: 0.35, curveness: 0.5 },
+        itemStyle: { borderWidth: 0 },
+        color: t.palette,
+        data: [...names].map((name) => ({ name })),
+        links,
+      },
+    ],
+  };
+}
+
 function buildSeriesData(view: ChartView, result: QueryResult) {
   const xField = view.xField;
   const rows = [...result.rows];
@@ -339,6 +417,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   const router = useRouter();
 
   const seriesData = useMemo(() => buildSeriesData(view, result), [view, result]);
+  const sankey = useMemo(() => (view.chartType === "sankey" ? sankeyData(view, result) : null), [view, result]);
   const enableTimeBrush = TIME_BRUSH_TYPES.has(view.chartType) && seriesData.temporal && !!onTimeRangeSelect;
 
   const option = useMemo(() => {
@@ -350,6 +429,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     if (view.chartType === "heatmap") return buildHeatmapOption(view, result, t);
     if (view.chartType === "funnel") return buildFunnelOption(view, result, t);
     if (view.chartType === "treemap") return buildTreemapOption(view, result, t);
+    if (sankey) return buildSankeyOption(sankey, t);
 
     const { xValues, series } = seriesData;
     const multi = series.length > 1;
@@ -441,7 +521,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
         areaStyle: view.chartType === "area" || stacked ? { opacity: stacked ? 0.5 : 0.18 } : undefined,
       })),
     };
-  }, [view, result, t, seriesData, enableTimeBrush]);
+  }, [view, result, t, seriesData, sankey, enableTimeBrush]);
 
   const instRef = useRef<EchartsExportHandle | null>(null);
 
@@ -526,7 +606,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     }
   };
 
-  return (
+  const chart = (
     <ReactECharts
       key={themeName}
       option={option}
@@ -535,5 +615,14 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
       onEvents={onEvents}
       onChartReady={handleChartReady}
     />
+  );
+  if (!sankey?.dropped) return chart;
+  return (
+    <div className="relative">
+      {chart}
+      <p className="absolute bottom-0 left-2 text-[11px] text-muted-foreground-faint">
+        {sankey.dropped.toLocaleString()} {sankey.dropped === 1 ? "row" : "rows"} left out: self-loops or cycles can’t be drawn in a Sankey
+      </p>
+    </div>
   );
 }

@@ -7,6 +7,8 @@ import { pivotResult } from "@/lib/charts/pivot";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { GalleryResultView, KanbanResultView, RecordResultView } from "@/components/charts/result-card-views";
 import { DocumentResultView } from "@/components/charts/document-result-view";
+import { FlowResultView } from "@/components/views/flow";
+import { HTMLResultView } from "@/components/views/html";
 import { recordHref, useResultRowClick } from "@/components/browse/hooks";
 import { useRouter } from "next/navigation";
 
@@ -109,6 +111,12 @@ export const BlockRenderer = memo(function BlockRenderer({
       );
     case "document":
       return <DocumentResultView result={result} height={height} />;
+    case "flow": {
+      const flowClick = onCrossFilter ? { onNodeClick: onCrossFilter } : {};
+      return <FlowResultView view={spec.view} result={result} height={height} {...flowClick} />;
+    }
+    case "html":
+      return <HTMLResultView field={spec.view.field} result={result} height={height} />;
     case "pivot":
       return (
         <ResultGrid

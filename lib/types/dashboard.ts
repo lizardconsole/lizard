@@ -18,6 +18,7 @@ export const CHART_TYPES = {
   combo: { label: "Combo (bar + line)", needsXField: true, singleValueField: false, aiHint: false },
   funnel: { label: "Funnel", needsXField: true, singleValueField: true, aiHint: false },
   treemap: { label: "Treemap", needsXField: true, singleValueField: true, aiHint: false },
+  sankey: { label: "Sankey", needsXField: true, singleValueField: true, aiHint: false },
 } as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }>;
 
 export type ChartType = keyof typeof CHART_TYPES;
@@ -97,7 +98,24 @@ export interface DocumentView {
   kind: "document";
 }
 
-export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | DocumentView | PivotView;
+export const FLOW_DIRECTIONS = ["LR", "TB"] as const;
+
+export type FlowDirection = (typeof FLOW_DIRECTIONS)[number];
+
+export interface FlowView {
+  kind: "flow";
+  sourceField: string;
+  targetField: string;
+  labelField?: string | undefined;
+  direction: FlowDirection;
+}
+
+export interface HTMLView {
+  kind: "html";
+  field: string;
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | DocumentView | PivotView | FlowView | HTMLView;
 
 export function blockViewKey(view: BlockView): string {
   return view.kind === "chart" ? view.chartType : view.kind;
@@ -110,6 +128,8 @@ const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
   record: "Details",
   document: "Document",
   pivot: "Pivot",
+  flow: "Flow",
+  html: "HTML",
 };
 
 export function blockViewLabel(view: BlockView): string {
