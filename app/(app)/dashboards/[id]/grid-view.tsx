@@ -13,7 +13,7 @@ import { GridLayout, useContainerWidth, type Layout } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
 import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste, Undo2 } from "lucide-react";
 import type { Dashboard, DashboardRow, DashboardVariable, Panel, PanelDraft } from "@/lib/types";
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
 import { appendRow, hiddenPanelIds, insertPanelInRow, panelsInRow, removeRow, rowLayoutId } from "@/lib/dashboard-rows";

@@ -50,7 +50,7 @@ function PanelPreview({ spec, connections, preview }: PanelPreviewProps) {
 
 export function EditPanelModal(props: EditPanelModalProps) {
   return (
-    <Dialog open onOpenChange={(o) => !o && props.onClose()}>
+    <Dialog open dismissOnEscape={false} onOpenChange={(o) => !o && props.onClose()}>
       <DialogContent showCloseButton fullScreen>
         <EditPanelForm {...props} />
       </DialogContent>

@@ -2,7 +2,7 @@ import type { DashboardOutline, DashboardPanelBrief, PanelDraft } from "@/lib/ty
 import type { DashboardExport } from "@/lib/dashboard-export";
 import { packPanels } from "@/lib/dashboard-layout";
 import { pruneUnusedVariables } from "@/lib/dashboard-variables";
-import { toTimeRange } from "@/lib/date-presets";
+import { toTimeRange } from "@/lib/date";
 
 export type PanelDraftStatus = "queued" | "generating" | "ok" | "warning" | "failed";
 

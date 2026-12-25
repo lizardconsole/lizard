@@ -1,8 +1,9 @@
 import { Liquid, UndefinedVariableError } from "liquidjs";
 import { LRUCache } from "lru-cache";
+import { format, isValid } from "date-fns";
 import type { QueryDialect } from "@/lib/types";
-import { NUL } from "@/lib/utils";
-import { ident, quote } from "@/lib/database/query";
+import { NUL, toArray, toNumber } from "@/lib/utils";
+import { escapeRegex, ident, quote } from "@/lib/database/query";
 
 type ParsedTemplate = ReturnType<Liquid["parse"]>;
 
@@ -21,6 +22,52 @@ const BLOCK_OPEN = "[[";
 const BLOCK_CLOSE = "]]";
 const UNDEFINED_VARIABLE = "undefined variable: ";
 
+const ISO_TIMESTAMP = "yyyy-MM-dd'T'HH:mm:ss";
+
+function escapeText(value: unknown, escape: (text: string) => string): unknown[] {
+  return toArray(value).map((item) => (typeof item === "number" ? item : escape(String(item))));
+}
+
+function escapeLike(text: string): string {
+  return text.replaceAll("\\", "\\\\").replaceAll("%", "\\%").replaceAll("_", "\\_");
+}
+
+function finiteNumber(value: unknown): number {
+  const number = toNumber(value);
+  if (!Number.isFinite(number)) throw new Error(`"${value}" is not a number`);
+  return number;
+}
+
+function wholeNumber(value: unknown): number {
+  const number = finiteNumber(value);
+  if (!Number.isInteger(number)) throw new Error(`"${value}" is not a whole number`);
+  return number;
+}
+
+function toDate(value: unknown): Date {
+  if (value instanceof Date) return value;
+  const date = new Date(typeof value === "number" ? value : String(value));
+  if (!isValid(date)) throw new Error(`"${value}" is not a date`);
+  return date;
+}
+
+function dateLiteral(date: Date, dialect: QueryDialect): string {
+  const iso = format(date, ISO_TIMESTAMP);
+  if (dialect === "mongo") return `ISODate(${JSON.stringify(iso)})`;
+  return `TIMESTAMP ${quote(iso, dialect)}`;
+}
+
+function outputValue(value: unknown, dialect: QueryDialect): unknown {
+  if (value instanceof Date) return dateLiteral(value, dialect);
+  if (Array.isArray(value)) return value.join(",");
+  return value;
+}
+
+function quoteValue(value: unknown, dialect: QueryDialect): string | number {
+  if (value instanceof Date) return quote(format(value, ISO_TIMESTAMP), dialect);
+  return quote(value, dialect);
+}
+
 function createEngine(dialect: QueryDialect): Liquid {
   const liquid = new Liquid({
     outputDelimiterLeft: "${",
@@ -30,12 +77,15 @@ function createEngine(dialect: QueryDialect): Liquid {
     strictVariables: true,
     strictFilters: true,
     lenientIf: true,
-    outputEscape: (value) => {
-      return Array.isArray(value) ? value.join(",") : value;
-    },
+    outputEscape: (value) => outputValue(value, dialect) as string,
   });
-  liquid.registerFilter("quote", (value) => quote(value, dialect));
+  liquid.registerFilter("quote", (value) => quoteValue(value, dialect));
   liquid.registerFilter("ident", (name) => ident(name, dialect));
+  liquid.registerFilter("noRegex", (value) => escapeText(value, escapeRegex));
+  liquid.registerFilter("noLike", (value) => escapeText(value, escapeLike));
+  liquid.registerFilter("number", finiteNumber);
+  liquid.registerFilter("int", wholeNumber);
+  liquid.registerFilter("timestamp", toDate);
   return liquid;
 }
 

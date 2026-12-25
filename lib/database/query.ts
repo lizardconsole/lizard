@@ -1,5 +1,6 @@
 import { MysqlQueryCompiler, PostgresQueryCompiler, sql, type RawBuilder } from "kysely";
 import type { QueryDialect } from "@/lib/types";
+import { toArray } from "@/lib/utils";
 
 const POSTGRES = new PostgresQueryCompiler();
 const MYSQL = new MysqlQueryCompiler();
@@ -13,7 +14,15 @@ export function quote(text: unknown, dialect: QueryDialect): string | number;
 export function quote(text: unknown, dialect: QueryDialect): string | number {
   if (typeof text === "number") return text;
   if (dialect === "mongo") return Array.isArray(text) ? text.map((item) => JSON.stringify(item)).join(", ") : JSON.stringify(text);
-  return compile(sql.join([text].flat().map((value) => sql.lit(value))), dialect);
+  return compile(sql.join(toArray(text).map((value) => sql.lit(value))), dialect);
+}
+
+/**
+ * Escapes every regular-expression metacharacter (`. * + ? ^ $ { } ( ) | [ ] \`)
+ * so the text matches itself literally in a JavaScript, MongoDB or SQL regex.
+ */
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 export function ident(name: string, dialect: QueryDialect): string {

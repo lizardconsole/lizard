@@ -20,12 +20,13 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { SearchableSelect } from "@/components/charts/variable-controls";
 import {
   DEFAULT_AUTOCOMPLETE_LIMIT,
+  BUILT_IN_PREFIX,
   hasOptionList,
   optionsFromResult,
   PREVIEW_ROW_LIMIT,
   variablesProblem,
 } from "@/lib/dashboard-variables";
-import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
@@ -368,6 +369,12 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
           <Field>
             <FieldLabel>Name</FieldLabel>
             <Input value={draft.name} placeholder="status" onChange={(e) => setName(e.target.value)} />
+            {draft.name.startsWith(BUILT_IN_PREFIX) && (
+              <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                Names starting with {BUILT_IN_PREFIX} are reserved for built-in variables, which take precedence over this one.
+              </p>
+            )}
           </Field>
         </div>
 

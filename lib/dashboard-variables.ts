@@ -1,13 +1,36 @@
 import { format, subDays } from "date-fns";
+import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-fns/constants";
 import type { DashboardVariable, QueryDialect, QueryResult, SqlDialect, VariableOption } from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { template, templateVariables, TemplateVariableError, type TemplateData } from "@/lib/template";
 import { ident, quote } from "@/lib/database/query";
-import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
-import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
+import {
+  DEFAULT_RANGE,
+  dayEnd,
+  dayStart,
+  isDateOnly,
+  resolveTimeRange,
+  toTimeRange,
+  type DatetimeDefault,
+  type TimeRange,
+} from "@/lib/date";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
+export const BUILT_IN_PREFIX = "_";
+export const FROM_VARIABLE_NAME = `${BUILT_IN_PREFIX}from`;
+export const TO_VARIABLE_NAME = `${BUILT_IN_PREFIX}to`;
+export const SEARCH_VARIABLE_NAME = "q";
+export const BUILT_IN_SEARCH_VARIABLE_NAME = `${BUILT_IN_PREFIX}q`;
+export const NOW_VARIABLE_NAME = `${BUILT_IN_PREFIX}now`;
+export const INTERVAL_VARIABLE_NAME = `${BUILT_IN_PREFIX}interval`;
+
+const BUILT_IN_SOURCES: Record<string, string> = {
+  [FROM_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [TO_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [INTERVAL_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [BUILT_IN_SEARCH_VARIABLE_NAME]: SEARCH_VARIABLE_NAME,
+};
 
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
@@ -115,7 +138,7 @@ export const LOOKUP_VARIABLE_NAME = "value";
 
 export const RESERVED_VARIABLE_NAMES = new Set([
   DATETIME_VARIABLE_NAME,
-  "q",
+  SEARCH_VARIABLE_NAME,
   LOOKUP_VARIABLE_NAME,
   "empty",
   "blank",
@@ -239,7 +262,12 @@ export function pruneUnusedVariables(variables: DashboardVariable[], querySqls: 
 }
 
 export function referencedVariableNames(sql: string): string[] {
-  return templateVariables(sql);
+  const names = new Set(templateVariables(sql));
+  for (const name of [...names]) {
+    const source = BUILT_IN_SOURCES[name];
+    if (source) names.add(source);
+  }
+  return [...names];
 }
 
 export function variableConnections(v: DashboardVariable): string[] {
@@ -271,9 +299,49 @@ function scopeValue(v: DashboardVariable): unknown {
   return v.value;
 }
 
+function rangeDate(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error(`"${value}" is not a date`);
+  return date;
+}
+
+interface IntervalStep {
+  max: number;
+  unit: string;
+}
+
+const INTERVAL_STEPS: IntervalStep[] = [
+  { max: 2 * millisecondsInHour, unit: "minute" },
+  { max: 4 * millisecondsInDay, unit: "hour" },
+  { max: 120 * millisecondsInDay, unit: "day" },
+  { max: 104 * millisecondsInWeek, unit: "week" },
+  { max: 3650 * millisecondsInDay, unit: "month" },
+];
+
+function intervalUnit(from: Date, to: Date): string {
+  const span = to.getTime() - from.getTime();
+  return INTERVAL_STEPS.find((step) => span <= step.max)?.unit ?? "year";
+}
+
+function addRangeDates(data: TemplateData, v: Extract<DashboardVariable, { type: "daterange" }>): void {
+  const range = resolveTimeRange(v);
+  const from = range.from ? rangeDate(rangeLowerBound(range.from)) : null;
+  const to = range.to ? rangeDate(rangeUpperBound(range.to)) : null;
+  if (from) data[FROM_VARIABLE_NAME] = from;
+  if (to) data[TO_VARIABLE_NAME] = to;
+  if (from && to) data[INTERVAL_VARIABLE_NAME] = intervalUnit(from, to);
+}
+
 function templateData(variables: DashboardVariable[]): TemplateData {
   const data: TemplateData = {};
-  for (const v of variables) if (!(v.name in data) && !isEmptyVariable(v)) data[v.name] = scopeValue(v);
+  for (const v of variables) {
+    if (v.name in data || isEmptyVariable(v)) continue;
+    data[v.name] = scopeValue(v);
+  }
+  const datetime = variables.find((v) => v.name === DATETIME_VARIABLE_NAME);
+  if (datetime?.type === "daterange" && !isEmptyVariable(datetime)) addRangeDates(data, datetime);
+  if (SEARCH_VARIABLE_NAME in data) data[BUILT_IN_SEARCH_VARIABLE_NAME] = data[SEARCH_VARIABLE_NAME];
+  data[NOW_VARIABLE_NAME] = new Date();
   return data;
 }
 
@@ -283,7 +351,7 @@ export function autocompleteSuggestSql(
   dialect: QueryDialect = "postgres",
   variables: DashboardVariable[] = [],
 ): string {
-  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }, ...variables], dialect);
+  return substituteVariables(sql, [{ name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: q }, ...variables], dialect);
 }
 export function valueLookupSql(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
   if (!referencesVariable(sql, LOOKUP_VARIABLE_NAME)) return null;
@@ -308,7 +376,7 @@ export function withAiValidationProbes(variables: DashboardVariable[]): Dashboar
   const today = new Date();
   return [
     ...variables,
-    { name: "q", label: "Search", type: "text", value: "test" },
+    { name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: "test" },
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,
@@ -328,7 +396,7 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   const today = new Date();
   return [
     ...variables.map((v) => (isClearable(v) ? { ...v, value: "" } : v)),
-    { name: "q", label: "Search", type: "text", value: "" },
+    { name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: "" },
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,

@@ -2,13 +2,10 @@ import type { TableInfo } from "@/lib/types";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { coerceId } from "@/lib/mongo";
 import { isPresent } from "@/lib/utils";
+import { escapeRegex } from "@/lib/database/query";
 import { findColumn, hasColumn } from "@/lib/introspect/heuristics";
 
 type MongoFilter = Record<string, unknown>;
-
-export function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 export function coerceValue(table: TableInfo, column: string, value: unknown): unknown {
   const col = findColumn(table, column);

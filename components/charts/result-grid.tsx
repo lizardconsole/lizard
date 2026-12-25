@@ -8,8 +8,10 @@ import { DialogRoot as Dialog, DialogContent, DialogTitle } from "@/components/d
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/copy-button";
 import { ButtonGroup } from "@/components/ui/button-group";
-import { JsonView, JsonSyntax } from "@/components/browse/json-view";
+import { JSONCode } from "@/components/browse/json-code";
+import { DocumentTree } from "@/components/browse/document-tree";
 import { formatCell } from "@/components/browse/use-table-meta";
+import { isJSONDocument, JSONHoverPreview } from "@/components/browse/json-hover-preview";
 import { cn } from "@/lib/utils";
 
 interface ResultGridProps {
@@ -53,10 +55,12 @@ export const ResultGrid = memo(function ResultGrid({ result, maxRows = 100, maxH
                   return (
                     <TableCell
                       key={c.name}
-                      title={String(v ?? "")}
+                      title={isJSONDocument(v) ? undefined : String(v ?? "")}
                       style={{ color: f.muted ? "var(--muted-foreground-faint)" : "var(--foreground)" }}
                     >
-                      {f.icon ?? f.text}
+                      <JSONHoverPreview value={v} title={c.name}>
+                        {f.icon ?? f.text}
+                      </JSONHoverPreview>
                     </TableCell>
                   );
                 })}
@@ -123,11 +127,11 @@ export function RowDetailDialog({ row, onClose }: RowDetailDialogProps) {
         <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
           {row &&
             (raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
-                <JsonSyntax text={JSON.stringify(row, null, 2)} />
-              </pre>
+              <JSONCode value={JSON.stringify(row, null, 2)} lineNumbers />
             ) : (
-              <JsonView value={row} />
+              <div className="font-mono text-[12.5px]">
+                <DocumentTree value={row} expandAll />
+              </div>
             ))}
         </div>
       </DialogContent>

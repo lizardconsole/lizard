@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DATETIME_UNITS, isCalendarUnit, type DatetimeRange, type DatetimeUnit } from "@/lib/date-presets";
+import { DATETIME_UNITS, isCalendarUnit, type DatetimeRange, type DatetimeUnit } from "@/lib/date";
 
 export const datetimePlanSchema = z.object({
   value: z.number().optional(),

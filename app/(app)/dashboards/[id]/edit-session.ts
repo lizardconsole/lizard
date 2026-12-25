@@ -1,5 +1,5 @@
 import type { DashboardVariable } from "@/lib/types";
-import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date";
 
 function variableCurrentValue(v: DashboardVariable): unknown {
   if (v.type === "daterange") return { from: v.from, to: v.to, includeTime: v.includeTime };

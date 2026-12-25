@@ -57,6 +57,9 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     imageField: optional(z.string()),
   }),
   z.object({
+    kind: z.literal("document"),
+  }),
+  z.object({
     kind: z.literal("pivot"),
     rowField: z.string().min(1),
     columnField: optional(z.string()),

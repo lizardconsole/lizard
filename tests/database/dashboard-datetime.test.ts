@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { substituteVariables, withDatetimeInSearchParams } from "@/lib/dashboard-variables";
-import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date-presets";
+import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date";
 import type { DashboardVariable } from "@/lib/types";
 
 type DateRangeVariable = Extract<DashboardVariable, { type: "daterange" }>;

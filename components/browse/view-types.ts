@@ -2,6 +2,7 @@
 
 import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, Braces, type LucideIcon } from "lucide-react";
 import { isSmallTable } from "@/lib/row-estimate";
+import { isKanbanGroupable } from "@/lib/introspect/heuristics";
 import type { SavedView } from "@/lib/types";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 
@@ -32,7 +33,7 @@ export function kanbanGroupColumns(meta: TableMeta): ColumnMeta[] {
   return meta.columns.filter(
     (c) =>
       !c.hidden &&
-      (!!c.options || c.widget === "select" || c.col.udtName === "bool" || !!c.ref) &&
+      isKanbanGroupable(c.widget, c.options) &&
       (smallTable || meta.table.indexedColumns.includes(c.col.name)),
   );
 }

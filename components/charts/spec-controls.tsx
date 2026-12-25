@@ -2,12 +2,13 @@
 
 import type { ChildrenProps } from "@/lib/types";
 import { useId, useMemo, type ReactNode } from "react";
-import { BarChart3, FileText, LayoutGrid, Sheet, SquareKanban, Table2, type LucideIcon } from "lucide-react";
+import { BarChart3, Braces, FileText, LayoutGrid, Sheet, SquareKanban, Table2, type LucideIcon } from "lucide-react";
 import type {
   BlockSpec,
   BlockView,
   ChartType,
   ChartView,
+  DocumentView,
   GalleryView,
   KanbanView,
   PivotView,
@@ -60,6 +61,7 @@ function defaultKanbanView(groupBy: string): KanbanView {
 
 const DEFAULT_GALLERY_VIEW: GalleryView = { kind: "gallery", fields: [] };
 const DEFAULT_RECORD_VIEW: RecordView = { kind: "record" };
+const DEFAULT_DOCUMENT_VIEW: DocumentView = { kind: "document" };
 
 const MAX_KANBAN_GROUPS = 12;
 
@@ -86,10 +88,11 @@ const VIEW_TILES: Record<Exclude<ViewHint, ChartType>, { label: string; icon: Lu
   kanban: { label: "Kanban", icon: SquareKanban },
   gallery: { label: "Gallery", icon: LayoutGrid },
   record: { label: "Details", icon: FileText },
+  document: { label: "Document", icon: Braces },
   pivot: { label: "Pivot", icon: Sheet },
 };
 
-const TILE_ORDER = ["table", "chart", "pivot", "kanban", "gallery", "record"] as const;
+const TILE_ORDER = ["table", "chart", "pivot", "kanban", "gallery", "record", "document"] as const;
 
 function isChartType(hint: ViewHint): hint is ChartType {
   return hint in CHART_TYPES;
@@ -160,6 +163,110 @@ export function PanelViewSection({ value, onChange, kanbanDisabled = false, clea
   );
 }
 
+export interface KanbanFieldsProps {
+  view: KanbanView;
+  result: QueryResult;
+  groupable: string[];
+  onChange(view: KanbanView): void;
+}
+
+export function KanbanFields({ view, result, groupable, onChange }: KanbanFieldsProps) {
+  const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
+  return (
+    <Section title="Fields">
+      <div>
+        <label className="label">Group by</label>
+        <ColumnsSelect
+          items={result.columns.filter((c) => groupable.includes(c.name))}
+          value={columnsByName.get(view.groupBy) ?? null}
+          onChange={(col) => col && onChange({ ...view, groupBy: col.name })}
+          placeholder="—"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Card title</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={(view.titleField ? columnsByName.get(view.titleField) : null) ?? null}
+          onChange={(col) => onChange({ ...view, titleField: col?.name ?? undefined })}
+          placeholder="— first column —"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Row key</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={(view.keyField ? columnsByName.get(view.keyField) : null) ?? null}
+          onChange={(col) => onChange({ ...view, keyField: col?.name ?? undefined })}
+          placeholder="— row position —"
+          className="w-full"
+        />
+        <p className="text-[11px] mt-1 text-muted-foreground-faint">
+          Identifies a card. A query result has no primary key of its own, so pick the column that does — without one, cards are keyed by
+          position, a click can&apos;t say which row it was, and dragging stays off.
+        </p>
+      </div>
+    </Section>
+  );
+}
+
+export interface GalleryFieldsProps {
+  view: GalleryView;
+  result: QueryResult;
+  onChange(view: GalleryView): void;
+}
+
+export function GalleryFields({ view, result, onChange }: GalleryFieldsProps) {
+  const cols = result.columns.map((c) => c.name);
+  const columnsByName = useMemo(() => new Map(result.columns.map((c) => [c.name, c])), [result.columns]);
+  const title = galleryTitleField(cols, view.titleField);
+  const fields = galleryCardFields(cols, view);
+  return (
+    <Section title="Fields">
+      <div>
+        <label className="label">Card title</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={columnsByName.get(title) ?? null}
+          onChange={(col) => onChange({ ...view, titleField: col?.name ?? undefined })}
+          placeholder="— first column —"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Image URL column</label>
+        <ColumnsSelect
+          items={result.columns}
+          value={(view.imageField ? columnsByName.get(view.imageField) : null) ?? null}
+          onChange={(col) => onChange({ ...view, imageField: col?.name ?? undefined })}
+          placeholder="— none —"
+          className="w-full"
+        />
+      </div>
+      <div>
+        <label className="label">Fields on each card</label>
+        <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
+          {cols.map((c) => {
+            const active = fields.includes(c);
+            return (
+              <Badge
+                key={c}
+                variant={active ? "default" : "outline"}
+                className={active ? undefined : "bg-muted"}
+                render={<button onClick={() => onChange({ ...view, fields: active ? fields.filter((f) => f !== c) : [...fields, c] })} />}
+              >
+                {c}
+              </Badge>
+            );
+          })}
+        </div>
+      </div>
+    </Section>
+  );
+}
+
 export interface SpecControlsProps {
   spec: BlockSpec;
   result: QueryResult;
@@ -178,8 +285,6 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
   };
   const kanban = spec.view.kind === "kanban" ? spec.view : null;
   const gallery = spec.view.kind === "gallery" ? spec.view : null;
-  const galleryTitle = gallery ? galleryTitleField(cols, gallery.titleField) : "";
-  const galleryFields = gallery ? galleryCardFields(cols, gallery) : [];
   const record = spec.view.kind === "record" ? spec.view : null;
   const pivot = spec.view.kind === "pivot" ? spec.view : null;
   const setPivot = (patch: Partial<PivotView>) => {
@@ -192,6 +297,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
     if (hint === "table") return DEFAULT_TABLE_VIEW;
     if (hint === "gallery") return DEFAULT_GALLERY_VIEW;
     if (hint === "record") return DEFAULT_RECORD_VIEW;
+    if (hint === "document") return DEFAULT_DOCUMENT_VIEW;
     if (hint === "kanban") return groupable[0] ? defaultKanbanView(groupable[0]) : spec.view;
     if (hint === "pivot") return defaultPivotView(result) ?? spec.view;
     if (!chart) return { ...DEFAULT_CHART_VIEW, chartType: hint };
@@ -358,99 +464,9 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
         </Section>
       )}
 
-      {kanban && (
-        <Section title="Fields">
-          <div>
-            <label className="label">Group by</label>
-            <ColumnsSelect
-              items={result.columns.filter((c) => groupable.includes(c.name))}
-              value={columnsByName.get(kanban.groupBy) ?? null}
-              onChange={(col) => col && onChange({ ...spec, view: { ...kanban, groupBy: col.name } })}
-              placeholder="—"
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="label">Card title</label>
-            <ColumnsSelect
-              items={result.columns}
-              value={(kanban.titleField ? columnsByName.get(kanban.titleField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...kanban, titleField: col?.name ?? undefined } })}
-              placeholder="— first column —"
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="label">Row key</label>
-            <ColumnsSelect
-              items={result.columns}
-              value={(kanban.keyField ? columnsByName.get(kanban.keyField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...kanban, keyField: col?.name ?? undefined } })}
-              placeholder="— row position —"
-              className="w-full"
-            />
-            <p className="text-[11px] mt-1 text-muted-foreground-faint">
-              Identifies a card. A query result has no primary key of its own, so pick the column that does — without one, cards are keyed
-              by position, a click can&apos;t say which row it was, and dragging stays off.
-            </p>
-          </div>
-        </Section>
-      )}
+      {kanban && <KanbanFields view={kanban} result={result} groupable={groupable} onChange={(view) => onChange({ ...spec, view })} />}
 
-      {gallery && (
-        <Section title="Fields">
-          <div>
-            <label className="label">Card title</label>
-            <ColumnsSelect
-              items={result.columns}
-              value={columnsByName.get(galleryTitle) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...gallery, titleField: col?.name ?? undefined } })}
-              placeholder="— first column —"
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="label">Image URL column</label>
-            <ColumnsSelect
-              items={result.columns}
-              value={(gallery.imageField ? columnsByName.get(gallery.imageField) : null) ?? null}
-              onChange={(col) => onChange({ ...spec, view: { ...gallery, imageField: col?.name ?? undefined } })}
-              placeholder="— none —"
-              className="w-full"
-            />
-          </div>
-          <div>
-            <label className="label">Fields on each card</label>
-            <div className="flex gap-1.5 flex-wrap max-h-32 overflow-y-auto scrollbar-thin p-0.5">
-              {cols.map((c) => {
-                const active = galleryFields.includes(c);
-                return (
-                  <Badge
-                    key={c}
-                    variant={active ? "default" : "outline"}
-                    className={active ? undefined : "bg-muted"}
-                    render={
-                      <button
-                        onClick={() =>
-                          onChange({
-                            ...spec,
-                            view: {
-                              ...gallery,
-                              fields: active ? galleryFields.filter((f) => f !== c) : [...galleryFields, c],
-                            },
-                          })
-                        }
-                      />
-                    }
-                  >
-                    {c}
-                  </Badge>
-                );
-              })}
-            </div>
-          </div>
-        </Section>
-      )}
+      {gallery && <GalleryFields view={gallery} result={result} onChange={(view) => onChange({ ...spec, view })} />}
 
       {record && (
         <Section title="Fields">

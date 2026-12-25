@@ -6,7 +6,7 @@ import type { DashboardVariable } from "@/lib/types";
 import { pluralize } from "@/lib/pluralize";
 import { copyText } from "@/lib/clipboard";
 import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
-import { DEFAULT_RANGE, toTimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toTimeRange } from "@/lib/date";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";

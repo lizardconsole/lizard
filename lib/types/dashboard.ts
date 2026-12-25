@@ -1,5 +1,5 @@
 import type { QueryDialect, QueryTarget } from "./query";
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
 export const CHART_TYPES = {
@@ -93,7 +93,11 @@ export interface PivotView {
   aggregate: PivotAggregate;
 }
 
-export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | PivotView;
+export interface DocumentView {
+  kind: "document";
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | DocumentView | PivotView;
 
 export function blockViewKey(view: BlockView): string {
   return view.kind === "chart" ? view.chartType : view.kind;
@@ -104,6 +108,7 @@ const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
   kanban: "Kanban",
   gallery: "Gallery",
   record: "Details",
+  document: "Document",
   pivot: "Pivot",
 };
 

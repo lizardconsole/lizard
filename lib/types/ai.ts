@@ -1,6 +1,6 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult } from "./query";
-import type { DatetimeRange } from "@/lib/date-presets";
+import type { DatetimeRange } from "@/lib/date";
 import { CHART_TYPES, type AiHintableChartType, type ChartType, type DashboardVariable, type PanelDraft } from "./dashboard";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 
@@ -10,7 +10,7 @@ export const CHART_TYPE_HINTS = [
 ] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
 
-export const VIEW_HINTS = [...(Object.keys(CHART_TYPES) as ChartType[]), "table", "kanban", "gallery", "record", "pivot"] as const;
+export const VIEW_HINTS = [...(Object.keys(CHART_TYPES) as ChartType[]), "table", "kanban", "gallery", "record", "document", "pivot"] as const;
 export type ViewHint = (typeof VIEW_HINTS)[number];
 export interface VariableWarning {
   name: string;

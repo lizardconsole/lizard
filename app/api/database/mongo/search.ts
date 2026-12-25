@@ -4,7 +4,8 @@ import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeDoc } from "@/lib/mongo";
-import { coerceValue, escapeRegex } from "./filters";
+import { coerceValue } from "./filters";
+import { escapeRegex } from "@/lib/database/query";
 import { requestTimezone } from "@/lib/timezone";
 
 type MongoFilter = Record<string, unknown>;

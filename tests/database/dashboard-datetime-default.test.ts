@@ -5,7 +5,7 @@ const { parseDashboardOutline, dashboardOutlineSchema, datedDashboardOutlineSche
 const { defaultDatetimeVariable } = await import("@/lib/dashboard-variables");
 const { detectDatetimeDefaultChange } = await import("@/app/(app)/dashboards/[id]/edit-session");
 const { DATETIME_UNITS, DATE_PRESETS, TIME_PRESETS, DEFAULT_PRESET, presetForRange, resolvePreset, sameRange, timeRangeLabel } =
-  await import("@/lib/date-presets");
+  await import("@/lib/date");
 const { datetimeRangeSchema } = await import("@/lib/schemas/dashboard");
 
 const PANEL = {

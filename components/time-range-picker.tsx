@@ -1,6 +1,6 @@
 "use client";
 
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import { useState } from "react";
 import { Clock3 } from "lucide-react";
 import { Button } from "@/components/ui/button";

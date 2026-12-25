@@ -8,7 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { copyText } from "@/lib/clipboard";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import type { TableMeta } from "./use-table-meta";
-import { JsonSyntax } from "./json-view";
+import { JSONCode } from "./json-code";
 import { DocumentTree } from "./document-tree";
 import { getPath } from "@/lib/utils";
 import { parseCsvLine } from "@/lib/csv";
@@ -172,9 +172,7 @@ function DocumentCard({ doc, redacted, ejson, href }: DocumentCardProps) {
         )}
       </div>
       {mode === "json" ? (
-        <pre className="overflow-x-auto whitespace-pre-wrap break-all pr-24">
-          <JsonSyntax text={json} />
-        </pre>
+        <JSONCode value={json} className="pr-24" />
       ) : (
         <DocumentTree key={treeVersion} value={doc} expandAll={expandAll} redacted={redacted} ejson={ejson} />
       )}

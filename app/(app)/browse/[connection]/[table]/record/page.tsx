@@ -17,10 +17,9 @@ import { RecordComments } from "@/components/browse/record-comments";
 import { LinkedRecordsCard } from "@/components/browse/linked-records-card";
 import { ReferenceHoverPreview } from "@/components/browse/reference-hover-preview";
 import { DataGrid } from "@/components/browse/data-grid";
-import { JsonView, JsonSyntax } from "@/components/browse/json-view";
+import { JSONDocumentDialog } from "@/components/browse/json-document-dialog";
+import { isJSONDocument } from "@/components/browse/json-hover-preview";
 import { DocumentTree } from "@/components/browse/document-tree";
-import { CopyButton } from "@/components/copy-button";
-import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
 import {
@@ -184,17 +183,6 @@ function CopyValueButton({ text }: CopyValueButtonProps) {
   );
 }
 
-function parseJsonFieldValue(value: unknown): unknown {
-  if (typeof value === "string" && value.trim() !== "") {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
-  }
-  return value;
-}
-
 interface JsonExpandButtonProps {
   cm: TableMeta["columns"][number];
   value: unknown;
@@ -202,9 +190,6 @@ interface JsonExpandButtonProps {
 
 function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
   const [open, setOpen] = useState(false);
-  const [raw, setRaw] = useState(false);
-  const parsed = parseJsonFieldValue(value);
-  const pretty = JSON.stringify(parsed, null, 2);
   return (
     <>
       <button
@@ -215,36 +200,7 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
       >
         <Maximize2 className="size-3" />
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
-          <div className="flex items-center gap-2 mb-4 pr-6">
-            <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
-            <span className="tag code" style={{ fontSize: 10 }}>
-              json
-            </span>
-            <span className="flex-1" />
-            <ButtonGroup>
-              <CopyButton text={pretty} />
-              <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-                {raw ? "Show structured" : "Show raw JSON"}
-              </Button>
-            </ButtonGroup>
-          </div>
-          <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
-            {raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
-                <JsonSyntax text={pretty} />
-              </pre>
-            ) : isContainer(parsed, false) ? (
-              <div className="font-mono text-[12.5px]">
-                <DocumentTree value={parsed} expandAll />
-              </div>
-            ) : (
-              <JsonView value={parsed} />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <JSONDocumentDialog title={cm.label} value={value} open={open} onOpenChange={setOpen} />
     </>
   );
 }
@@ -292,11 +248,10 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     return <NullValue className="text-[13px]" />;
   }
 
-  if (cm.widget === "json") {
-    const parsed = parseJsonFieldValue(value);
+  if (isJSONDocument(value)) {
     return (
       <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
-        {isContainer(parsed, false) ? <DocumentTree value={parsed} expandAll={false} /> : <JsonView value={parsed} />}
+        <DocumentTree value={value} expandAll={false} />
       </div>
     );
   }
@@ -416,9 +371,9 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
             key
           </span>
         )}
-        {(copyText || cm.widget === "json" || onSettings) && (
+        {(copyText || isJSONDocument(value) || onSettings) && (
           <span className="ml-auto flex items-center gap-0.5">
-            {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
+            {isJSONDocument(value) && <JsonExpandButton cm={cm} value={value} />}
             {copyText && <CopyValueButton text={copyText} />}
             {onSettings && (
               <button

@@ -3,7 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { Button } from "@/components/button";
-import { JsonView } from "@/components/browse/json-view";
+import { DocumentTree } from "@/components/browse/document-tree";
 import { useRowHistory } from "./hooks";
 import type { TableMeta } from "./use-table-meta";
 
@@ -64,8 +64,8 @@ export function RowHistoryDrawer({ open, onOpenChange, meta, pk, onRestore }: Ro
                       Restore
                     </Button>
                   </summary>
-                  <div className="mt-1">
-                    <JsonView value={rev.data} />
+                  <div className="mt-1 font-mono text-[12px]">
+                    <DocumentTree value={rev.data} expandAll={false} />
                   </div>
                 </details>
               )}

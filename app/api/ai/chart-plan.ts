@@ -38,6 +38,8 @@ function toBlockView(plan: ChartPlan): BlockView {
       return { kind: "gallery", titleField: plan.titleField, imageField: plan.imageField, fields: plan.fields };
     case "record":
       return { kind: "record", titleField: plan.titleField, imageField: plan.imageField };
+    case "document":
+      return { kind: "document" };
     case "pivot":
       return plan.xField
         ? { kind: "pivot", rowField: plan.xField, columnField: plan.seriesField, valueField: plan.yFields[0], aggregate: "sum" }

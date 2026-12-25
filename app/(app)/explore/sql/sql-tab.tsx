@@ -3,19 +3,24 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { debounce } from "@/lib/debounce";
-import { Star, Download } from "lucide-react";
+import { Star, Download, Settings2 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { KanbanFields } from "@/components/charts/spec-controls";
+import type { ResultViewProps } from "@/components/charts/result-card-views";
+import { MasonryResultView } from "@/components/views/masonry";
+import type { Suggestion } from "@/lib/charts/suggest";
+import { useKanbanColumns } from "./hooks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { ResultGrid } from "@/components/charts/result-grid";
-import { suggestCharts } from "@/lib/charts/suggest";
 import { useResultRowClick } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
 import { NUL } from "@/lib/utils";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
-import type { BlockSpec, BlockView, ExploreView, QueryLanguage, QueryRequest, QuerySpec, QueryResult } from "@/lib/types";
+import type { BlockSpec, BlockView, ExploreView, KanbanView, QueryLanguage, QueryRequest, QuerySpec, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
@@ -53,6 +58,30 @@ function flushDraft(): void {
 
 export interface SqlTabProps {
   savedView?: ExploreView;
+}
+
+function exploreViews(kanbanColumns: string[], kanbanView: KanbanView | null): BlockView[] {
+  const views: BlockView[] = [{ kind: "table" }];
+  const [groupBy] = kanbanColumns;
+  if (groupBy) views.push(kanbanView ?? { kind: "kanban", groupBy });
+  views.push({ kind: "document" }, { kind: "gallery", fields: [] });
+  return views;
+}
+
+interface ExploreResultViewProps {
+  view: BlockView;
+  query: QuerySpec;
+  connections: string[];
+  result: QueryResult;
+  onRowClick: ((row: Record<string, unknown>) => void) | undefined;
+}
+
+function ExploreResultView({ view, query, connections, result, onRowClick }: ExploreResultViewProps) {
+  const rowClick: Pick<ResultViewProps, "onRowClick"> = {};
+  if (onRowClick) rowClick.onRowClick = onRowClick;
+  if (view.kind === "table") return <ResultGrid result={result} maxHeight="65vh" {...rowClick} />;
+  if (view.kind === "gallery") return <MasonryResultView result={result} height="100%" {...rowClick} />;
+  return <BlockRenderer spec={{ query, view }} connections={connections} result={result} height="100%" />;
 }
 
 function isSameQuery(a: QueryRequest, b: QueryRequest): boolean {
@@ -120,23 +149,28 @@ export function SqlTab({ savedView }: SqlTabProps) {
   const { user, isAdmin } = useAuth();
   const canUpdateSaved = !!savedView && canManage(user, isAdmin, savedView.ownerId);
   const [pickedViewKey, setPickedViewKey] = useState<string | null>(null);
+  const [kanbanView, setKanbanView] = useState<KanbanView | null>(null);
   const [resultFromSaved, setResultFromSaved] = useState(false);
 
   useEffect(() => {
     setPickedViewKey(null);
+    setKanbanView(null);
   }, [result]);
-
-  const suggestions = useMemo(() => (result ? suggestCharts(result) : []), [result]);
 
   const singleConnection = target === "single" && selectedIds.length === 1 ? selectedIds[0] : undefined;
   const onResultRowClick = useResultRowClick(singleConnection, result);
+  const kanbanColumns = useKanbanColumns(singleConnection, result);
+
+  const suggestions = useMemo<Suggestion[]>(
+    () => exploreViews(kanbanColumns, kanbanView).map((view) => ({ view, reason: "" })),
+    [kanbanColumns, kanbanView],
+  );
 
   const activeView = useMemo<BlockView | null>(() => {
     if (!result) return null;
     if (pickedViewKey === null && savedView && resultFromSaved) return savedView.spec.view;
-    const tableSuggestion = suggestions.find((s) => s.view.kind === "table") ?? suggestions.at(-1);
-    const picked = pickedViewKey === null ? undefined : suggestions.find((s) => blockViewKey(s.view) === pickedViewKey);
-    return (picked ?? tableSuggestion)?.view ?? null;
+    const picked = suggestions.find((s) => blockViewKey(s.view) === pickedViewKey);
+    return (picked ?? suggestions[0])?.view ?? null;
   }, [result, suggestions, pickedViewKey, savedView, resultFromSaved]);
 
   const savingSpec: BlockSpec | null = result && canRun && activeView ? { query, view: activeView } : null;
@@ -219,9 +253,9 @@ export function SqlTab({ savedView }: SqlTabProps) {
       </Card>
       {error && <p className="text-[13px] text-destructive">{error}</p>}
       {result && activeView && (
-        <Card className="mt-3">
-          <CardContent className="p-4 space-y-3">
-            <div className="flex items-center gap-2 mb-2 -mt-6">
+        <div className="mt-3 space-y-3">
+          <div>
+            <div className="flex items-center gap-2 mb-2">
               <ViewSelector
                 suggestions={suggestions}
                 activeViewKey={blockViewKey(activeView)}
@@ -229,6 +263,16 @@ export function SqlTab({ savedView }: SqlTabProps) {
                 size="md"
               />
               <span className="flex-1" />
+              {activeView.kind === "kanban" && (
+                <Popover>
+                  <PopoverTrigger render={<Button size="sm" variant="ghost" />}>
+                    <Settings2 className="size-3.5" /> Settings
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-72">
+                    <KanbanFields view={activeView} result={result} groupable={kanbanColumns} onChange={setKanbanView} />
+                  </PopoverContent>
+                </Popover>
+              )}
               {config.features.export && (
                 <Button size="sm" variant="ghost" onClick={() => setExporting(true)}>
                   <Download className="size-3.5" /> Export
@@ -236,14 +280,16 @@ export function SqlTab({ savedView }: SqlTabProps) {
               )}
             </div>
             <div className="h-[65vh] min-h-85 flex flex-col">
-              {activeView.kind === "table" ? (
-                <ResultGrid result={result} maxHeight="65vh" {...(onResultRowClick && { onRowClick: onResultRowClick })} />
-              ) : (
-                <BlockRenderer spec={{ query, view: activeView }} connections={selectedIds} result={result} height="100%" />
-              )}
+              <ExploreResultView
+                view={activeView}
+                query={query}
+                connections={selectedIds}
+                result={result}
+                onRowClick={onResultRowClick}
+              />
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
       {saving && savingSpec && (
         <SaveViewDialog

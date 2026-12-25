@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Dashboard, DashboardRow, DashboardVariable, PanelWithSpec } from "@/lib/types";
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import { dashboardVariablesSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
 import { v7 } from "@/lib/uuid";

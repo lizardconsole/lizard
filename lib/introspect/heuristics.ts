@@ -1,4 +1,4 @@
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import { search } from "fast-fuzzy";
 import type { ColumnInfo, ColumnOverride, ColumnOptionEntry, IndexInfo, TableInfo, TableShape } from "@/lib/types";
 import { type Widget } from "../data/widgets";
@@ -144,6 +144,11 @@ export function guessWidget(table: TableShape, col: ColumnInfo): Widget {
   if (NUMERIC_UDTS.has(col.udtName)) return "number";
   if (col.udtName === "text" && (col.maxLength === null || col.maxLength > 255)) return "textarea";
   return "text";
+}
+
+export function isKanbanGroupable(widget: Widget, options: readonly ColumnOptionEntry[] | null): boolean {
+  if (widget === "select" || widget === "toggle") return true;
+  return !!options && options.length > 0;
 }
 
 export function selectOptions(table: TableShape, col: ColumnInfo | null): string[] | null {

@@ -74,6 +74,7 @@ function viewFor(viewType: ViewHint, result: QueryResult): ChosenView {
   if (viewType === "table") return { view: table };
   if (viewType === "gallery") return { view: { kind: "gallery", fields: [] } };
   if (viewType === "record") return { view: { kind: "record" } };
+  if (viewType === "document") return { view: { kind: "document" } };
   if (viewType === "kanban") {
     const [groupBy] = groupableColumns(result);
     const view: BlockView = groupBy ? { kind: "kanban", groupBy } : table;

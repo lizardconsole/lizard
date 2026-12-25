@@ -1,20 +1,22 @@
 "use client";
 
-import type { TimeRange } from "@/lib/date-presets";
 import { useId, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import {
   DATE_PRESETS,
   TIME_PRESETS,
+  isDateMath,
+  joinDateAndTime,
   resolveTimeRange,
+  splitDateAndTime,
   timeRangeLabel,
   toCalendarTimeRange,
   toTimeRange,
   type DatePreset,
-} from "@/lib/date-presets";
+  type TimeRange,
+} from "@/lib/date";
 import { Input } from "@/components/ui/input";
 import { TimeInput } from "@/components/ui/time-input";
-import { joinDateAndTime, splitDateAndTime } from "@/lib/date";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -151,9 +153,9 @@ export function CalendarRangePicker({
       const [fromDate, fromTime] = splitDateAndTime(resolved.from);
       const [toDate, toTime] = splitDateAndTime(resolved.to);
       setDraftFromDate(fromDate);
-      setDraftFromTime(fromTime);
+      setDraftFromTime(isDateMath(from) ? "" : fromTime);
       setDraftToDate(toDate);
-      setDraftToTime(toTime);
+      setDraftToTime(isDateMath(to) ? "" : toTime);
     }
     setOpen(next);
   }
