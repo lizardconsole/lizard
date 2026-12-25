@@ -31,10 +31,7 @@ const SMALL_TABLE_ROW_THRESHOLD = 100_000;
 export function kanbanGroupColumns(meta: TableMeta): ColumnMeta[] {
   const smallTable = isSmallTable(meta.table.rowEstimate, SMALL_TABLE_ROW_THRESHOLD);
   return meta.columns.filter(
-    (c) =>
-      !c.hidden &&
-      isKanbanGroupable(c.widget, c.options) &&
-      (smallTable || meta.table.indexedColumns.includes(c.col.name)),
+    (c) => !c.hidden && isKanbanGroupable(c.widget, c.options) && (smallTable || meta.table.indexedColumns.includes(c.col.name)),
   );
 }
 

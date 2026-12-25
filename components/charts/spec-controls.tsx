@@ -193,7 +193,10 @@ function withSankeyFields(view: ChartView, result: QueryResult): ChartView {
   const roles = classifyColumns(result);
   const labels = result.columns.map((c) => c.name).filter((n) => roles[n] !== "numeric" && !view.yFields.includes(n));
   const xField = view.xField && labels.includes(view.xField) ? view.xField : labels[0];
-  const seriesField = view.seriesField && view.seriesField !== xField && labels.includes(view.seriesField) ? view.seriesField : labels.find((n) => n !== xField);
+  const seriesField =
+    view.seriesField && view.seriesField !== xField && labels.includes(view.seriesField)
+      ? view.seriesField
+      : labels.find((n) => n !== xField);
   return { ...view, xField, seriesField };
 }
 
@@ -436,7 +439,11 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
     if (hint === "flow") return defaultFlowView(result) ?? spec.view;
     if (hint === "html") return defaultHTMLView(result) ?? spec.view;
     if (!chart) return { ...DEFAULT_CHART_VIEW, chartType: hint };
-    const next: ChartView = { ...chart, chartType: hint, yFields: CHART_TYPES[hint].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields };
+    const next: ChartView = {
+      ...chart,
+      chartType: hint,
+      yFields: CHART_TYPES[hint].singleValueField ? chart.yFields.slice(0, 1) : chart.yFields,
+    };
     return hint === "sankey" ? withSankeyFields(next, result) : next;
   }
 
@@ -526,9 +533,7 @@ export function SpecControls({ spec, result, onChange }: SpecControlsProps) {
             (["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal"].includes(chart.chartType) &&
               chart.yFields.length === 1)) && (
             <div>
-              <label className="label">
-                {seriesFieldLabel(chart.chartType)}
-              </label>
+              <label className="label">{seriesFieldLabel(chart.chartType)}</label>
               <ColumnsSelect
                 items={result.columns.filter((c) => !chart.yFields.includes(c.name) && c.name !== chart.xField)}
                 value={(chart.seriesField ? columnsByName.get(chart.seriesField) : null) ?? null}

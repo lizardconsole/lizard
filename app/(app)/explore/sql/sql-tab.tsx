@@ -280,13 +280,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
               )}
             </div>
             <div className="h-[65vh] min-h-85 flex flex-col">
-              <ExploreResultView
-                view={activeView}
-                query={query}
-                connections={selectedIds}
-                result={result}
-                onRowClick={onResultRowClick}
-              />
+              <ExploreResultView view={activeView} query={query} connections={selectedIds} result={result} onRowClick={onResultRowClick} />
             </div>
           </div>
         </div>
