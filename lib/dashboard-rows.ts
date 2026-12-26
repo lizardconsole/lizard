@@ -7,7 +7,7 @@ export function rowLayoutId(rowId: string): string {
 }
 
 function newRow(title: string, y: number): DashboardRow {
-  return { id: crypto.randomUUID(), title, y, collapsed: false };
+  return { id: crypto.randomUUID(), title, y };
 }
 
 function bandEnd(rows: DashboardRow[], row: DashboardRow): number {

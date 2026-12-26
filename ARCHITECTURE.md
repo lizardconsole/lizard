@@ -199,9 +199,9 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
   - versions, capped at 100 and restorable;
   - JSON import and export.
 - **Pivot** reshapes the result in the browser (`lib/charts/pivot.ts`, capped at 50 columns) and runs no extra query.
-- **Rows** are section headers `{ id, title, y, collapsed }`.
+- **Rows** are section headers `{ id, title, y }`.
   - A row owns the panels between its `y` and the next row's (`lib/dashboard-rows.ts`). Nothing lists panel ids, and collapsing only hides panels.
-  - `collapsed` is the initial state. Each viewer's toggles are a user pref keyed by row id, and edit mode shows every row expanded.
+  - Rows start expanded. Collapsing is a per-viewer user pref (`dashboard.<dashboard id>.rows.collapsed`, keyed by row id), not part of the dashboard, and edit mode shows every row expanded.
 - **Connections are ids everywhere.** `panels.connections`, `explore_views.connections`, version snapshots and `dashboards.variables` all store ids, and so do the client, the APIs and the picker. Names appear only in AI prompts and in export JSON (`/api/dashboards/[id]/export`). Import and `PUT …/export` accept an id or a name for each connection key, and saving rewrites variables to ids.
 
 **Saving** — keep these properties:

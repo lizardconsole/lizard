@@ -9,7 +9,6 @@ import { variableConnections, withVariableConnections } from "@/lib/dashboard-va
 export interface RowExport {
   title: string;
   y: number;
-  collapsed: boolean;
 }
 
 export type PanelExport = PanelWithSpec;
@@ -58,7 +57,7 @@ export function toDashboardExport(dash: Dashboard, nameById: ReadonlyMap<string,
     panels: dash.panels.map((panel) => ({ ...toPanelExport(panel), connections: panel.connections.map((id) => nameById.get(id) ?? id) })),
   };
   if (rows.length > 0) {
-    exp.rows = rows.map(({ title, y, collapsed }) => ({ title, y, collapsed }));
+    exp.rows = rows.map(({ title, y }) => ({ title, y }));
   }
   if (dash.options.showDatetime !== undefined) {
     exp.showDatetime = dash.options.showDatetime;
@@ -78,7 +77,6 @@ export namespace toDashboardExport {
 export const rowExportSchema = z.object({
   title: z.string(),
   y: z.number(),
-  collapsed: z.boolean(),
 });
 
 const panelExportSchema = z.object({
@@ -136,5 +134,5 @@ export function readDashboardExport(json: string): DashboardExportRead {
 }
 
 export function rowsFromExport(rows: RowExport[] = []): DashboardRow[] {
-  return rows.map((row) => ({ id: v7(), title: row.title, y: row.y, collapsed: row.collapsed }));
+  return rows.map((row) => ({ id: v7(), title: row.title, y: row.y }));
 }

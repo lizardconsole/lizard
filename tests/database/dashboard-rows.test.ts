@@ -6,8 +6,8 @@ function panel(id: string, y: number, h = 4, x = 0, w = 6): Panel {
   return { id, dashboardId: "d", title: id, connections: [], spec: {} as Panel["spec"], x, y, w, h } as Panel;
 }
 
-function row(id: string, y: number, collapsed = false): DashboardRow {
-  return { id, title: id, y, collapsed };
+function row(id: string, y: number): DashboardRow {
+  return { id, title: id, y };
 }
 
 function twoRows() {
@@ -79,6 +79,6 @@ describe("adding a panel to a specific row", () => {
 describe("adding a row", () => {
   it("lands below everything already on the grid", () => {
     const after = appendRow(twoRows(), "New row");
-    expect(after.rows.at(-1)).toMatchObject({ title: "New row", y: 10, collapsed: false });
+    expect(after.rows.at(-1)).toMatchObject({ title: "New row", y: 10 });
   });
 });

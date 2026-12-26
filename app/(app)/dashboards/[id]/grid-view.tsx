@@ -126,7 +126,7 @@ export function GridDashboardView({
   const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
 
-  const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(`dashboard.rows.collapsed.${dash.id}`, EMPTY_OBJECT);
+  const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(`dashboard.${dash.id}.rows.collapsed`, EMPTY_OBJECT);
   const [storedDraft, setStoredDraft] = useDashboardDraft(dash.id);
   const draftBase = useMemo(() => JSON.stringify({ panels: sortedPanels, rows: savedRows }), [sortedPanels, savedRows]);
 
@@ -189,17 +189,17 @@ export function GridDashboardView({
     setStoredDraft({ base: draftBase, panels: draftPanels, rows: draftRows ?? savedRows });
   }, [draftPanels, draftRows]);
 
-  const isRowCollapsed = (row: DashboardRow) => !editMode && (rowCollapsePrefs[row.id] ?? row.collapsed);
+  const isRowCollapsed = (row: DashboardRow) => !editMode && !!rowCollapsePrefs[row.id];
 
   const toggleRow = (row: DashboardRow) => {
-    if (!editMode) setRowCollapsePrefs({ ...rowCollapsePrefs, [row.id]: !isRowCollapsed(row) });
+    if (!editMode) setRowCollapsePrefs({ ...rowCollapsePrefs, [row.id]: !rowCollapsePrefs[row.id] });
   };
 
   const updateRowDraft = (rowId: string, patch: Partial<DashboardRow>) =>
     setDraftRows((prev) => (prev ?? []).map((r) => (r.id === rowId ? { ...r, ...patch } : r)));
 
   const hiddenIds = useMemo(
-    () => (editMode ? new Set<string>() : hiddenPanelIds(rows, panels, (row) => rowCollapsePrefs[row.id] ?? row.collapsed)),
+    () => (editMode ? new Set<string>() : hiddenPanelIds(rows, panels, (row) => !!rowCollapsePrefs[row.id])),
     [editMode, rows, panels, rowCollapsePrefs],
   );
   const visiblePanels = useMemo(() => panels.filter((p) => !hiddenIds.has(p.id)), [panels, hiddenIds]);
@@ -469,7 +469,6 @@ export function GridDashboardView({
       editable={editMode}
       onToggle={() => toggleRow(row)}
       onRename={(title) => updateRowDraft(row.id, { title })}
-      onStartCollapsedChange={(collapsed) => updateRowDraft(row.id, { collapsed })}
       onAddPanel={() => {
         setAddingToRow(row.id);
         setAdding(true);

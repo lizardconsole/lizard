@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -24,7 +23,6 @@ interface RowHeaderProps {
   editable: boolean;
   onToggle(): void;
   onRename(title: string): void;
-  onStartCollapsedChange(collapsed: boolean): void;
   onAddPanel(): void;
   onPastePanel(): void;
   onDelete(withPanels: boolean): void;
@@ -104,7 +102,6 @@ export function RowHeader({
   editable,
   onToggle,
   onRename,
-  onStartCollapsedChange,
   onAddPanel,
   onPastePanel,
   onDelete,
@@ -164,10 +161,6 @@ export function RowHeader({
               <DropdownMenuItem onClick={onPastePanel}>
                 <ClipboardPaste className="size-3.5" /> Paste panel
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuCheckboxItem checked={row.collapsed} onCheckedChange={(checked) => onStartCollapsedChange(checked)}>
-                Start collapsed
-              </DropdownMenuCheckboxItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" onClick={() => onDelete(false)}>
                 <Trash2 className="size-3.5" /> Delete row, keep panels

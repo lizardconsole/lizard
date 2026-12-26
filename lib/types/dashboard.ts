@@ -171,7 +171,6 @@ export interface DashboardRow {
   id: string;
   title: string;
   y: number;
-  collapsed: boolean;
 }
 
 export interface VariableOption {
