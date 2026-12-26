@@ -1,8 +1,9 @@
 "use client";
 
 import type { RefObject } from "react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryFunction } from "@tanstack/react-query";
+import { useTimeout } from "@/hooks/timer";
 import { ClipboardCopy, Copy, Download, Expand, GripVertical, ImageDown, MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
@@ -28,13 +29,16 @@ import { toPanelExport } from "@/lib/dashboard-export";
 import { useConnectionNames } from "@/components/connections/hooks";
 import { missingVariables, selectFirstMessage, usedVariables, variableValues, type VariableValues } from "@/lib/dashboard-variables";
 
+const PANEL_CANCEL_DELAY_MS = 1_000;
+
+export const PANEL_LOOKAHEAD_MARGIN = "50% 0px";
+
 export interface DashboardPanelProps {
   panel: Panel;
   locked: boolean;
   refreshSeconds: number | null;
   variables: DashboardVariable[];
   editable: boolean;
-  prefetch: boolean;
   onDelete(): void;
   onEdit(): void;
   onDuplicate(): void;
@@ -45,6 +49,7 @@ export interface DashboardPanelProps {
 export interface PanelQueryOptions {
   panel: Panel;
   enabled: boolean;
+  visible: boolean;
   refreshSeconds: number | null;
   queryKey: readonly unknown[];
   queryFn: QueryFunction<QueryResult>;
@@ -72,22 +77,40 @@ export function panelVariables(panel: Panel, variables: DashboardVariable[]): Pa
   };
 }
 
-export function usePanelQuery({ panel, enabled, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
+export function usePanelQuery({ panel, enabled, visible, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
+  const qc = useQueryClient();
   const refreshJitterMs = useMemo(
     () => (refreshSeconds ? stableJitter(panel.id, Math.min(refreshSeconds * 200, config.PANEL_REFRESH_MAX_JITTER)) : 0),
     [panel.id, refreshSeconds],
   );
-  const { data, error, isPending } = useQuery<QueryResult>({
+  const fullKey = ["panel", panel.id, ...queryKey];
+  const cancelled = useRef(false);
+  const { data, error, isPending, isFetching, refetch } = useQuery<QueryResult>({
     enabled,
-    queryKey: ["panel", panel.id, ...queryKey],
+    queryKey: fullKey,
     queryFn,
     staleTime: 30_000,
     refetchInterval: enabled && refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
   });
+
+  useTimeout(
+    () => {
+      cancelled.current = true;
+      void qc.cancelQueries({ queryKey: fullKey, exact: true });
+    },
+    { delay: PANEL_CANCEL_DELAY_MS, enabled: !visible && isFetching },
+  );
+
+  useEffect(() => {
+    if (!visible || !enabled || !cancelled.current) return;
+    cancelled.current = false;
+    void refetch();
+  }, [visible, enabled, refetch]);
+
   return { data, error, isPending };
 }
 
-export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds" | "variables" | "prefetch">, PanelQueryState {
+export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds" | "variables">, PanelQueryState {
   viewportRef: RefObject<HTMLDivElement | null>;
   waitingFor: DashboardVariable[];
 }

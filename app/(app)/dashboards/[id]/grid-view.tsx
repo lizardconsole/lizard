@@ -21,7 +21,7 @@ import { PanelCard } from "./panel-card";
 import { SavedPanel } from "./saved-panel";
 import type { DashboardPanelProps } from "./base-panel";
 import { RowHeader } from "./row-header";
-import { useDashboardDraft, usePrefetchWhenIdle } from "./hooks";
+import { useDashboardDraft } from "./hooks";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -233,7 +233,6 @@ export function GridDashboardView({
   };
 
   const { width, mounted, containerRef, measureWidth } = useContainerWidth({ measureBeforeMount: true });
-  const prefetch = usePrefetchWhenIdle();
   const [placed, setPlaced] = useState<Layout>([]);
   const placedSignature = useRef("");
 
@@ -450,7 +449,6 @@ export function GridDashboardView({
       refreshSeconds: dash.refreshSeconds,
       variables: [...variables, datetime],
       editable: editMode,
-      prefetch,
       onDelete: () => deletePanelDraft(p),
       onEdit: () => setEditParam({ panel: p.id }),
       onDuplicate: () => duplicatePanelDraft(p),

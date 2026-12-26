@@ -144,7 +144,7 @@ export function ReferencePickerModal({ target, title, onPick, onClose }: Referen
           hasMore={!!data?.hasMore}
           onChange={(p) => setPage(p)}
           total={data?.total}
-          suffix={data?.total != null && <> · {data.total.toLocaleString()} rows</>}
+          suffix={data?.total != null && `${data.total.toLocaleString()} rows ·`}
           className="mt-3"
         >
           <span className="text-muted-foreground-faint">Click a row to select it</span>

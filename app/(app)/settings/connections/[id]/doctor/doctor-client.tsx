@@ -186,9 +186,11 @@ export function DoctorClient({ connection }: DoctorClientProps) {
             {scan.scope && (
               <div className="flex items-center gap-2 flex-wrap">
                 <Badge variant="secondary">{scan.scope.tables} tables</Badge>
-                <Badge variant="secondary">
-                  {scan.scope.schemas.length} {scan.scope.schemas.length === 1 ? "schema" : "schemas"}
-                </Badge>
+                {scan.scope.schemas.length > 0 && (
+                  <Badge variant="secondary">
+                    {scan.scope.schemas.length} {scan.scope.schemas.length === 1 ? "schema" : "schemas"}
+                  </Badge>
+                )}
                 {scan.scope.phases.includes("labels") && <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>}
               </div>
             )}

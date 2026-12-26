@@ -23,10 +23,10 @@ export class DuckdbFileClient implements DBClient {
       });
       await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(sqlSchema(this.conn, null), "duckdb")}`);
       if (signal.aborted) throw new QueryCancelledError();
-      const run = session.runAndReadAll(sql, params as DuckDBValue[] | undefined);
-      const reader = await timeout(run, FEDERATED_QUERY_TIMEOUT, {
-        message: `Query on "${this.conn.name}" timed out`,
-        signal: opts.signal,
+      const reader = await session.runAndReadAll(sql, params as DuckDBValue[] | undefined).catch((e: unknown) => {
+        if (opts.signal.aborted) throw new QueryCancelledError();
+        if (signal.aborted) throw new Error(`Query on "${this.conn.name}" timed out`);
+        throw e;
       });
       const rows = reader.getRowObjectsJson() as Record<string, unknown>[];
       return {

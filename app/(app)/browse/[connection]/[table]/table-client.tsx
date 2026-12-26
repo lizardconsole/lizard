@@ -498,6 +498,7 @@ export function TableClient() {
       )}
       {viewType === "table" && (
         <DataGrid
+          maxHeight="none"
           columns={visibleCols}
           rows={data?.rows ?? EMPTY_ARRAY}
           fkLabels={data?.fkLabels ?? EMPTY_OBJECT}
@@ -594,14 +595,7 @@ export function TableClient() {
           onChange={setPage}
           total={data?.total}
           pageSize={pageSize}
-          suffix={
-            data?.total != null && (
-              <>
-                {" "}
-                · {data.total.toLocaleString()} {rowNoun}
-              </>
-            )
-          }
+          suffix={data?.total != null && `${data.total.toLocaleString()} ${rowNoun}`}
           className="mt-3"
         />
       )}

@@ -179,12 +179,7 @@ export function ViewPage({ id }: ViewPageProps) {
               onChange={setPage}
               total={total}
               pageSize={PAGE_SIZE}
-              suffix={
-                <>
-                  {" "}
-                  · {total.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
-                </>
-              }
+              suffix={`${total.toLocaleString()} rows${result.truncated ? " (truncated at cap)" : ""}`}
             />
           )}
         </>

@@ -56,7 +56,7 @@ export function Pagination({ page, total: pageCount, onChange: onPageChange, cla
   };
 
   return (
-    <PaginationRoot className={cn("mx-0 w-fit", className)}>
+    <PaginationRoot className={cn("mr-0 ml-auto w-fit", className)}>
       <PaginationContent>
         <PaginationItem>
           <PaginationPrevious
@@ -110,28 +110,22 @@ export namespace Pagination {
     const pageCount = total != null && pageSize ? Math.max(1, Math.ceil(total / pageSize)) : null;
 
     return (
-      <div className={cn("flex items-center gap-3 text-[13px] text-muted-foreground", className)}>
+      <div className={cn("flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground", className)}>
+        {suffix && <span>{suffix}</span>}
+        {children}
+        <span className="flex-1" />
         {pageCount && pageCount > 1 ? (
-          <Pagination page={page + 1} total={pageCount} onChange={(p) => onChange(p - 1)} className="mx-0 w-fit" />
+          <Pagination page={page + 1} total={pageCount} onChange={(p) => onChange(p - 1)} />
         ) : (
-          <>
+          <span className="flex items-center gap-3">
             <Button variant="secondary" size="sm" disabled={page === 0} onClick={() => onChange(page - 1)}>
               ← Prev
             </Button>
             <span>Page {page + 1}</span>
-          </>
-        )}
-        {suffix}
-        {!pageCount || pageCount <= 1 ? (
-          <Button variant="secondary" size="sm" disabled={!hasMore} onClick={() => onChange(page + 1)}>
-            Next →
-          </Button>
-        ) : null}
-        {children && (
-          <>
-            <span className="flex-1" />
-            {children}
-          </>
+            <Button variant="secondary" size="sm" disabled={!hasMore} onClick={() => onChange(page + 1)}>
+              Next →
+            </Button>
+          </span>
         )}
       </div>
     );

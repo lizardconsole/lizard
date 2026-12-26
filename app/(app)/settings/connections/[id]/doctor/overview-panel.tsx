@@ -41,9 +41,11 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
         {scope ? (
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <StatCard label="Total tables">{scope.tables}</StatCard>
-            <StatCard label="Schemas">
-              {scope.schemas.length} <span className="text-xs font-normal text-muted-foreground">({scope.schemas.join(", ")})</span>
-            </StatCard>
+            {scope.schemas.length > 0 && (
+              <StatCard label="Schemas">
+                {scope.schemas.length} <span className="text-xs font-normal text-muted-foreground">({scope.schemas.join(", ")})</span>
+              </StatCard>
+            )}
             <StatCard label="Unlabelled tables">{scope.labelTargets}</StatCard>
           </div>
         ) : (
