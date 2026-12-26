@@ -637,8 +637,8 @@ export function GridDashboardView({
       {variables.length > 0 && (
         <div className="flex items-center gap-3 mb-5 flex-wrap">
           {variables.map((v) => (
-            <div key={v.name} className="flex items-center gap-1.5">
-              <span className="text-[12px] text-muted-foreground">{v.label || v.name}</span>
+            <div key={v.name} className="flex min-w-0 max-w-full items-center gap-1.5">
+              <span className="shrink-0 whitespace-nowrap text-[12px] text-muted-foreground">{v.label || v.name}</span>
               <VariableValueControl
                 variable={v}
                 variables={[...variables, datetime]}
