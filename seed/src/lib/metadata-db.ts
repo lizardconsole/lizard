@@ -21,7 +21,7 @@ const REQUIRED_COLUMNS = [
   "SELECT id, name, label FROM teams",
   "SELECT team_id, user_id, role FROM team_members",
   "SELECT id, name, owner_id, shared, variables, options FROM dashboards",
-  "SELECT id, dashboard_id, chart_spec, x, y, w, h FROM panels",
+  "SELECT id, dashboard_id, title, connections, chart_spec, x, y, w, h FROM panels",
 ];
 
 function toPostgres(sql: string): string {

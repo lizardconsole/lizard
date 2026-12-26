@@ -1,14 +1,20 @@
 import type { Dialect, MappedError } from "@/app/api/database/driver";
+import { ident, quote } from "@/lib/database/query";
+import { POSTGRES_DEFAULT_SCHEMA } from "@/lib/types";
 
 export const postgresDialect: Dialect = {
   engine: "postgres",
 
-  quoteIdent(name) {
-    return `"${name.replaceAll('"', '""')}"`;
+  ident(name) {
+    return ident(name, "postgres");
+  },
+
+  quote(text) {
+    return quote(text, "postgres");
   },
 
   tableRef(_catalog, schema, table) {
-    return `${this.quoteIdent(schema)}.${this.quoteIdent(table)}`;
+    return `${this.ident(schema || POSTGRES_DEFAULT_SCHEMA)}.${this.ident(table)}`;
   },
 
   placeholder(i) {
@@ -20,7 +26,7 @@ export const postgresDialect: Dialect = {
   },
 
   cast(expr, type, typeSchema) {
-    const qualifiedType = typeSchema ? `${this.quoteIdent(typeSchema)}.${type}` : type;
+    const qualifiedType = typeSchema ? `${this.ident(typeSchema)}.${type}` : type;
     return `${expr}::${qualifiedType}`;
   },
 

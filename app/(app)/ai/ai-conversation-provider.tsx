@@ -6,7 +6,7 @@ import { useParams, useRouter } from "next/navigation";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/pref";
 import { useConnections } from "@/components/connections/hooks";
-import { useAiScopePrefs } from "@/components/ai/hooks";
+import { useLLMScopePrefs } from "@/components/ai/hooks";
 import { AiSettings, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
@@ -47,10 +47,10 @@ export function AiConversationProvider({ children }: ChildrenProps) {
   const [scope, setScope, scopeLoading] = usePref<string[]>(SCOPE_PREF_KEY, EMPTY_ARRAY);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const { singleConnection, singleConnectionInfo, scopeIds, schemaScope, setSchemaScope } = useAiScopePrefs(scope);
+  const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingKey = (name: string) => genKey("ai", name, scopeIds, schemaScope);
+  const settingKey = (name: string) => genKey("ai", name, scope, schemaScope);
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope } = useAiConversation({

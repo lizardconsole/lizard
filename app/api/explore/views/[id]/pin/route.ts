@@ -1,20 +1,15 @@
-import type { IdParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { createBody, createParams, handler } from "@/lib/handler";
 import { setExploreViewPinned } from "@/lib/metadata/views";
 import { permission } from "@/lib/auth/permission";
 import { findVisibleView } from "../../visible-view";
 
-const bodySchema = z.object({ pinned: z.boolean() });
+const getBody = createBody(z.object({ pinned: z.boolean() }));
+const getRouteParams = createParams({ id: z.string() });
 
-export async function PATCH(req: Request, { params }: ParamsProps<IdParams>) {
-  try {
-    const user = await permission();
-    const view = await findVisibleView(user, (await params).id);
-    const { pinned } = bodySchema.parse(await req.json());
-    await setExploreViewPinned(user.id, view.id, pinned);
-    return ok({ pinned });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req, { pinned }, { id }) {
+  const user = await permission();
+  const view = await findVisibleView(user, id);
+  await setExploreViewPinned(user.id, view.id, pinned);
+  return { pinned };
+});

@@ -1,16 +1,17 @@
 import type { ChildrenProps } from "@/lib/types";
 import { QueryClient, HydrationBoundary, dehydrate } from "@tanstack/react-query";
 import { currentUser } from "@/lib/auth/session";
-import { getUserPref } from "@/lib/metadata/store";
+import { getUserPrefs } from "@/lib/metadata/prefs";
 import { userPrefKey } from "@/lib/query-keys";
 import { SCOPE_PREF_KEY } from "@/lib/gen-key";
 import { AiConversationProvider } from "./ai-conversation-provider";
 
-export default async function AiLayout({ children }: ChildrenProps) {
+export default async function LLMLayout({ children }: ChildrenProps) {
   const user = await currentUser();
   const qc = new QueryClient();
   if (user) {
-    qc.setQueryData(userPrefKey(SCOPE_PREF_KEY), ((await getUserPref(user.id, SCOPE_PREF_KEY)) as string[] | null) ?? []);
+    const [scope = []] = await getUserPrefs<[string[]]>(user.id, [SCOPE_PREF_KEY]);
+    qc.setQueryData(userPrefKey(SCOPE_PREF_KEY), scope);
   }
   return (
     <HydrationBoundary state={dehydrate(qc)}>

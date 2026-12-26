@@ -3,19 +3,19 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from "react";
 import { FileSpreadsheet, RefreshCw, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { CONNECTION_FILE_ACCEPT, CONNECTION_FILE_EXTENSIONS, connectionFileExtension, hasHeaderRow } from "@/lib/connection-files";
 import { cn } from "@/lib/utils";
 import { humanize } from "@/lib/introspect/heuristics";
 import type { CurrentConnectionFile, FormState } from "./connection-form-state";
 import type { ConnectionFileUpload } from "./hooks";
 import { HeaderRowInput } from "./header-row-input";
+import { ConnectionLabelField } from "./connection-label-field";
 
 export interface FileTabFieldsProps {
   id: string;
   form: FormState;
   onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
-  onNameChange(e: ChangeEvent<HTMLInputElement>): void;
+  onNameChange(name: string): void;
   onHeaderRowChange(headerRow: number): void;
   fileUpload: ConnectionFileUpload;
   currentFile: CurrentConnectionFile | null;
@@ -176,20 +176,15 @@ export function FileTabFields({ id, form, onLabelChange, onNameChange, onHeaderR
       {error && <p className="text-[12px] text-destructive">{error}</p>}
 
       {(uploaded || currentFile) && (
-        <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
-          <div>
-            <label className="label" htmlFor={`${id}-file-label`}>
-              Label (display name, defaults to the file name)
-            </label>
-            <Input id={`${id}-file-label`} value={form.label} onChange={onLabelChange} placeholder="Sales Report" className="w-full" />
-          </div>
-          <div>
-            <label className="label" htmlFor={`${id}-file-name`}>
-              Name (identifier, e.g. sales_report)
-            </label>
-            <Input id={`${id}-file-name`} value={form.name} onChange={onNameChange} placeholder="sales_report" className="w-full" />
-          </div>
-        </div>
+        <ConnectionLabelField
+          id={`${id}-file`}
+          label={form.label}
+          name={form.name}
+          hint="display name, defaults to the file name"
+          placeholder="Display name"
+          onLabelChange={onLabelChange}
+          onNameChange={onNameChange}
+        />
       )}
 
       {fileKey && hasHeaderRow(fileKey) && <HeaderRowInput id={`${id}-header-row`} value={form.headerRow} onChange={onHeaderRowChange} />}

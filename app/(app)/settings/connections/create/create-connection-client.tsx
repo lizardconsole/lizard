@@ -44,7 +44,7 @@ export function CreateConnectionClient() {
       initial={initial}
       onCancel={() => redirect("/settings/connections")}
       onSaved={(connection) => {
-        if (returnsWithCreated) return router.push(withSearchParam(backHref, "created", connection.name));
+        if (returnsWithCreated) return router.push(withSearchParam(backHref, "created", connection.id));
         return redirect(
           config.features.ai && connection.engine !== "duckdb" ? `/settings/connections/${connection.id}/doctor` : "/settings/connections",
         );

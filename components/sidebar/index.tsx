@@ -116,6 +116,20 @@ function loadedSchemasKey(conn: string) {
   return `lizard.schemas.${conn}`;
 }
 
+interface TableFilterState {
+  connected: boolean;
+  schemasError: Error | null;
+  schemasLoading: boolean;
+  hasSchemas: boolean;
+  loadedSchemas: string[];
+}
+
+function showsTableFilter({ connected, schemasError, schemasLoading, hasSchemas, loadedSchemas }: TableFilterState): boolean {
+  if (!connected || schemasError) return false;
+  if (loadedSchemas.length > 0) return true;
+  return !schemasLoading && !hasSchemas;
+}
+
 export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
@@ -196,7 +210,13 @@ export function Sidebar() {
     }
   }, [params.connection, candidates, lastConnection]);
 
-  const { schemas: allSchemas, isLoading: schemasLoading, error: schemasError } = useConnectionSchemas(selected);
+  const {
+    schemas: allSchemas,
+    hasSchemas,
+    showSchemaPicker,
+    isLoading: schemasLoading,
+    error: schemasError,
+  } = useConnectionSchemas(selected);
 
   useEffect(() => {
     if (!selected || allSchemas.length === 0) return;
@@ -210,12 +230,12 @@ export function Sidebar() {
     }
     if (next.length === 0) {
       const fallback = allSchemas.includes("public") ? "public" : allSchemas[0];
-      next = fallback ? [fallback] : [];
+      next = fallback === undefined ? [] : [fallback];
     }
     setLoaded(next);
     setAddingSchema(false);
     setSchemaSearch("");
-  }, [selected, allSchemas.join(","), params.schema]);
+  }, [selected, JSON.stringify(allSchemas), params.schema]);
 
   const activeSchemaRaw = activeSchemaByConn[selected] ?? null;
   const activeSchema = activeSchemaRaw && loaded.includes(activeSchemaRaw) ? activeSchemaRaw : null;
@@ -340,7 +360,7 @@ export function Sidebar() {
           )}
         </SidebarGroup>
 
-        {conn && !schemasError && conn.hasSchemas && (
+        {conn && !schemasError && showSchemaPicker && (
           <SidebarGroup className="group-data-[collapsible=icon]:hidden">
             <div className="flex items-center justify-between mb-1">
               <SidebarGroupLabel>Schemas</SidebarGroupLabel>
@@ -435,7 +455,7 @@ export function Sidebar() {
           </SidebarGroup>
         )}
 
-        {conn && !schemasError && loaded.length > 0 && (
+        {showsTableFilter({ connected: !!conn, schemasError, schemasLoading, hasSchemas, loadedSchemas: loaded }) && (
           <div className="px-2 pb-1 group-data-[collapsible=icon]:hidden">
             <InputGroup className="h-8 shadow-none">
               <InputGroupAddon align="inline-start">
@@ -455,19 +475,27 @@ export function Sidebar() {
 
         <SidebarGroup className="flex-1 min-h-0 pt-0 overflow-y-auto scrollbar-thin group-data-[collapsible=icon]:hidden">
           {conn && !schemasError && schemasLoading && <TableListSkeleton />}
-          {conn && !schemasError && !schemasLoading && allSchemas.length === 0 && (
-            <p className="px-2.5 py-2 text-[12px] text-muted-foreground-faint">No tables in this database.</p>
+          {conn && !schemasError && hasSchemas && shownSchemas.length === 0 && <TableListSkeleton />}
+          {conn && !schemasError && !schemasLoading && !hasSchemas && (
+            <SchemaSection
+              connectionId={conn.id}
+              connectionName={conn.name}
+              schema={null}
+              tableQ={tableQ}
+              showHidden={showHidden}
+              onToggleHidden={setShowHidden}
+              showDivider={false}
+              pathname={pathname}
+            />
           )}
-          {conn && !schemasError && allSchemas.length > 0 && shownSchemas.length === 0 && <TableListSkeleton />}
           {conn &&
             !schemasError &&
-            shownSchemas.map((schemaName) => (
+            shownSchemas.map((schema) => (
               <SchemaSection
-                key={schemaName}
+                key={schema}
                 connectionId={conn.id}
                 connectionName={conn.name}
-                schemaName={schemaName}
-                includeSchemaInUrl={conn.hasSchemas}
+                schema={schema}
                 tableQ={tableQ}
                 showHidden={showHidden}
                 onToggleHidden={setShowHidden}

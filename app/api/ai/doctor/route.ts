@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { fail } from "@/lib/api";
+import { createBody, handler } from "@/lib/handler";
 import { sse } from "@/lib/sse";
 import { permission } from "@/lib/auth/permission";
 import { DOCTOR_PHASES, type DoctorPhase } from "@/lib/types";
@@ -29,12 +29,9 @@ const bodySchema = z.object({
 
 export const maxDuration = 300;
 
-export async function POST(req: Request) {
-  try {
-    const body = bodySchema.parse(await req.json());
-    await permission.manage(body.connectionId);
-    return sse(guardStream(diagnoseConnection({ ...body, signal: req.signal })));
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(bodySchema);
+
+export const POST = handler(getBody, async function POST(req, body) {
+  await permission.manage(body.connectionId);
+  return sse(guardStream(diagnoseConnection({ ...body, signal: req.signal })));
+});

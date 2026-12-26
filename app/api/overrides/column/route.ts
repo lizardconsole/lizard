@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { createBody, handler } from "@/lib/handler";
 import { patchColumnOverride } from "@/lib/metadata/store";
 import { permission } from "@/lib/auth/permission";
 import { widgets } from "@/lib/data/widgets";
@@ -18,22 +18,19 @@ const patchSchema = z.object({
     .optional(),
 });
 
-const bodySchema = z.object({
-  connectionId: z.string(),
-  schema: z.string(),
-  table: z.string(),
-  column: z.string(),
-  patch: patchSchema,
-});
+const getBody = createBody(
+  z.object({
+    connectionId: z.string(),
+    schema: z.string().nullable().default(null),
+    table: z.string(),
+    column: z.string(),
+    patch: patchSchema,
+  }),
+);
 
-export async function PATCH(req: Request) {
-  try {
-    const body = bodySchema.parse(await req.json());
-    await permission.metadata(body.connectionId);
-    const { label, ...rest } = body.patch;
-    await patchColumnOverride({ ...body, patch: label === undefined ? rest : { ...rest, label: label || null } });
-    return ok({ saved: true });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const PATCH = handler(getBody, async function PATCH(_req, body) {
+  await permission.metadata(body.connectionId);
+  const { label, ...rest } = body.patch;
+  await patchColumnOverride({ ...body, patch: label === undefined ? rest : { ...rest, label: label || null } });
+  return { saved: true };
+});

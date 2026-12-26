@@ -9,6 +9,26 @@ interface SseInit {
 
 const GATEWAY_STATUSES = new Set([502, 504]);
 
+const UNAUTHORIZED = 401;
+
+const LOGIN_PATH = "/login";
+
+let reauthenticating = false;
+
+function redirectOnUnauthorized(status: number): void {
+  if (status !== UNAUTHORIZED || reauthenticating) return;
+  if (window.location.pathname === LOGIN_PATH) return;
+  reauthenticating = true;
+  const here = `${window.location.pathname}${window.location.search}`;
+  window.location.assign(`${LOGIN_PATH}?redirect=${encodeURIComponent(here)}`);
+}
+
+async function send(url: string, init: RequestInit): Promise<Response> {
+  const res = await fetch(url, init);
+  redirectOnUnauthorized(res.status);
+  return res;
+}
+
 export class ConnectionLostError extends Error {
   constructor(message: string) {
     super(message);
@@ -61,16 +81,31 @@ export interface PageResult<T> {
 
 export async function request<T = unknown>(url: string, init?: RequestOptions): Promise<T> {
   const { params, ...rest } = init ?? {};
-  const res = await fetch(withParams(url, params), rest);
+  const res = await send(withParams(url, params), rest);
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? "Request failed");
   return body;
 }
 
 export namespace request {
+  export async function text(url: string, init?: RequestOptions): Promise<string> {
+    const { params, ...rest } = init ?? {};
+    const res = await send(withParams(url, params), rest);
+    if (res.ok) return res.text();
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? "Request failed");
+  }
+  export async function nullable<T = unknown>(url: string, init?: RequestOptions): Promise<T | null> {
+    const { params, ...rest } = init ?? {};
+    const res = await send(withParams(url, params), rest);
+    if (res.status === 404) return null;
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.error ?? "Request failed");
+    return body;
+  }
   export async function page<T = unknown>(url: string, init?: RequestOptions): Promise<PageResult<T>> {
     const { params, ...rest } = init ?? {};
-    const res = await fetch(withParams(url, params), rest);
+    const res = await send(withParams(url, params), rest);
     const body = await res.json();
     if (!res.ok) throw new Error(body.error ?? "Request failed");
     const total = Number(res.headers.get("X-Total-Count")) || (Array.isArray(body) ? body.length : 0);
@@ -132,6 +167,7 @@ export namespace request {
         notify();
       };
       xhr.onload = () => {
+        redirectOnUnauthorized(xhr.status);
         let response: unknown;
         try {
           response = JSON.parse(xhr.responseText);
@@ -223,7 +259,7 @@ export namespace request {
 
   async function* fetchSse<T>(url: string, init?: RequestOptions): AsyncGenerator<T> {
     const { params, ...rest } = init ?? {};
-    const res = await fetch(withParams(url, params), { method: "GET", ...rest });
+    const res = await send(withParams(url, params), { method: "GET", ...rest });
     if (!res.ok || !res.body) {
       const failed = await res.json().catch(() => ({}));
       throw new Error(failed.error ?? "Request failed");

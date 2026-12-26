@@ -1,7 +1,15 @@
 import { createPool, type Pool, type PoolConnection } from "mysql2/promise";
 import type { ConnectionConfig, AbortOptions } from "@/lib/types";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
-import { DATABASE_ACQUIRE_TIMEOUT, MYSQL_READ_MAX_EXECUTION_TIME, MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS, POOL_IDLE_TTL } from "@/config";
+import {
+  DATABASE_ACQUIRE_TIMEOUT,
+  MYSQL_READ_MAX_EXECUTION_TIME,
+  MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS,
+  POOL_IDLE_TTL,
+  POOL_MIN_SIZE,
+  POOL_READ_MAX_SIZE,
+  POOL_WRITE_MAX_SIZE,
+} from "@/config";
 import {
   roleCredentials,
   type Role,
@@ -12,14 +20,14 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
-  once,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelMysqlQuery } from "./cancel";
 import { toUtcOffset } from "@/lib/timezone";
 import { onConnectionChange } from "@/lib/metadata/store";
+import { disposable } from "@/lib/utils";
 
-function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
+function createMysqlPool(conn: ConnectionConfig, role: Role): Pool & AsyncDisposable {
   const { user, password } = roleCredentials(conn, role);
   const pool = createPool({
     host: conn.host,
@@ -28,7 +36,9 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
     user,
     password,
     ...(conn.ssl && { ssl: { rejectUnauthorized: false } }),
-    connectionLimit: role === "read" ? 12 : 5,
+    connectionLimit: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
+    maxIdle: POOL_MIN_SIZE,
+    idleTimeout: POOL_IDLE_TTL,
     connectTimeout: 8_000,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10_000,
@@ -46,14 +56,12 @@ function createMysqlPool(conn: ConnectionConfig, role: Role): Pool {
       connection.query(`SET SESSION innodb_lock_wait_timeout=${MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS}`);
     }
   });
-  return pool;
+  return disposable(pool, () => pool.end());
 }
 
-const pools = new PoolRegistry({
-  idleMs: POOL_IDLE_TTL,
+const pools = new PoolRegistry(createMysqlPool, {
+  name: "mysql",
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
-  create: createMysqlPool,
-  dispose: (pool) => void pool.end().catch(() => {}),
 });
 
 interface InFlightQuery {
@@ -104,7 +112,12 @@ export async function getMysqlClient(conn: ConnectionConfig, role: Role, timezon
     throw e;
   }
 
-  const dispose = once();
+  let disposed = false;
+  function dispose(release: () => void): void {
+    if (disposed) return;
+    disposed = true;
+    release();
+  }
   let pendingCancel: Promise<void> | null = null;
   let inFlight: InFlightQuery | null = null;
 

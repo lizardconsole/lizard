@@ -44,7 +44,7 @@ export async function POST(req: Request, { params }: Params) {
     const { connection, table } = await params;
     const user = await permission.connection(connection, "write");
     const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
+    const schema = url.searchParams.get("schema");
     const { format } = querySchema.parse({ format: url.searchParams.get("format") });
     const contentLength = req.headers.get("content-length");
     const expectedBytes = contentLength === null ? null : Number(contentLength);

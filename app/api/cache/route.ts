@@ -19,13 +19,13 @@ function entryKey(userId: string, key: string): string {
   return `client:${userId}:${key}`;
 }
 
-export const GET = handler.schema(keyQuery, async function GET(_req, { key }) {
+export const GET = handler(keyQuery, async function GET(_req, { key }) {
   const user = await permission();
   const value = await cache.get(entryKey(user.id, key));
   return { value: value ?? null };
 });
 
-export const PUT = handler.schema(keyQuery, putBody, async function PUT(_req, { key }, { value }) {
+export const PUT = handler(keyQuery, putBody, async function PUT(_req, { key }, { value }) {
   const user = await permission();
   const json = JSON.stringify(value ?? null);
   if (Buffer.byteLength(json) > CLIENT_CACHE_MAX_BYTES) throw new CrudError("Cached value is too large", 413);
@@ -33,7 +33,7 @@ export const PUT = handler.schema(keyQuery, putBody, async function PUT(_req, { 
   return { stored: true };
 });
 
-export const DELETE = handler.schema(keyQuery, async function DELETE(_req, { key }) {
+export const DELETE = handler(keyQuery, async function DELETE(_req, { key }) {
   const user = await permission();
   await cache.delete(entryKey(user.id, key));
   return { deleted: true };

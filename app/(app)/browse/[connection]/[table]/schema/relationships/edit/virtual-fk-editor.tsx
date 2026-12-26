@@ -4,10 +4,9 @@ import { useState, useMemo, useRef, useEffect, useId } from "react";
 import { useSearchParams } from "next/navigation";
 import { z } from "zod";
 import { X } from "lucide-react";
-import type { VfkPair, VfkConstant, TableInfo, ResolvedVirtualFk } from "@/lib/types";
+import type { VfkPair, VfkConstant } from "@/lib/types";
 import { SAME_SCHEMA } from "@/lib/introspect/virtual-fk";
-import { effectiveKey, guessRelationshipColumns, promoteColumns } from "@/lib/introspect/heuristics";
-import { resolveColumnOverrides } from "@/lib/introspect/overrides";
+import { effectiveKey, guessRelationshipColumns } from "@/lib/introspect/heuristics";
 import { request } from "@/lib/request";
 import { search } from "@/lib/query-string";
 import { Button } from "@/components/ui/button";
@@ -19,9 +18,10 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ForeignKeyLists } from "../fk-lists";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useSchemaMeta, type TableMeta } from "@/components/browse/use-table-meta";
-import { useConnections, useConnection } from "@/components/connections/hooks";
-import { singleSchemaName } from "@/lib/types";
+import { useConnections, useConnection, useConnectionNames } from "@/components/connections/hooks";
+import { useTableVirtualFks } from "../../hooks";
 import { useConnectionSchemas } from "@/components/browse/hooks";
+import { qualifiedName } from "@/lib/utils";
 import {
   Combobox,
   ComboboxInput,
@@ -45,29 +45,19 @@ interface ConstantGroup {
 
 interface VirtualFkEditorProps {
   meta: TableMeta;
-  schemaTables: TableInfo[];
-  allVirtualFks: ResolvedVirtualFk[];
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
-  defaultToSchema: string;
+  defaultToSchema: string | null;
   onSaved(): void;
 }
 
 const useVfkParams = createQuerySchema({ vfk: z.string().default("") });
 
-export function VirtualFkEditor({
-  meta,
-  schemaTables,
-  allVirtualFks,
-  fromSchema,
-  fromTable,
-  defaultToSchema,
-  onSaved,
-}: VirtualFkEditorProps) {
+export function VirtualFkEditor({ meta, fromSchema, fromTable, defaultToSchema, onSaved }: VirtualFkEditorProps) {
   const id = useId();
   const [mode, setMode] = useState<"simple" | "advanced">("simple");
   const [toConnection, setToConnection] = useState(meta.connection);
-  const [toSchema, setToSchema] = useState(defaultToSchema);
+  const [toSchema, setToSchema] = useState<string | null>(defaultToSchema);
   const [toTable, setToTable] = useState("");
   const [pairs, setPairs] = useState<VfkPair[]>([{ from: "", to: "" }]);
   const [constants, setConstants] = useState<VfkConstant[]>([]);
@@ -78,39 +68,47 @@ export function VirtualFkEditor({
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const searchParams = useSearchParams();
   const [{ vfk: editingId }, setVfkParam] = useVfkParams();
-  const editing = meta.virtualFks.find((v) => v.id === editingId) ?? null;
+  const virtualFks = useTableVirtualFks(meta);
+  const connectionNames = useConnectionNames(virtualFks.map((v) => v.toConnection));
+  const editing = virtualFks.find((v) => v.id === editingId) ?? null;
   const lastGuess = useRef<VfkPair | null>(null);
 
   const { data: connectionOptions = [] } = useConnections();
   const { connection: toConn } = useConnection(toConnection || undefined);
-  const toConnHasSchema = !!toConn?.hasSchemas;
-  const { schemas: toConnSchemas, isLoading: toSchemasLoading } = useConnectionSchemas(toConnHasSchema ? toConnection : undefined);
-  const repSchemaName = !toConnHasSchema ? undefined : toSchema === SAME_SCHEMA ? meta.resolvedSchema : toSchema;
+  const {
+    schemas: toConnSchemas,
+    hasSchemas: toConnHasSchema,
+    showSchemaPicker: toConnShowsSchemas,
+    isLoading: toSchemasLoading,
+  } = useConnectionSchemas(toConnection || undefined);
+  const onlyToSchema = toConnHasSchema && !toConnShowsSchemas ? toConnSchemas[0]! : null;
+  const savedToSchema = toConnHasSchema ? (onlyToSchema ?? toSchema) : null;
+  const repSchemaName = !toConnHasSchema ? null : savedToSchema === SAME_SCHEMA ? meta.schema : savedToSchema;
+  const schemaChosen = !toConnHasSchema || !!savedToSchema;
   const { schemaMeta: targetSchemaMeta } = useSchemaMeta(toConnection || undefined, repSchemaName);
-  const rawTargetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
-  const targetTable = useMemo(
-    () =>
-      rawTargetTable && targetSchemaMeta && toConn
-        ? promoteColumns(rawTargetTable, resolveColumnOverrides(targetSchemaMeta.columnOverrides, toConn.id, repSchemaName ?? "", toTable))
-        : rawTargetTable,
-    [rawTargetTable, targetSchemaMeta, toConn, repSchemaName, toTable],
-  );
+  const targetTable = targetSchemaMeta?.tables.find((t) => t.name === toTable);
 
   const targetColumns = targetTable?.columns ?? [];
   const sourceColumnsByName = useMemo(() => new Map(meta.table.columns.map((c) => [c.name, c])), [meta.table.columns]);
   const targetColumnsByName = useMemo(() => new Map(targetColumns.map((c) => [c.name, c])), [targetColumns]);
 
   const pairsFilled = pairs.length > 0 && pairs.every((p) => p.from && p.to);
-  const canAdd = !!toConnection && !!toSchema && !!toTable && pairsFilled;
+  const canAdd = !!toConnection && schemaChosen && !!toTable && pairsFilled;
   const showTargetScope = mode === "advanced";
 
   function setEditingId(id: string | null) {
     setVfkParam({ vfk: id });
   }
 
+  const editingToName = editing
+    ? editing.toConnection === meta.connectionId
+      ? meta.connection
+      : connectionNames.get(editing.toConnection)
+    : undefined;
+
   useEffect(() => {
-    if (!editing) return;
-    const toName = editing.toConnectionName ?? meta.connection;
+    if (!editing || !editingToName) return;
+    const toName = editingToName;
     setMode(editing.toConnection !== meta.connectionId || editing.toSchema !== defaultToSchema ? "advanced" : "simple");
     setToConnection(toName);
     setToSchema(editing.toSchema);
@@ -121,7 +119,7 @@ export function VirtualFkEditor({
     setJoinHint(editing.joinHint ?? "");
     setError(null);
     lastGuess.current = null;
-  }, [editingId, editing?.id]);
+  }, [editingId, editing?.id, editingToName]);
 
   function cancelEdit() {
     setEditingId(null);
@@ -183,6 +181,10 @@ export function VirtualFkEditor({
       setError("Pick a target connection");
       return;
     }
+    if (toSchemasLoading) {
+      setError("Still loading the target connection's schemas");
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch(editingId ? `/api/virtual-fks/${editingId}` : "/api/virtual-fks", {
@@ -193,7 +195,7 @@ export function VirtualFkEditor({
           fromSchema,
           fromTable,
           toConnection: toConn.id,
-          toSchema,
+          toSchema: savedToSchema,
           toTable,
           pairs,
           constants: constants.filter((c) => c.toColumn),
@@ -226,13 +228,7 @@ export function VirtualFkEditor({
     }
   }
 
-  const connectionNameById = new Map(
-    allVirtualFks.flatMap((v) => [
-      [v.fromConnection, v.fromConnectionName],
-      [v.toConnection, v.toConnectionName],
-    ]),
-  );
-  const resolveConnectionName = (id: string) => connectionNameById.get(id) ?? id;
+  const resolveConnectionName = (id: string) => connectionNames.get(id) ?? id;
 
   return (
     <div className="space-y-6">
@@ -248,16 +244,12 @@ export function VirtualFkEditor({
         </div>
 
         <p className="text-[12.5px] text-muted-foreground">
-          Links{" "}
-          <span className="code">
-            {fromSchema}.{fromTable}
-          </span>{" "}
-          to a target table. Source scope follows this page.
+          Links <span className="code">{qualifiedName(fromSchema, fromTable)}</span> to a target table. Source scope follows this page.
         </p>
 
         <div className="grid lg:grid-cols-2 gap-x-6 gap-y-3 items-start">
           <div className="space-y-3">
-            <div className={`grid gap-3 ${showTargetScope ? (toConnHasSchema ? "sm:grid-cols-3" : "sm:grid-cols-2") : "grid-cols-1"}`}>
+            <div className={`grid gap-3 ${showTargetScope ? (toConnShowsSchemas ? "sm:grid-cols-3" : "sm:grid-cols-2") : "grid-cols-1"}`}>
               {showTargetScope && (
                 <>
                   <div>
@@ -269,8 +261,7 @@ export function VirtualFkEditor({
                         const name = picked?.name ?? "";
                         setToConnection(name);
                         setToTable("");
-                        const hasSchema = !!picked?.hasSchemas;
-                        setToSchema(!picked || hasSchema ? "" : singleSchemaName(picked));
+                        setToSchema(null);
                       }}
                       getValue={(c) => c.name}
                       getLabel={(c) => c.label}
@@ -278,7 +269,7 @@ export function VirtualFkEditor({
                       className="w-full"
                     />
                   </div>
-                  {toConnHasSchema && (
+                  {toConnShowsSchemas && (
                     <div>
                       <label className="label">Target schema</label>
                       <DataSelect
@@ -287,7 +278,7 @@ export function VirtualFkEditor({
                         disabled={!toConn}
                         loading={toSchemasLoading}
                         onChange={(o) => {
-                          setToSchema(o?.value ?? "");
+                          setToSchema(o?.value ?? null);
                           setToTable("");
                         }}
                         placeholder="— select —"
@@ -307,9 +298,9 @@ export function VirtualFkEditor({
                   onValueChange={(val) => {
                     if (val) pickTable(val);
                   }}
-                  disabled={!toSchema}
+                  disabled={!schemaChosen}
                 >
-                  <ComboboxInput id={`${id}-target-table`} placeholder="— select table —" className="w-full" disabled={!toSchema} />
+                  <ComboboxInput id={`${id}-target-table`} placeholder="— select table —" className="w-full" disabled={!schemaChosen} />
                   <ComboboxContent>
                     <ComboboxEmpty>No tables found</ComboboxEmpty>
                     <ComboboxList>
@@ -486,9 +477,9 @@ export function VirtualFkEditor({
       <div>
         <ForeignKeyLists
           table={meta.table}
-          schemaTables={schemaTables}
-          virtualFks={meta.virtualFks}
-          allVirtualFks={allVirtualFks}
+          schema={meta.schema}
+          relations={meta.relations}
+          virtualFks={virtualFks}
           connectionId={meta.connectionId}
           resolveConnectionName={resolveConnectionName}
           connection={meta.connection}

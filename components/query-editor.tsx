@@ -2,14 +2,14 @@
 
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Play } from "lucide-react";
-import type { DashboardVariable, QueryDialect, QueryLanguage, QueryResult, QuerySpec, QueryTarget } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, QueryLanguage, QueryRequest, QueryResult, QueryTarget } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useAction } from "@/hooks/action";
 import { Button as AsyncButton } from "@/components/button";
-import { useConnectionsByName } from "@/components/connections/hooks";
+import { useConnectionLookup, useConnectionsByName } from "@/components/connections/hooks";
 import { useSqlCompletionSchema } from "@/components/browse/hooks";
 import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
 import { Switch } from "@/components/ui/switch";
@@ -59,18 +59,22 @@ function MongoHint() {
 }
 
 interface QueryHintProps {
+  connections: string[];
   target: QueryTarget;
   dialect: QueryDialect;
 }
 
-function QueryHint({ target, dialect }: QueryHintProps) {
+function QueryHint({ connections, target, dialect }: QueryHintProps) {
   if (dialect === "mongo") return <MongoHint />;
   if (target === "federated") {
     return (
-      <Hint>
-        SQL on DuckDB — each connection is attached under its own name, address tables as{" "}
-        <code className="code">connection.schema.table</code>.
-      </Hint>
+      <div className="flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground-faint">
+        <AttachedConnections connections={connections} />
+        <span>
+          — SQL on DuckDB, each connection is attached under its own name, address tables as{" "}
+          <code className="code">connection.schema.table</code>.
+        </span>
+      </div>
     );
   }
   if (dialect === "mysql") return <Hint>MySQL — address tables by name, without a database prefix.</Hint>;
@@ -86,6 +90,23 @@ function QueryHint({ target, dialect }: QueryHintProps) {
       PostgreSQL — address tables as <code className="code">schema.table</code>, e.g. <code className="code">public.users</code>.
     </Hint>
   );
+}
+
+interface AttachedConnectionsProps {
+  connections: string[];
+}
+
+function AttachedConnections({ connections }: AttachedConnectionsProps) {
+  const { byName } = useConnectionLookup(connections);
+  return connections.map((key) => {
+    const conn = byName.get(key);
+    if (!conn) return null;
+    return (
+      <code key={key} className="code select-text rounded bg-muted px-1 text-foreground" title={conn.label}>
+        {conn.name}
+      </code>
+    );
+  });
 }
 
 interface QueryLanguageToggleProps {
@@ -121,7 +142,7 @@ function QueryEditor({ connections, target, dialect, value, onChange, minRows = 
 
   return (
     <div className="space-y-2">
-      <QueryHint target={target} dialect={dialect} />
+      <QueryHint connections={connections} target={target} dialect={dialect} />
       {dialect === "mongo" ? (
         <MongoEditor
           value={value}
@@ -150,14 +171,14 @@ export interface QueryComposerProps extends EditorFieldProps {
   language: QueryLanguage;
   onConnectionsChange(connections: string[]): void;
   onLanguageChange(language: QueryLanguage): void;
-  onResult(result: QueryResult, query: QuerySpec): void;
-  onError(message: string, query: QuerySpec): void;
+  onResult(result: QueryResult, query: QueryRequest): void;
+  onError(message: string, query: QueryRequest): void;
   aiSettingsKey: string;
   title?: string;
   variables?: DashboardVariable[];
   maxRows?: number;
   runLabel?: string;
-  runOnMount?: QuerySpec;
+  runOnMount?: QueryRequest;
   autoSelectFirst?: boolean;
   actions?: ReactNode;
 }
@@ -180,12 +201,12 @@ export function QueryComposer({
   ...editor
 }: QueryComposerProps) {
   const { target, dialect, mongoAvailable } = useQueryTarget(connections, language);
-  const query: QuerySpec = { target, connections, sql: editor.value, dialect };
+  const query: QueryRequest = { target, connections, sql: editor.value, dialect };
   const canRun = connections.length > 0 && !!editor.value.trim();
   const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
   const [error, setError] = useState<string | null>(null);
 
-  const run = useAction(async (override: QuerySpec | undefined, signal) => {
+  const run = useAction(async (override: QueryRequest | undefined, signal) => {
     const spec = override ?? query;
     if (spec.connections.length === 0 || !spec.sql.trim()) return;
     setError(null);
@@ -214,7 +235,7 @@ export function QueryComposer({
     if (runOnMount) run(runOnMount);
   }, []);
 
-  function onFixed(fixed: QuerySpec) {
+  function onFixed(fixed: QueryRequest) {
     onConnectionsChange(fixed.connections);
     onLanguageChange(languageOf(fixed.dialect));
     editor.onChange(fixed.sql);

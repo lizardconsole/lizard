@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { catalogToDbml, tablesToDbml, virtualFkRefs } from "@/lib/introspect/dbml";
-import { parseDbmlToGraph } from "@/app/api/ai/dbml-graph/parse";
-import type { Catalog, ColumnInfo, TableInfo, VirtualFk } from "@/lib/types";
+import { Parser } from "@dbml/core";
+import { catalogToDBML, connectionSchemaDBML, tablesToDBML, virtualFkRefs } from "@/lib/introspect/dbml";
+import { parseDBMLToGraph } from "@/app/api/ai/dbml-graph/parse";
+import type { Catalog, ColumnInfo, SchemaTable, VirtualFk } from "@/lib/types";
 
 function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
@@ -22,7 +23,7 @@ function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   };
 }
 
-function table(name: string, columns: ColumnInfo[], over: Partial<TableInfo> = {}): TableInfo {
+function table(name: string, columns: ColumnInfo[], over: Partial<SchemaTable> = {}): SchemaTable {
   return {
     schema: "public",
     name,
@@ -68,7 +69,7 @@ const orders = table(
 
 describe("catalog to DBML mapping", () => {
   it("carries not-null, primary key and unique through to the field settings", () => {
-    const dbml = tablesToDbml([customers]);
+    const dbml = tablesToDBML([customers]);
     expect(dbml).toContain("pk");
     expect(dbml).toContain("not null");
   });
@@ -80,7 +81,7 @@ describe("catalog to DBML mapping", () => {
         { name: "agent.id_1_agent.name_1", columns: ["agent", "agent"], unique: false, primary: false, method: "btree", partial: false },
       ],
     });
-    const dbml = tablesToDbml([sessions]);
+    const dbml = tablesToDBML([sessions]);
     expect(dbml).toContain("agent.id_1_agent.name_1");
     expect(dbml.match(/agent\.id_1_agent\.name_1/g)).toHaveLength(1);
   });
@@ -91,7 +92,7 @@ describe("catalog to DBML mapping", () => {
       column("created_at", { udtName: "timestamptz", default: "now()" }),
       column("status", { default: "'pending'" }),
     ]);
-    const dbml = tablesToDbml([withDefaults]);
+    const dbml = tablesToDBML([withDefaults]);
     expect(dbml).toContain("default: `now()`");
     expect(dbml).toContain("default: `'pending'`");
   });
@@ -106,7 +107,7 @@ describe("catalog to DBML mapping", () => {
       ],
       { primaryKey: ["order_id", "item_id"] },
     );
-    const dbml = tablesToDbml([compositePk]);
+    const dbml = tablesToDBML([compositePk]);
     expect(dbml).toMatch(/Indexes\s*\{\s*\(order_id, item_id\) \[pk/);
   });
 
@@ -120,7 +121,7 @@ describe("catalog to DBML mapping", () => {
       ],
       { uniqueConstraints: [["org_id", "user_id"]] },
     );
-    const dbml = tablesToDbml([compositeUnique]);
+    const dbml = tablesToDBML([compositeUnique]);
     expect(dbml).toMatch(/Indexes\s*\{\s*\(org_id, user_id\) \[unique/);
   });
 
@@ -128,22 +129,22 @@ describe("catalog to DBML mapping", () => {
     const withCheck = table("accounts", [column("balance", { udtName: "numeric" })], {
       checkConstraints: [{ name: "positive_balance", expression: "balance >= 0", inColumn: null, inValues: null }],
     });
-    const dbml = tablesToDbml([withCheck]);
+    const dbml = tablesToDBML([withCheck]);
     expect(dbml).toContain("check: balance >= 0");
   });
 
   it("puts enum values in the column note, where DBML has nowhere else for them", () => {
-    expect(tablesToDbml([orders, customers])).toContain("enum: paid | refunded");
+    expect(tablesToDBML([orders, customers])).toContain("enum: paid | refunded");
   });
 
   it("emits a real Ref when both ends of a foreign key are in the document", () => {
-    const dbml = tablesToDbml([orders, customers]);
+    const dbml = tablesToDBML([orders, customers]);
     expect(dbml).toMatch(/Ref[^\n]*orders/);
     expect(dbml).toContain("orders_customer_fk");
   });
 
   it("keeps a foreign key whose target table is out of scope as a column note", () => {
-    const dbml = tablesToDbml([orders]);
+    const dbml = tablesToDBML([orders]);
     expect(dbml).not.toMatch(/^Ref/m);
     expect(dbml).toContain("fk → public.customers.id");
   });
@@ -152,8 +153,8 @@ describe("catalog to DBML mapping", () => {
     const broken = table("t", [column("id", { nullable: false })], {
       indexes: [{ name: "bad_idx", columns: ["nope"], unique: false, primary: false, partial: false, method: "btree" }],
     });
-    expect(() => tablesToDbml([broken])).not.toThrow();
-    expect(tablesToDbml([broken])).not.toContain("bad_idx");
+    expect(() => tablesToDBML([broken])).not.toThrow();
+    expect(tablesToDBML([broken])).not.toContain("bad_idx");
   });
 });
 
@@ -215,7 +216,84 @@ describe("virtual relationships in DBML", () => {
   });
 });
 
-describe("catalogToDbml", () => {
+describe("connectionSchemaDBML", () => {
+  const shop = {
+    connectionId: "c1",
+    connectionName: "shop",
+    engine: "postgres" as const,
+    database: "shop",
+    schemas: [{ name: "public", tables: [orders, customers, table("empty", [])] }],
+    fetchedAt: new Date().toISOString(),
+  };
+  const vfk: VirtualFk = {
+    id: "v1",
+    fromConnection: "c1",
+    fromSchema: "public",
+    fromTable: "orders",
+    toConnection: "c1",
+    toSchema: "public",
+    toTable: "customers",
+    pairs: [{ from: "status", to: "email" }],
+    constants: [],
+    joinHint: null,
+    label: "Order customer",
+  };
+  const duplicateOfRealFk: VirtualFk = { ...vfk, id: "v2", label: "Same as FK", pairs: [{ from: "customer_id", to: "id" }] };
+
+  it("exports the real structure without the AI-only row counts and guessed enums", () => {
+    const dbml = connectionSchemaDBML(shop, []);
+    expect(dbml).toContain('// postgres database "shop" (connection "shop")');
+    expect(dbml).toContain('Table "customers"');
+    expect(dbml).toContain("Ref");
+    expect(dbml).not.toContain("rows");
+    expect(dbml).not.toContain("enum:");
+    expect(dbml).not.toContain('"empty"');
+  });
+
+  it("exports Lizard's virtual relationships as ordinary foreign keys", () => {
+    const dbml = connectionSchemaDBML(shop, [vfk]);
+    expect(dbml).not.toContain("Virtual relationships");
+    expect(dbml).toContain('Ref "order_customer":"customers"."email" < "orders"."status"');
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("skips a virtual relationship that repeats a real foreign key, which DBML would reject", () => {
+    const dbml = connectionSchemaDBML(shop, [vfk, duplicateOfRealFk]);
+    expect(dbml).not.toContain("same_as_fk");
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("says so when the connection has no readable tables", () => {
+    expect(connectionSchemaDBML({ ...shop, schemas: [] }, [])).toContain("// no readable tables");
+  });
+
+  it("writes tables of a connection without schemas by bare name", () => {
+    const bare = (t: typeof orders) => ({
+      ...t,
+      schema: null,
+      foreignKeys: t.foreignKeys.map((fk) => ({ ...fk, referencedSchema: null })),
+    });
+    const mysql = { ...shop, engine: "mysql" as const, schemas: [{ name: null, tables: [bare(orders), bare(customers)] }] };
+    const dbml = connectionSchemaDBML(mysql, [{ ...vfk, fromSchema: null, toSchema: null }]);
+    expect(dbml).not.toContain('"public".');
+    expect(dbml).toContain('Table "orders"');
+    expect(dbml).toContain('Ref "order_customer":"customers"."email" < "orders"."status"');
+    expect(() => Parser.parse(dbml, "dbml")).not.toThrow();
+  });
+
+  it("writes a virtual relationship between tables without schemas by bare name", () => {
+    const local = { ...vfk, label: null, fromSchema: null, toSchema: null };
+    const resolve = (id: string) => (id === "c1" ? "shop" : "billing");
+    expect(virtualFkRefs([local], { resolveConnectionName: resolve, inScope: () => true })).toBe(
+      'Ref: "orders"."status" > "customers"."email"',
+    );
+    expect(virtualFkRefs([{ ...local, toConnection: "c2" }], { resolveConnectionName: resolve, inScope: () => true })).toBe(
+      'Ref: "shop"."orders"."status" > "billing"."customers"."email"',
+    );
+  });
+});
+
+describe("catalogToDBML", () => {
   const catalog: Catalog = {
     connections: [
       {
@@ -240,17 +318,17 @@ describe("catalogToDbml", () => {
   };
 
   it("names each connection in a comment and skips the ones that failed", () => {
-    const dbml = catalogToDbml(catalog, { scope: undefined, resolveConnectionName: (id) => id });
+    const dbml = catalogToDBML(catalog, { scope: undefined, resolveConnectionName: (id) => id });
     expect(dbml).toContain('// connection "shop"');
     expect(dbml).not.toContain("broken");
   });
 
   it("honours the scope filter", () => {
-    expect(catalogToDbml(catalog, { scope: ["other"], resolveConnectionName: (id) => id })).toBe("");
+    expect(catalogToDBML(catalog, { scope: ["other"], resolveConnectionName: (id) => id })).toBe("");
   });
 });
 
-describe("catalogToDbml with virtual FKs", () => {
+describe("catalogToDBML with virtual FKs", () => {
   const invoices = table("invoices", [
     column("id", { udtName: "int8", nullable: false }),
     column("order_ref", { udtName: "int8", nullable: false }),
@@ -296,23 +374,24 @@ describe("catalogToDbml with virtual FKs", () => {
 
   const resolveConnectionName = (id: string) => (id === "c1" ? "shop" : "billing");
 
-  it("emits a same-connection virtual relationship as a plain Ref, with no column note", () => {
-    const dbml = catalogToDbml(catalogWith([sameConnVfk]), { scope: undefined, resolveConnectionName });
-    expect(dbml).toMatch(/^Ref invoice_order: "public"\."invoices"\."order_ref" > "public"\."orders"\."id"$/m);
+  it("qualifies a same-connection virtual relationship with its connection in a multi-connection document", () => {
+    const dbml = catalogToDBML(catalogWith([sameConnVfk]), { scope: undefined, resolveConnectionName });
+    expect(dbml).toMatch(/^Ref invoice_order: "shop\.public"\."invoices"\."order_ref" > "shop\.public"\."orders"\."id"$/m);
+    expect(dbml).toContain('Table "shop.public"."invoices"');
     expect(dbml).not.toMatch(/VIRTUAL/i);
     expect(dbml).toMatch(/"order_ref" int8 \[not null\]/);
   });
 
   it("emits a cross-connection relationship as a Ref with connection-qualified schemas", () => {
     const cross: VirtualFk = { ...sameConnVfk, label: null, toConnection: "c2" };
-    const dbml = catalogToDbml(catalogWith([cross]), { scope: undefined, resolveConnectionName });
+    const dbml = catalogToDBML(catalogWith([cross]), { scope: undefined, resolveConnectionName });
     expect(dbml).toMatch(/^Ref: "shop\.public"\."invoices"\."order_ref" > "billing\.public"\."orders"\."id"$/m);
     expect(dbml).not.toMatch(/VIRTUAL/i);
   });
 
   it("still yields a diagram graph for cross-connection refs", () => {
     const cross: VirtualFk = { ...sameConnVfk, label: null, toConnection: "c2" };
-    const graph = parseDbmlToGraph(catalogToDbml(catalogWith([cross]), { scope: undefined, resolveConnectionName }));
+    const graph = parseDBMLToGraph([catalogToDBML(catalogWith([cross]), { scope: undefined, resolveConnectionName })]);
     expect(graph.tables.length).toBeGreaterThan(0);
   });
 });

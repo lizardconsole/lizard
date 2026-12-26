@@ -55,11 +55,11 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
   const qc = useQueryClient();
   const id = useId();
 
-  const { data: rawViews, isLoading } = useSavedViews(meta.connectionId, meta.resolvedSchema, meta.table.name);
+  const { data: rawViews, isLoading } = useSavedViews(meta.connectionId, meta.schema, meta.table.name);
   const allViews = rawViews ?? [];
   const savedViews = customSavedViews(allViews);
 
-  const invalidate = () => useSavedViews.invalidate(qc, meta.connectionId, meta.resolvedSchema, meta.table.name);
+  const invalidate = () => useSavedViews.invalidate(qc, meta.connectionId, meta.schema, meta.table.name);
 
   const upsertConfig = useMutation({
     mutationFn: async ({ existing, name, config }: SaveViewVars) => {
@@ -68,7 +68,7 @@ export function ViewSettingsEditor({ meta }: ViewSettingsEditorProps) {
       } else {
         await request.post("/api/views", {
           connectionId: meta.connectionId,
-          schema: meta.resolvedSchema,
+          schema: meta.schema,
           table: meta.table.name,
           name,
           shared: true,

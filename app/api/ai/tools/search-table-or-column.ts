@@ -1,12 +1,13 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { Searcher } from "fast-fuzzy";
-import type { Catalog, ColumnOverride, ConnectionCatalog, TableInfo, TableOverride, VirtualFk } from "@/lib/types";
+import type { Catalog, ColumnOverride, ConnectionCatalog, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { scopedTables, connectionNameResolver, type FoundTable } from "../catalog-text";
 import { getConnection, listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
-import { connectionToDbml, schema2prompt, dbmlTableKey, estimateDbmlChars, virtualFkRefs } from "@/lib/introspect/dbml";
+import { connectionToDBML, schema2prompt, estimateDBMLChars, virtualFkRefs, isMultiConnectionDBML } from "@/lib/introspect/dbml";
+import { qualifiedName } from "@/lib/utils";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
 import { LLM_SEARCH_DBML_CHAR_BUDGET, MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -35,7 +36,7 @@ export interface SearchTableOrColumnResult {
 
 interface ConnectionGroup {
   conn: ConnectionCatalog;
-  tables: TableInfo[];
+  tables: SchemaTable[];
   seen: Set<string>;
   notes: Map<string, string>;
   columnNotes: Map<string, string>;
@@ -57,15 +58,15 @@ async function loadMetadata(catalog: Catalog, connectionIds: string[]): Promise<
   return { tableOverrides: new Map(tableOverrides), columnOverrides: new Map(columnOverrides), resolveConnectionName };
 }
 
-function tableOverrideFor(meta: Metadata, connectionId: string, schema: string, table: string): TableOverride | undefined {
+function tableOverrideFor(meta: Metadata, connectionId: string, schema: string | null, table: string): TableOverride | undefined {
   return meta.tableOverrides.get(connectionId)?.find((o) => o.schema === schema && o.table === table);
 }
 
-function columnOverridesFor(meta: Metadata, connectionId: string, schema: string, table: string): ColumnOverride[] {
+function columnOverridesFor(meta: Metadata, connectionId: string, schema: string | null, table: string): ColumnOverride[] {
   return (meta.columnOverrides.get(connectionId) ?? []).filter((o) => o.schema === schema && o.table === table);
 }
 
-interface BuildDbmlResultOptions {
+interface BuildDBMLResultOptions {
   matchedKeys: string[];
   matchedColumnsByTable: Map<string, Set<string>>;
   bestScore: Map<string, number>;
@@ -73,10 +74,10 @@ interface BuildDbmlResultOptions {
   charBudget: number;
 }
 
-function buildDbmlResult(
+function buildDBMLResult(
   catalog: Catalog,
   meta: Metadata,
-  { matchedKeys, matchedColumnsByTable, bestScore, tableByKey, charBudget }: BuildDbmlResultOptions,
+  { matchedKeys, matchedColumnsByTable, bestScore, tableByKey, charBudget }: BuildDBMLResultOptions,
 ): string | null {
   const groups = new Map<string, ConnectionGroup>();
 
@@ -88,9 +89,9 @@ function buildDbmlResult(
     return created;
   };
 
-  const addTable = (conn: ConnectionCatalog, table: TableInfo, note: string) => {
+  const addTable = (conn: ConnectionCatalog, table: SchemaTable, note: string) => {
     const group = groupFor(conn);
-    const key = dbmlTableKey(table.schema, table.name);
+    const key = qualifiedName(table.schema, table.name);
     if (group.seen.has(key)) return;
     group.seen.add(key);
     group.tables.push(table);
@@ -130,7 +131,7 @@ function buildDbmlResult(
   const { resolveConnectionName } = meta;
   const touched = new Map<string, VirtualFk>();
 
-  function relate(vfk: VirtualFk, otherConn: ConnectionCatalog | undefined, other: TableInfo | undefined): void {
+  function relate(vfk: VirtualFk, otherConn: ConnectionCatalog | undefined, other: SchemaTable | undefined): void {
     if (!otherConn) return;
     touched.set(vfk.id, vfk);
     if (other) addTable(otherConn, other, RELATION_CONTEXT_NOTE);
@@ -154,16 +155,19 @@ function buildDbmlResult(
       relate(vfk, sourceConn, source ?? undefined);
     }
   }
-  const refs = virtualFkRefs([...touched.values()], { resolveConnectionName, inScope: (name: string) => loaded.has(name) });
+  const qualified = isMultiConnectionDBML(catalog);
+  const refs = virtualFkRefs([...touched.values()], { resolveConnectionName, inScope: (name: string) => loaded.has(name), qualified });
 
   let totalChars = 0;
   for (const group of groups.values()) {
-    totalChars += estimateDbmlChars(group.tables);
+    totalChars += estimateDBMLChars(group.tables);
     if (totalChars > charBudget) return null;
   }
 
   const text = [
-    ...[...groups.values()].map((group) => connectionToDbml(group.conn, group.tables, group.notes, group.columnNotes)),
+    ...[...groups.values()].map((group) =>
+      connectionToDBML(group.conn, { tables: group.tables, tableNotes: group.notes, columnNotes: group.columnNotes, qualified }),
+    ),
     ...(refs ? [refs] : []),
   ].join("\n\n");
   return schema2prompt(text).length > charBudget ? null : text;
@@ -180,32 +184,34 @@ export async function searchTableOrColumn(
   if (terms.length === 0) return { format: "text", text: "no matches" };
 
   const tables = [...scopedTables(catalog, scope)];
-  const tableByKey = new Map(tables.map((found) => [`${found.conn.connectionName}.${found.table.schema}.${found.table.name}`, found]));
+  const tableByKey = new Map(
+    tables.map((found) => [qualifiedName(found.conn.connectionName, found.table.schema, found.table.name), found]),
+  );
   const meta = await loadMetadata(
     catalog,
     catalog.connections.map((c) => c.connectionId),
   );
 
   const tagsByConnection = new Map<string, Map<string, string[]>>();
-  const tableTagsFor = (conn: ConnectionCatalog, schema: string, table: string): string[] => {
+  const tableTagsFor = (conn: ConnectionCatalog, schema: string | null, table: string): string[] => {
     let byTable = tagsByConnection.get(conn.connectionId);
     if (!byTable) {
       byTable = new Map(
         (meta.tableOverrides.get(conn.connectionId) ?? [])
           .filter((o) => o.tags.length > 0)
-          .map((o) => [`${o.schema}${KEY_SEPARATOR}${o.table}`, o.tags]),
+          .map((o) => [`${o.schema ?? ""}${KEY_SEPARATOR}${o.table}`, o.tags]),
       );
       tagsByConnection.set(conn.connectionId, byTable);
     }
-    return byTable.get(`${schema}${KEY_SEPARATOR}${table}`) ?? [];
+    return byTable.get(`${schema ?? ""}${KEY_SEPARATOR}${table}`) ?? [];
   };
 
   const tableEntries: TableEntry[] = tables.map(({ conn, table: t }) => ({
-    key: `${conn.connectionName}.${t.schema}.${t.name}`,
+    key: qualifiedName(conn.connectionName, t.schema, t.name),
     label: [t.name, t.comment ?? "", ...tableTagsFor(conn, t.schema, t.name)].join(" ").trim(),
   }));
   const columnEntries: ColumnEntry[] = tables.flatMap(({ conn, table: t }) =>
-    t.columns.map((c) => ({ key: `${conn.connectionName}.${t.schema}.${t.name}`, name: c.name })),
+    t.columns.map((c) => ({ key: qualifiedName(conn.connectionName, t.schema, t.name), name: c.name })),
   );
   const mongoTables = tables.filter(({ conn }) => conn.engine === "mongo");
   const nestedEntries = await mapWithConcurrency(mongoTables, MONGO_COLLECTION_INTROSPECT_CONCURRENCY, async ({ conn, table: t }) => {
@@ -219,7 +225,7 @@ export async function searchTableOrColumn(
       },
       { ttl: AI_TOOL_CACHE_TTL_SECONDS },
     ).catch((): string[] => []);
-    return paths.map((name) => ({ key: `${conn.connectionName}.${t.schema}.${t.name}`, name }));
+    return paths.map((name) => ({ key: qualifiedName(conn.connectionName, t.schema, t.name), name }));
   });
   columnEntries.push(...nestedEntries.flat());
   const tableSearcher = new Searcher(tableEntries, { keySelector: (e) => e.label, threshold: SEARCH_MIN_SCORE });
@@ -246,7 +252,7 @@ export async function searchTableOrColumn(
   const matchedKeys = [...matchedColumnsByTable.keys()].sort((a, b) => bestScore.get(b)! - bestScore.get(a)!);
 
   for (let shown = matchedKeys.length; shown >= 1; shown = Math.floor(shown / 2)) {
-    const dbml = buildDbmlResult(catalog, meta, {
+    const dbml = buildDBMLResult(catalog, meta, {
       matchedKeys: matchedKeys.slice(0, shown),
       matchedColumnsByTable,
       bestScore,

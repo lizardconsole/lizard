@@ -14,13 +14,14 @@ import { range } from "@/lib/utils";
 import { tagChipStyle, tagColorFor } from "@/lib/data/tag-colors";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DataSelect } from "@/components/ui/data-select";
 import { TagsFilter } from "@/components/ui/tags-filter";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useConfirm } from "@/hooks/alert";
 import { useAuth, canManage } from "@/components/auth-context";
 import { useExploreViews } from "@/components/hooks";
+import { useConnection, useConnectionNames } from "@/components/connections/hooks";
+import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { ViewPinButton } from "./view-pin-button";
 import { filterViews, viewConnections, viewTags } from "./filter-views";
 
@@ -30,18 +31,16 @@ const useViewFilterParams = createQuerySchema({
   tags: z.array(z.string()).default([]),
 });
 
-const ALL_CONNECTIONS = "__all__";
-const ALL_CONNECTIONS_ITEM = { value: ALL_CONNECTIONS, label: "All connections" };
-
 interface ViewCardProps {
   view: ExploreView;
+  nameById: ReadonlyMap<string, string>;
   deletable: boolean;
   activeTags: string[];
   onToggleTag(tag: string): void;
   onDelete(view: ExploreView): void;
 }
 
-function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCardProps) {
+function ViewCard({ view, nameById, deletable, activeTags, onToggleTag, onDelete }: ViewCardProps) {
   const tagBorder = view.tags.length > 0 ? tagColorFor(view.tags).border : undefined;
   return (
     <div
@@ -55,7 +54,7 @@ function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCa
           {!view.shared && <Lock className="size-3 shrink-0 text-muted-foreground-faint" aria-label="Private" />}
         </div>
         <div className="text-[12px] mt-0.5 truncate text-muted-foreground">
-          {blockViewLabel(view.spec.view)} · {view.spec.query.connections.join(", ")}
+          {blockViewLabel(view.spec.view)} · {view.connections.map((id) => nameById.get(id) ?? id).join(", ")}
         </div>
         {view.tags.length > 0 && (
           <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
@@ -93,14 +92,13 @@ function ViewCard({ view, deletable, activeTags, onToggleTag, onDelete }: ViewCa
 export function SavedViewsList() {
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
-  const { data: views, isLoading } = useExploreViews();
-  const confirmDelete = useConfirm({ confirmLabel: "Delete view" });
   const [filters, setFilters] = useViewFilterParams();
+  const { data: views, isLoading } = useExploreViews(filters.connection);
+  const { connection: selectedConnection } = useConnection(filters.connection || undefined);
+  const confirmDelete = useConfirm({ confirmLabel: "Delete view" });
   const visible = useMemo(() => filterViews(views ?? [], filters), [views, filters]);
-  const connectionItems = useMemo(
-    () => [ALL_CONNECTIONS_ITEM, ...viewConnections(views ?? []).map((name) => ({ value: name, label: name }))],
-    [views],
-  );
+  const connectionIds = useMemo(() => viewConnections(views ?? []), [views]);
+  const nameById = useConnectionNames(connectionIds);
   const filtering = !!filters.q.trim() || !!filters.connection || filters.tags.length > 0;
 
   function toggleTag(tag: string) {
@@ -128,11 +126,12 @@ export function SavedViewsList() {
           </InputGroupAddon>
           <InputGroupInput placeholder="Search views…" value={filters.q} onChange={(e) => setFilters({ q: e.target.value })} />
         </InputGroup>
-        <DataSelect
-          items={connectionItems}
-          value={connectionItems.find((i) => i.value === filters.connection) ?? ALL_CONNECTIONS_ITEM}
-          onChange={(item) => setFilters({ connection: !item || item.value === ALL_CONNECTIONS ? null : item.value })}
-          className="w-56 bg-card dark:bg-input/30"
+        <ConnectionPicker
+          value={selectedConnection}
+          onChange={(c) => setFilters({ connection: c?.id ?? null })}
+          placeholder="All connections"
+          clearable
+          className="h-8 w-56 bg-card"
         />
         <Button size="sm" className="ml-auto" nativeButton={false} render={<Link href="/explore/sql" />}>
           <Plus className="size-3.5" /> New view
@@ -153,6 +152,7 @@ export function SavedViewsList() {
             <ViewCard
               key={view.id}
               view={view}
+              nameById={nameById}
               deletable={canManage(user, isAdmin, view.ownerId)}
               activeTags={filters.tags}
               onToggleTag={toggleTag}

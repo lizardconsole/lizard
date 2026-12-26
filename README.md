@@ -6,7 +6,7 @@ Website and documentation: [lizardconsole.github.io](https://lizardconsole.githu
 
 Point Lizard at one or many databases — mix engines freely — and get:
 
-- **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration. Every table shows its row estimate and on-disk size (sort by name, size or rows), the database total sits beside the schema count, and each table's keys, indexes and MongoDB TTLs are laid out on one page. Every table also has a **Documents** view, Compass-style: each row or document as a collapsible tree, or as JSON to copy. JSON columns (Postgres `json`/`jsonb`, MySQL `JSON`, or any column set to the JSON widget) open up as nested trees, the same way they appear on the record page. A text column set to the CSV widget (`590,619,875`) shows as tag chips in the grid, edits with a tag input, saves back as one comma-separated line, and appears as a list of strings in the Documents view. On MongoDB it shows the real BSON types (`ObjectId`, dates, `Int64`, `Decimal128`, UUIDs). Tables open in the Table view; whichever view you pick is remembered per table.
+- **Auto-generated CRUD UI** — browse, filter, edit every table across every schema and database, derived entirely from schema introspection. Zero configuration. Every table shows its row estimate and on-disk size (sort by name, size or rows), the database total sits beside the schema count, and each table's keys, indexes and MongoDB TTLs are laid out on one page. Every table also has a **Documents** view, Compass-style: each row or document as a collapsible tree, or as JSON to copy. JSON columns (Postgres `json`/`jsonb`, MySQL `JSON`, or any column set to the JSON widget) open up as nested trees, the same way they appear on the record page. A text column set to the CSV widget (`590,619,875`) shows as tag chips in the grid, edits with a tag input, saves back as one comma-separated line, and appears as a list of strings in the Documents view. On MongoDB it shows the real BSON types (`ObjectId`, dates, `Int64`, `Decimal128`, UUIDs). Tables open in the Table view; whichever view you pick is remembered per table. Any connection's schema downloads as a [DBML](https://dbml.dbdiagram.io) file (connection page → ⋯ → **Export schema (DBML)**): tables, column types, defaults, keys, indexes, foreign keys and comments, with the virtual relationships you defined in Lizard included as ordinary foreign keys, ready for dbdiagram.io or any DBML tool.
 - **Natural-language querying** — ask "top 10 customers by orders last month" and watch it work: an on-demand AI agent explores just the tables it needs (never a full schema dump), streams its progress live — which tables it's reading, the SQL it lands on — and can be stopped mid-run. The generated SQL is always shown and editable before/after it runs.
 - **One-click & prompt-driven charts** — visualize any result (auto-picked from the result's own shape — time series, comparison, single value, or a plain table when nothing's chartable), or describe a chart in words. A single chart can join data living in different microservice databases.
 - **Dashboards** — save charts as panels; each panel may pull from different databases. Panel edits are a draft until you hit Save, which writes everything at once or nothing at all. Every saved change, including settings, JSON imports and restores, snapshots a version (capped at 100 per dashboard) you can restore from later, so nothing is lost by accident.
@@ -107,7 +107,19 @@ Every dashboard is **Private**, **Team** or **Public**, set when you create it a
 
 Every save is recorded in the dashboard's History, with who saved it and when, and any version can be restored. If someone else saves while you're editing, your save is refused with their name, so it never silently overwrites their changes.
 
-A new dashboard is shared with all of its creator's teams. You can only add teams you belong to; admins can pick any team. Everyone who can see a dashboard sees every panel, whatever connections they can read: panels run on the server from their saved query, and the browser only sends which panels to run and the current variable values. Variable values are escaped before they go into the query.
+A new dashboard is shared with all of its creator's teams. You can only add teams you belong to; admins can pick any team. Everyone who can see a dashboard sees every panel, whatever connections they can read: panels run on the server from their saved query, and the browser only sends which panels to run and the current variable values. Anyone who can open a dashboard can put any value in its variables (through the URL too), so pass every variable through `| quote` or `| ident` as described below.
+
+Panel queries (SQL or MongoDB) are [Liquid](https://liquidjs.com) templates with `${ }` in place of `{{ }}`:
+
+- `${status | quote}` inserts a value as an escaped literal: `'O''Neil'` in SQL, `"O'Neil"` in MongoDB, and a comma list for a multi-select (`IN (${regions | quote})`). Numbers stay bare. This is the safe way to use a value: quotes inside it can't end the string.
+- `${col | ident}` inserts a value as an escaped table or column name (`"order"` in Postgres and DuckDB, `` `order` `` in MySQL): `SELECT * FROM ${table | ident} ORDER BY ${col | ident}`.
+- `${status}` with no filter inserts the value exactly as it is, unescaped. Writing `'${status}'` yourself is open to SQL injection: a value like `x' OR '1'='1` breaks out of the quotes. Use the bare form only for number variables (`LIMIT ${n}`) or values you trust.
+- Build patterns before quoting: `ILIKE ${q | prepend: '%' | append: '%' | quote}`. Other Liquid filters work too: `${q | downcase | quote}`, `${name | default: 'all' | quote}`. `${datetime.from | quote}` and `${datetime.to | quote}` are the date range bounds.
+- `[[ … ]]` drops a clause when any variable in it is empty, for example `[[ AND region IN (${regions | quote}) ]]`. `{% if region %} … {% endif %}` and other Liquid tags work too.
+- To find `[[` and `]]`, Lizard skips quoted strings and treats a backslash as an ordinary character. A string with a backslash-escaped quote before or inside the block, such as MySQL's `'it\'s'` or MongoDB's `"say \"hi\""`, can hide the block; write that filter with `{% if %}` instead, or use a doubled quote (`'it''s'`).
+- Every variable is optional, and an empty value always means "not set": clearing a filter is how you say "no filter", so every option in a static list needs a value. A panel that uses a variable outside `[[ … ]]` or `{% if %}` waits, showing "Select … first", until that variable has a value.
+- An autocomplete's query gets the typed text as `${q}`. To show the label of a selected item that's past the query's `LIMIT` (from a shared link or a saved default), add a lookup on `${value}`, the selected value: `SELECT id AS value, title AS label FROM courses [[ WHERE title LIKE ${q | append: '%' | quote} ]] [[ WHERE id = ${value | quote} ]] ORDER BY title LIMIT 50`. Search sets only `q` and the lookup sets only `value`, so one `WHERE` applies at a time. Without `${value}`, the label is only found within the first `LIMIT` rows.
+- The names `datetime`, `q`, `value`, `empty`, `blank`, `nil`, `null`, `true` and `false` are reserved.
 
 Connection access still decides who can change a panel's query. Editing, deleting or restoring panels needs read access to every connection they use; those panels show no **Copy panel** or edit actions to anyone who can't read them. Duplicating a dashboard copies only the panels you can read, and replacing a dashboard from JSON is refused while it has panels you can't read.
 
@@ -186,37 +198,44 @@ The defaults suit most installs. Every one of these can be changed the same way.
 
 **Queries and connections**
 
-| Env var                                          | Default  | What it does                                                                      |
-| ------------------------------------------------ | -------- | --------------------------------------------------------------------------------- |
-| `LIZARD_RESULT_MAX_ROWS`                         | `1000`   | most rows a read query returns                                                    |
-| `LIZARD_QUERY_BATCH_MAX_SIZE`                    | `100`    | most queries in one batch request (a dashboard's panels are sent in batches)      |
-| `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION` | `8`      | queries run at once against one connection; the rest wait                         |
-| `LIZARD_DATABASE_ACQUIRE_TIMEOUT`                | `7000`   | longest a query waits for a free database connection                              |
-| `LIZARD_DATABASE_CANCEL_TIMEOUT`                 | `2000`   | longest a cancel request to the database may take                                 |
-| `LIZARD_POOL_IDLE_TTL`                           | `600000` | an unused connection pool is closed after this long                               |
-| `LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT`         | `30000`  | Postgres `statement_timeout` for reads                                            |
-| `LIZARD_POSTGRES_WRITE_STATEMENT_TIMEOUT`        | `15000`  | Postgres `statement_timeout` for writes                                           |
-| `LIZARD_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT`    | `15000`  | Postgres `idle_in_transaction_session_timeout`                                    |
-| `LIZARD_POSTGRES_CONNECT_TIMEOUT`                | `8000`   | longest opening a Postgres connection may take                                    |
-| `LIZARD_MYSQL_READ_MAX_EXECUTION_TIME`           | `30000`  | MySQL `max_execution_time` for reads                                              |
-| `LIZARD_MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS`   | `15`     | MySQL `innodb_lock_wait_timeout` for writes                                       |
-| `LIZARD_FEDERATED_QUERY_TIMEOUT`                 | `45000`  | longest a cross-connection (DuckDB) query may run                                 |
-| `LIZARD_FEDERATED_QUERY_CONCURRENCY`             | `8`      | cross-connection queries run at once                                              |
-| `LIZARD_EXACT_COUNT_ROW_LIMIT`                   | `100000` | tables estimated below this get an exact row count; bigger ones show the estimate |
-| `LIZARD_MONGO_COLLECTION_INTROSPECT_CONCURRENCY` | `6`      | MongoDB collections sampled at once when reading a database's shape               |
-| `LIZARD_MONGO_MAX_DISTINCT_CHILD_KEYS`           | `50`     | keys listed under one nested MongoDB field before the rest are left out           |
+| Env var                                          | Default   | What it does                                                                                                                                                                             |
+| ------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_RESULT_MAX_ROWS`                         | `1000`    | most rows a read query returns                                                                                                                                                           |
+| `LIZARD_QUERY_BATCH_MAX_SIZE`                    | `100`     | most queries in one batch request (a dashboard's panels are sent in batches)                                                                                                             |
+| `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION` | `8`       | queries run at once against one connection; the rest wait                                                                                                                                |
+| `LIZARD_DATABASE_ACQUIRE_TIMEOUT`                | `7000`    | longest a query waits for a free database connection                                                                                                                                     |
+| `LIZARD_DATABASE_CANCEL_TIMEOUT`                 | `2000`    | longest a cancel request to the database may take                                                                                                                                        |
+| `LIZARD_POOL_IDLE_TTL`                           | `1800000` | a connection's pool (or DuckDB) is closed after going unused this long; Postgres, MySQL and MongoDB keep `LIZARD_POOL_MIN_SIZE` sockets open until then and close extras after 30 s idle |
+| `LIZARD_POOL_MIN_SIZE`                           | `1`       | sockets each pool keeps open while idle, so the next query skips connecting                                                                                                              |
+| `LIZARD_POOL_READ_MAX_SIZE`                      | `12`      | most read sockets one connection opens (per Lizard process); must exceed `LIZARD_SINGLE_QUERY_CONCURRENCY_PER_CONNECTION`                                                                |
+| `LIZARD_POOL_WRITE_MAX_SIZE`                     | `5`       | most write sockets one connection opens (per Lizard process)                                                                                                                             |
+| `LIZARD_DUCKDB_MEMORY_LIMIT`                     | `2GB`     | memory cap for each embedded DuckDB, in any size DuckDB accepts (`512MB`, `4G`, `2GiB`, `80%`)                                                                                           |
+| `LIZARD_DUCKDB_THREADS`                          | `4`       | threads for each embedded DuckDB                                                                                                                                                         |
+| `LIZARD_DUCKDB_MAX_INSTANCES`                    | `50`      | most file/storage DuckDBs (and, separately, MongoDB-SQL DuckDBs) kept open                                                                                                               |
+| `LIZARD_POSTGRES_READ_STATEMENT_TIMEOUT`         | `30000`   | Postgres `statement_timeout` for reads                                                                                                                                                   |
+| `LIZARD_POSTGRES_WRITE_STATEMENT_TIMEOUT`        | `15000`   | Postgres `statement_timeout` for writes                                                                                                                                                  |
+| `LIZARD_POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT`    | `15000`   | Postgres `idle_in_transaction_session_timeout`                                                                                                                                           |
+| `LIZARD_POSTGRES_CONNECT_TIMEOUT`                | `8000`    | longest opening a Postgres connection may take                                                                                                                                           |
+| `LIZARD_MYSQL_READ_MAX_EXECUTION_TIME`           | `30000`   | MySQL `max_execution_time` for reads                                                                                                                                                     |
+| `LIZARD_MYSQL_WRITE_LOCK_WAIT_TIMEOUT_SECONDS`   | `15`      | MySQL `innodb_lock_wait_timeout` for writes                                                                                                                                              |
+| `LIZARD_FEDERATED_QUERY_TIMEOUT`                 | `45000`   | longest a cross-connection (DuckDB) query may run                                                                                                                                        |
+| `LIZARD_FEDERATED_QUERY_CONCURRENCY`             | `8`       | cross-connection queries run at once                                                                                                                                                     |
+| `LIZARD_EXACT_COUNT_ROW_LIMIT`                   | `100000`  | tables estimated below this get an exact row count; bigger ones show the estimate                                                                                                        |
+| `LIZARD_MONGO_COLLECTION_INTROSPECT_CONCURRENCY` | `6`       | MongoDB collections sampled at once when reading a database's shape                                                                                                                      |
+| `LIZARD_MONGO_MAX_DISTINCT_CHILD_KEYS`           | `50`      | keys listed under one nested MongoDB field before the rest are left out                                                                                                                  |
 
 **Schemas, storage and files**
 
-| Env var                                 | Default   | What it does                                                                                        |
-| --------------------------------------- | --------- | --------------------------------------------------------------------------------------------------- |
-| `LIZARD_CATALOG_CACHE_TTL`              | `300000`  | how long a connection's schema catalog is cached on the server                                      |
-| `LIZARD_CATALOG_CACHE_MAX_COLUMNS`      | `400000`  | columns kept in the in-memory catalog cache, across all connections                                 |
-| `LIZARD_CATALOG_INTROSPECT_CONCURRENCY` | `8`       | connections read at once when building catalogs                                                     |
-| `LIZARD_CATALOG_INTROSPECT_TIMEOUT`     | `20000`   | longest reading one connection's schema may take                                                    |
-| `LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS`  | `14400`   | how long a storage connection's discovered tables are cached (`60`–`2592000`); **Refresh** rebuilds |
-| `LIZARD_STORAGE_TIMEOUT`                | `120000`  | longest one storage operation (listing, download, test) may run (`1000`–`3600000`)                  |
-| `LIZARD_FILE_CACHE_BUILD_TIMEOUT`       | `1800000` | longest building a file connection's DuckDB copy may take                                           |
+| Env var                                 | Default   | What it does                                                                                                                     |
+| --------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `LIZARD_CATALOG_CACHE_TTL`              | `300000`  | how long a connection's schema catalog is cached on the server                                                                   |
+| `LIZARD_CATALOG_CACHE_MAX_COLUMNS`      | `400000`  | columns kept in the in-memory catalog cache, across all connections                                                              |
+| `LIZARD_CATALOG_INTROSPECT_CONCURRENCY` | `8`       | connections read at once when building catalogs                                                                                  |
+| `LIZARD_CATALOG_INTROSPECT_TIMEOUT`     | `20000`   | longest reading one connection's schema may take                                                                                 |
+| `LIZARD_LAKE_TABLES_CACHE_TTL_SECONDS`  | `14400`   | how long a storage connection's discovered tables are cached (`60`–`2592000`); **Refresh** rebuilds                              |
+| `LIZARD_LAKE_SNAPSHOT_TTL_SECONDS`      | `3600`    | how long browse keeps reading the same Delta table version before picking up new commits (`10`–`86400`); **Refresh** reloads now |
+| `LIZARD_STORAGE_TIMEOUT`                | `120000`  | longest one storage operation (listing, download, test) may run (`1000`–`3600000`)                                               |
+| `LIZARD_FILE_CACHE_BUILD_TIMEOUT`       | `1800000` | longest building a file connection's DuckDB copy may take                                                                        |
 
 **Pages, pickers and the browser**
 
@@ -312,11 +331,11 @@ The defaults suit most installs. Every one of these can be changed the same way.
 
 Access in Lizard is by team: each team is granted connections (read, or read & write), and each member has a role on the team — **reader**, **editor** (can write where the team has write access) or **manager** (manages the team). Admins are simply the members of the built-in `admin` team. How people get into those teams depends on `LIZARD_AUTH_MODE`:
 
-| Mode       | Sign-in                                               | Team membership                                                                     |
-| ---------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `password` | Email + password; the first visitor creates the admin | Managed in Lizard, from each team's page                                            |
-| `sso`      | `/login` goes straight to the identity provider       | From the provider's `roles` claim, re-applied at every sign-in; read-only in Lizard |
-| `hybrid`   | Password form plus a **Continue with …** button       | SSO users from the provider; password users managed in Lizard                       |
+| Mode       | Sign-in                                                        | Team membership                                                                     |
+| ---------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `password` | Email + password; the admin comes from `LIZARD_ADMIN_PASSWORD` | Managed in Lizard, from each team's page                                            |
+| `sso`      | `/login` goes straight to the identity provider                | From the provider's `roles` claim, re-applied at every sign-in; read-only in Lizard |
+| `hybrid`   | Password form plus a **Continue with …** button                | SSO users from the provider; password users managed in Lizard                       |
 
 Sign-in validity depends on how the user signed in, in days: SSO sessions last `LIZARD_SSO_SESSION_TTL_DAYS` (default `1`) and password sessions last `LIZARD_PASSWORD_SESSION_TTL_DAYS` (default `30`).
 
@@ -420,7 +439,7 @@ Table discovery is cached per connection; refreshing the connection re-scans the
 
 | Value                                                     | Mode                                                                                                                                                                      |
 | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen)                                                                |
+| `memory://` (default)                                     | Embedded, in-memory — a private DuckDB per query, locked down (no local file access, configuration frozen); large queries spill to the system temp directory              |
 | `file:///var/lib/lizard/duckdb` or `file://./data/duckdb` | Embedded, but large queries **spill to disk** in that directory (`temp_directory`) instead of running out of memory; relative paths resolve against the working directory |
 | `http://:<token>@localhost:9494`                          | A **DuckDB server** (DuckDB ≥ 2.0, Quack protocol) over plain HTTP                                                                                                        |
 | `https://:<token>@duck.internal:9494`                     | The same over HTTPS                                                                                                                                                       |
@@ -435,6 +454,8 @@ With a server:
 - **Connection credentials stay attached on the server** between queries. Run it on a trusted host, bound to localhost or behind a TLS-terminating proxy, and don't give other DuckDB clients its token.
 - **Cancelling or timing out a query stops Lizard waiting, not the server** — the statement runs to completion there. Connecting and attaching are bounded by the same timeout, so an unresponsive server can't hold Lizard's federation slots.
 - **Stays in-process:** only queries that include a file connection, and file-connection browsing — their cache lives on Lizard's disk. Everything else uses the server, including parameterised queries (sent as `PREPARE` / `EXECUTE`, since the protocol doesn't carry driver-bound parameters).
+
+Every embedded DuckDB is capped at `LIZARD_DUCKDB_MEMORY_LIMIT` of memory and `LIZARD_DUCKDB_THREADS` threads, and spills to disk past that. File, storage and MongoDB-SQL connections each keep one DuckDB open while in use; at most `LIZARD_DUCKDB_MAX_INSTANCES` of each kind stay open, and the least recently used one closes to make room. Size memory as roughly `LIZARD_DUCKDB_MEMORY_LIMIT` × the number of those connections busy at once.
 
 To watch it work, run in the server's console after a federated query in Lizard:
 
@@ -454,6 +475,8 @@ Retention is therefore tiered, because the log holds two different things:
 - **Writes** (`create`, `update`, `delete`, `import`) plus **anything that errored** are the audit trail proper — who changed what. Human-driven, so a year of them costs on the order of 100MB. Default: **365 days**.
 
 A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window; whichever limit is stricter wins. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
+
+The audit tab shows the total number of matching entries and, with the `export` feature on, downloads everything that matches the current filters as CSV. Times are shown, filtered and exported in your timezone.
 
 Audit rows are **buffered and written in batches** — one multi-row `INSERT` per batch instead of a write inside every query request, which keeps metadata writes off the hot query path on either backend. Reads of the log flush first — including any batch already being written — so the audit tab never misses an action that just happened. The trade-off is that entries still in the buffer are lost when the process stops before its next flush; that window is bounded by `LIZARD_AUDIT_FLUSH_INTERVAL`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
 

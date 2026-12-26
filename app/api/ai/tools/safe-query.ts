@@ -1,15 +1,15 @@
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import type { DBClient } from "@/app/api/database/pool/pools-helper";
 import { getDialect } from "@/app/api/database/registry";
-import { quoteIdentifier } from "@/lib/utils";
+import { ident } from "@/lib/database/query";
 
-export function quoteTableIdent(engine: DbEngine, name: string): string {
-  return engine === "mysql" ? getDialect("mysql").quoteIdent(name) : quoteIdentifier(name);
+export function quoteTableIdent(engine: DBEngine, name: string): string {
+  return ident(name, engine === "mongo" ? "duckdb" : engine);
 }
 
 export async function runReadOnlyQuery(
   client: DBClient,
-  engine: DbEngine,
+  engine: DBEngine,
   sql: string,
   signal: AbortSignal,
 ): Promise<Awaited<ReturnType<DBClient["query"]>>> {

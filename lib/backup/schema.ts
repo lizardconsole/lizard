@@ -1,8 +1,18 @@
 import { DIALECT, statement } from "@/lib/metadata";
+import { ident } from "@/lib/database/query";
 
 export const MANIFEST_TABLE = "$manifest";
 
-const EXCLUDED_TABLES = new Set(["sessions", "kysely_migration", "kysely_migration_lock", "schema_migrations"]);
+const EXCLUDED_TABLES = new Set([
+  "sessions",
+  "kysely_migration",
+  "kysely_migration_lock",
+  "schema_migrations",
+  "user_prefs",
+  "user_conn_prefs",
+  "user_table_prefs",
+  "user_column_prefs",
+]);
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/;
 
 interface NameRow {
@@ -16,10 +26,6 @@ interface ForeignKeyRow {
 
 interface ParentRow {
   table: string;
-}
-
-export function quoteIdentifier(name: string): string {
-  return `"${name}"`;
 }
 
 export function isSafeIdentifier(name: string): boolean {
@@ -48,7 +54,7 @@ async function discoverForeignKeys(tables: string[]): Promise<ForeignKeyRow[]> {
   }
   const edges: ForeignKeyRow[] = [];
   for (const child of tables) {
-    const parents = await statement(`PRAGMA foreign_key_list(${quoteIdentifier(child)})`).all<ParentRow>();
+    const parents = await statement(`PRAGMA foreign_key_list(${ident(child, "postgres")})`).all<ParentRow>();
     for (const { table: parent } of parents) edges.push({ child, parent });
   }
   return edges;
@@ -68,7 +74,7 @@ export async function listTableColumns(tables: string[]): Promise<Map<string, Se
     return columns;
   }
   for (const table of tables) {
-    const rows = await statement(`PRAGMA table_info(${quoteIdentifier(table)})`).all<NameRow>();
+    const rows = await statement(`PRAGMA table_info(${ident(table, "postgres")})`).all<NameRow>();
     for (const { name } of rows) columns.get(table)?.add(name);
   }
   return columns;
@@ -103,8 +109,8 @@ export async function resetIdentitySequences(): Promise<void> {
   ).all<NameRow & { column: string }>();
   for (const { name, column } of columns) {
     if (!isSafeIdentifier(name) || !isSafeIdentifier(column)) continue;
-    const table = quoteIdentifier(name);
-    const col = quoteIdentifier(column);
+    const table = ident(name, "postgres");
+    const col = ident(column, "postgres");
     await statement(
       `SELECT setval(pg_get_serial_sequence('${table}', '${column}'), COALESCE((SELECT MAX(${col}) FROM ${table}), 1), (SELECT COUNT(*) > 0 FROM ${table}))`,
     ).get();

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { SingleFlight } from "@/lib/single-flight";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 
 describe("SingleFlight", () => {
   it("runs one execution for concurrent identical keys", async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { BlockSpec, DashboardOutline, DashboardPanelBrief, DashboardVariable } from "@/lib/types";
+import type { DashboardOutline, DashboardPanelBrief, DashboardVariable, PanelDraft } from "@/lib/types";
 
 const { parseDashboardOutline } = await import("@/app/api/ai/dashboard/plan-schema");
 const { dashboardExport, queuedDraft, readyPanels } = await import("@/app/(app)/dashboards/generate/draft-export");
@@ -9,11 +9,11 @@ function brief(title: string, extra: Partial<DashboardPanelBrief> = {}): Dashboa
   return { id: title, title, chartType: "bar", intent: `${title} per status.`, tables: ["orders"], w: 6, h: 6, ...extra };
 }
 
-function spec(title: string, sql: string): BlockSpec {
+function panel(title: string, sql: string): PanelDraft {
   return {
     title,
-    query: { target: "single", connections: ["orders_service"], sql, dialect: "postgres" },
-    view: { kind: "table" },
+    connections: ["orders_service"],
+    spec: { query: { target: "single", sql, dialect: "postgres" }, view: { kind: "table" } },
   };
 }
 
@@ -48,12 +48,13 @@ describe("dashboardExport", () => {
   it("saves only the panels that finished, laid out in order", () => {
     const briefs = [brief("A"), brief("B"), brief("C")];
     const drafts = briefs.map(queuedDraft);
-    drafts[0] = { ...drafts[0]!, status: "ok", spec: spec("A", "SELECT 1") };
-    drafts[2] = { ...drafts[2]!, status: "warning", spec: spec("C", "SELECT 3") };
-    expect(readyPanels(drafts).map((p) => p.spec.title)).toEqual(["A", "C"]);
+    drafts[0] = { ...drafts[0]!, status: "ok", panel: panel("A", "SELECT 1") };
+    drafts[2] = { ...drafts[2]!, status: "warning", panel: panel("C", "SELECT 3") };
+    expect(readyPanels(drafts).map((p) => p.panel.title)).toEqual(["A", "C"]);
 
     const exported = dashboardExport(outline([], briefs), drafts);
-    expect(exported.panels.map((p) => p.spec.title)).toEqual(["A", "C"]);
+    expect(exported.panels.map((p) => p.title)).toEqual(["A", "C"]);
+    expect(exported.panels[0]?.connections).toEqual(["orders_service"]);
     expect(exported.panels.map((p) => [p.x, p.y])).toEqual([
       [0, 0],
       [6, 0],
@@ -63,7 +64,7 @@ describe("dashboardExport", () => {
   it("keeps only the filters the saved panels use", () => {
     const briefs = [brief("A")];
     const drafts = [
-      { ...queuedDraft(briefs[0]!), status: "ok" as const, spec: spec("A", "SELECT * FROM orders WHERE status = '${status}'") },
+      { ...queuedDraft(briefs[0]!), status: "ok" as const, panel: panel("A", "SELECT * FROM orders WHERE status = '${status}'") },
     ];
     const exported = dashboardExport(outline([textVar("status"), textVar("unused")], briefs), drafts);
     expect(exported.variables.map((v) => v.name)).toEqual(["status"]);

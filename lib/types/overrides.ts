@@ -12,10 +12,10 @@ export interface VfkConstant {
 export interface VirtualFk {
   id: string;
   fromConnection: string;
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
   toConnection: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: VfkPair[];
   constants: VfkConstant[];
@@ -25,7 +25,7 @@ export interface VirtualFk {
 
 export interface TableOverride {
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   hidden: boolean;
   displayColumn: string | null;
@@ -45,7 +45,7 @@ export interface TableOverride {
 export interface ColumnOverride {
   id: string;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   column: string;
   label: string | null;
@@ -83,7 +83,7 @@ export interface ColumnOverridePatch {
 
 export interface ColumnOverridePatchInput {
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   column: string;
   patch: ColumnOverridePatch;

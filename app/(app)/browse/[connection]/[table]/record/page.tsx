@@ -9,7 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTableMeta, formatCell, type TableMeta, type ColumnMeta } from "@/components/browse/use-table-meta";
 import { invalidateRows, invalidateRecord, recordQueryKey } from "@/components/browse/data-queries";
 import { dataApiUrl } from "@/components/browse/data-api";
-import type { FkLabels } from "@/lib/types";
+import type { FkLabels, RelationEnd } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { RedactedValue } from "@/components/browse/redacted-value";
 import { NullValue } from "@/components/browse/null-value";
@@ -17,10 +17,9 @@ import { RecordComments } from "@/components/browse/record-comments";
 import { LinkedRecordsCard } from "@/components/browse/linked-records-card";
 import { ReferenceHoverPreview } from "@/components/browse/reference-hover-preview";
 import { DataGrid } from "@/components/browse/data-grid";
-import { JsonView, JsonSyntax } from "@/components/browse/json-view";
+import { JSONDocumentDialog } from "@/components/browse/json-document-dialog";
+import { isJSONDocument } from "@/components/browse/json-hover-preview";
 import { DocumentTree } from "@/components/browse/document-tree";
-import { CopyButton } from "@/components/copy-button";
-import { isContainer } from "@/components/browse/bson-value";
 import { MediaPreview, type MediaKind } from "@/components/browse/media-preview";
 import { ShadowDom } from "@/components/ui/shadow-dom";
 import {
@@ -35,7 +34,6 @@ import {
 } from "@/components/browse/hooks";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
-import { SAME_SCHEMA, isPattern, vfkDisplayColumn } from "@/lib/introspect/virtual-fk";
 import { Button } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
 import { Textarea } from "@/components/ui/textarea";
@@ -55,8 +53,6 @@ import { config } from "@/config/client";
 import { cn } from "@/lib/utils";
 import { useCopy } from "@/hooks/copy";
 import { usePermission } from "@/hooks/permission";
-import { resolveColumnOverrides } from "@/lib/introspect/overrides";
-import type { ColumnOverride } from "@/lib/types";
 import { ColumnSettingsDialog } from "@/components/browse/column-settings-dialog";
 import { parseCsvLine } from "@/lib/csv";
 import { useConnectionTableParams } from "../hooks";
@@ -76,11 +72,11 @@ const useExpandQuery = createQuerySchema({ expand: z.string().nullable().default
 
 interface ManyToManyRelation {
   connection: string;
-  junctionSchema: string | undefined;
+  junctionSchema: string | null;
   junctionTable: string;
   selfFkColumn: string;
   otherFkColumn: string;
-  otherSchema: string | undefined;
+  otherSchema: string | null;
   otherTable: string;
 }
 
@@ -187,17 +183,6 @@ function CopyValueButton({ text }: CopyValueButtonProps) {
   );
 }
 
-function parseJsonFieldValue(value: unknown): unknown {
-  if (typeof value === "string" && value.trim() !== "") {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return value;
-    }
-  }
-  return value;
-}
-
 interface JsonExpandButtonProps {
   cm: TableMeta["columns"][number];
   value: unknown;
@@ -205,9 +190,6 @@ interface JsonExpandButtonProps {
 
 function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
   const [open, setOpen] = useState(false);
-  const [raw, setRaw] = useState(false);
-  const parsed = parseJsonFieldValue(value);
-  const pretty = JSON.stringify(parsed, null, 2);
   return (
     <>
       <button
@@ -218,36 +200,7 @@ function JsonExpandButton({ cm, value }: JsonExpandButtonProps) {
       >
         <Maximize2 className="size-3" />
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent resizable width="min(90vw, 1100px)" height="min(60vh, 640px)" className="flex flex-col gap-0 rounded-xl bg-card">
-          <div className="flex items-center gap-2 mb-4 pr-6">
-            <DialogTitle className="text-[16px] font-semibold">{cm.label}</DialogTitle>
-            <span className="tag code" style={{ fontSize: 10 }}>
-              json
-            </span>
-            <span className="flex-1" />
-            <ButtonGroup>
-              <CopyButton text={pretty} />
-              <Button variant="secondary" size="sm" onClick={() => setRaw((r) => !r)}>
-                {raw ? "Show structured" : "Show raw JSON"}
-              </Button>
-            </ButtonGroup>
-          </div>
-          <div className="flex-1 min-h-0 overflow-auto scrollbar-thin pr-1 text-[13.5px]">
-            {raw ? (
-              <pre className="code text-[12px] whitespace-pre-wrap text-foreground">
-                <JsonSyntax text={pretty} />
-              </pre>
-            ) : isContainer(parsed, false) ? (
-              <div className="font-mono text-[12.5px]">
-                <DocumentTree value={parsed} expandAll />
-              </div>
-            ) : (
-              <JsonView value={parsed} />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <JSONDocumentDialog title={cm.label} value={value} open={open} onOpenChange={setOpen} />
     </>
   );
 }
@@ -275,7 +228,7 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     );
   }
 
-  const f = formatCell(value, cm.widget, cm.optionLabels);
+  const f = formatCell(value, cm.widget, cm.options);
   const fullText = typeof value === "string" ? value : f.text;
 
   if (label && cm.ref) {
@@ -295,11 +248,10 @@ function FieldValue({ cm, value, label, isMedia, wide, emphasize }: FieldValuePr
     return <NullValue className="text-[13px]" />;
   }
 
-  if (cm.widget === "json") {
-    const parsed = parseJsonFieldValue(value);
+  if (isJSONDocument(value)) {
     return (
       <div className="max-h-56 overflow-auto scrollbar-thin font-mono text-[12.5px]">
-        {isContainer(parsed, false) ? <DocumentTree value={parsed} expandAll={false} /> : <JsonView value={parsed} />}
+        <DocumentTree value={value} expandAll={false} />
       </div>
     );
   }
@@ -375,7 +327,7 @@ function isMediaValue(cm: ColumnMeta, value: unknown): boolean {
 function isWideField(cm: ColumnMeta, value: unknown): boolean {
   if (WIDE_WIDGETS.has(cm.widget)) return true;
   if (value == null || typeof value === "boolean") return false;
-  const f = formatCell(value, cm.widget, cm.optionLabels);
+  const f = formatCell(value, cm.widget, cm.options);
   return !f.icon && f.text.length > WIDE_TEXT_LENGTH;
 }
 
@@ -419,9 +371,9 @@ function Field({ cm, row, fkLabels, isKey, onSettings }: FieldProps) {
             key
           </span>
         )}
-        {(copyText || cm.widget === "json" || onSettings) && (
+        {(copyText || isJSONDocument(value) || onSettings) && (
           <span className="ml-auto flex items-center gap-0.5">
-            {cm.widget === "json" && value != null && <JsonExpandButton cm={cm} value={value} />}
+            {isJSONDocument(value) && <JsonExpandButton cm={cm} value={value} />}
             {copyText && <CopyValueButton text={copyText} />}
             {onSettings && (
               <button
@@ -445,13 +397,13 @@ interface FieldListProps {
   meta: TableMeta;
   row: Record<string, unknown>;
   fkLabels: FkLabels;
-  columnOverrides?: ColumnOverride[] | undefined;
+  configurable?: boolean;
 }
 
-function FieldList({ meta, row, fkLabels, columnOverrides }: FieldListProps) {
+function FieldList({ meta, row, fkLabels, configurable: allowSettings = false }: FieldListProps) {
   const permission = usePermission();
   const [settingsFor, setSettingsFor] = useState<ColumnMeta | null>(null);
-  const configurable = !!columnOverrides && permission.canManage;
+  const configurable = allowSettings && permission.canManage;
   const cols = meta.columns.filter((c) => !c.hidden && c.widget !== "html");
   const keyNames = new Set([meta.displayColumn, ...effectiveKey(meta.table)].filter(Boolean) as string[]);
   const ordered = cols.toSorted((a, b) => Number(keyNames.has(b.col.name)) - Number(keyNames.has(a.col.name)));
@@ -467,14 +419,7 @@ function FieldList({ meta, row, fkLabels, columnOverrides }: FieldListProps) {
           onSettings={configurable ? () => setSettingsFor(cm) : undefined}
         />
       ))}
-      {settingsFor && (
-        <ColumnSettingsDialog
-          meta={meta}
-          column={settingsFor}
-          override={columnOverrides?.find((o) => o.column === settingsFor.col.name)}
-          onClose={() => setSettingsFor(null)}
-        />
-      )}
+      {settingsFor && <ColumnSettingsDialog meta={meta} column={settingsFor} onClose={() => setSettingsFor(null)} />}
     </div>
   );
 }
@@ -789,7 +734,6 @@ function RecordView() {
     connection: params.connection,
     connectionId: meta?.connectionId,
     schema,
-    ...(meta?.resolvedSchema !== undefined && { resolvedSchema: meta.resolvedSchema }),
     table: params.table,
     pk,
     enabled: !!meta && Object.keys(pk).length > 0,
@@ -819,7 +763,7 @@ function RecordView() {
           connection: params.connection,
           table: params.table,
           path: "row",
-          schema: meta?.schema,
+          schema,
           params: {
             pk: JSON.stringify(pk),
           },
@@ -836,60 +780,44 @@ function RecordView() {
         hasMany: [] as HasManyRelation[],
         manyToMany: [] as ManyToManyRelation[],
       };
-    const concreteSchema = meta.resolvedSchema;
-    const currentSchema = meta.schema;
+    const isThisTable = (end: RelationEnd) =>
+      end.connectionId === meta.connectionId && end.schema === meta.schema && end.table === params.table;
+    const sameTable = (a: RelationEnd, b: RelationEnd) => a.connectionId === b.connectionId && a.schema === b.schema && a.table === b.table;
 
     const belongsTo = meta.columns.filter((c) => c.ref).map((c) => ({ title: c.label, column: c.col.name, target: c.ref! }));
     const manyToMany: ManyToManyRelation[] = [];
     const hasMany: HasManyRelation[] = [];
-    if (schemaMeta?.tables) {
-      for (const t of schemaMeta.tables) {
-        for (const fk of t.foreignKeys) {
-          if (
-            fk.referencedSchema === concreteSchema &&
-            fk.referencedTable === params.table &&
-            fk.columns.length === 1 &&
-            !(t.name === params.table)
-          ) {
-            hasMany.push({
-              connection: params.connection,
-              schema: currentSchema,
-              table: t.name,
-              fkColumn: fk.columns[0]!,
-            });
-            const otherFk = t.foreignKeys.find(
-              (f) => f !== fk && f.columns.length === 1 && !(f.referencedSchema === concreteSchema && f.referencedTable === params.table),
-            );
-            if (otherFk) {
-              manyToMany.push({
-                connection: params.connection,
-                junctionSchema: currentSchema,
-                junctionTable: t.name,
-                selfFkColumn: fk.columns[0]!,
-                otherFkColumn: otherFk.columns[0]!,
-                otherSchema: currentSchema,
-                otherTable: otherFk.referencedTable,
-              });
-            }
-          }
-        }
-      }
-    }
-    const thisConnectionId = meta.connectionId;
-    for (const v of schemaMeta.virtualFks) {
-      if (v.toConnection !== thisConnectionId || v.toTable !== params.table) continue;
-      const targetSchemaMatches = v.toSchema === SAME_SCHEMA || v.toSchema === concreteSchema;
-      if (!targetSchemaMatches) continue;
-      const fromSchema = v.toSchema === SAME_SCHEMA ? concreteSchema : v.fromSchema;
-      const fkColumn = vfkDisplayColumn(v);
-      if (!fkColumn || isPattern(fromSchema) || isPattern(v.fromTable)) continue;
+    for (const r of schemaMeta.relations) {
+      if (!isThisTable(r.to) || isThisTable(r.from)) continue;
+      const fkColumn = r.from.columns[0];
+      const fromConnection = meta.connectionNames.get(r.from.connectionId);
+      if (!fkColumn || !fromConnection || (r.from.columns.length > 1 && r.virtualId === null)) continue;
       hasMany.push({
-        connection: v.fromConnectionName,
-        schema: v.fromHasSchemas ? fromSchema : undefined,
-        table: v.fromTable,
+        connection: fromConnection,
+        schema: r.from.schema,
+        table: r.from.table,
         fkColumn,
-        sourceConstants: v.constants.filter((c) => c.side === "source"),
+        sourceConstants: r.constants.filter((c) => c.side === "source"),
       });
+      const other = schemaMeta.relations.find(
+        (o) =>
+          o !== r &&
+          sameTable(o.from, r.from) &&
+          o.from.columns.length === 1 &&
+          o.to.connectionId === r.from.connectionId &&
+          !isThisTable(o.to),
+      );
+      if (other) {
+        manyToMany.push({
+          connection: fromConnection,
+          junctionSchema: r.from.schema,
+          junctionTable: r.from.table,
+          selfFkColumn: fkColumn,
+          otherFkColumn: other.from.columns[0]!,
+          otherSchema: other.to.schema,
+          otherTable: other.to.table,
+        });
+      }
     }
     return { belongsTo, hasMany, manyToMany };
   }, [meta, schemaMeta, params]);
@@ -999,17 +927,7 @@ function RecordView() {
                   : []
               }
             >
-              <FieldList
-                meta={meta}
-                row={row}
-                fkLabels={data!.fkLabels}
-                columnOverrides={resolveColumnOverrides(
-                  schemaMeta.columnOverrides,
-                  meta.connectionId,
-                  meta.resolvedSchema,
-                  meta.table.name,
-                )}
-              />
+              <FieldList meta={meta} row={row} fkLabels={data!.fkLabels} configurable />
             </RelatedCard>
           </div>
 
@@ -1040,7 +958,7 @@ function RecordView() {
 
           {Object.keys(pk).length > 0 && (
             <div className="sm:col-span-2">
-              <RecordComments connectionId={meta.connectionId} schema={meta.resolvedSchema} table={params.table} pk={pk} />
+              <RecordComments connectionId={meta.connectionId} schema={meta.schema} table={params.table} pk={pk} />
             </div>
           )}
         </div>

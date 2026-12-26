@@ -65,7 +65,7 @@ export function CardFields({ meta, row, excludeColumns = [] }: CardFieldsProps) 
     <div className="space-y-0.5 mt-1">
       {cols.map((cm) => {
         const v = row[cm.col.name];
-        const f = cm.redacted ? null : formatCell(v, cm.widget, cm.optionLabels);
+        const f = cm.redacted ? null : formatCell(v, cm.widget, cm.options);
         return (
           <div key={cm.col.name} className="flex gap-2 text-[12px] min-w-0">
             <span className="shrink-0 text-muted-foreground-faint">{cm.label}</span>

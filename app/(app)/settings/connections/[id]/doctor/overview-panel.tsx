@@ -1,14 +1,15 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import type { DoctorScope, DoctorTableFinding, SchemaDetail } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
+import type { DoctorScope, DoctorTableFinding, CatalogResponse } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { SettingsPanel } from "./settings-panel";
 
 export interface OverviewPanelProps {
   scope: DoctorScope | null;
-  schemaMeta: SchemaDetail | undefined;
+  schemaMeta: CatalogResponse | undefined;
   findings: DoctorTableFinding[];
   onViewLabels(): void;
 }
@@ -29,6 +30,7 @@ function StatCard({ label, children }: StatCardProps) {
 
 export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: OverviewPanelProps) {
   const tables = schemaMeta?.tables ?? [];
+  const schemaName = schemaMeta?.schema ?? null;
   return (
     <>
       <SettingsPanel
@@ -67,22 +69,19 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
 
           <div className="max-h-120 overflow-y-auto scrollbar-thin divide-y divide-border/40 rounded-lg border border-border bg-card">
             {tables.map((tbl) => {
-              const override = schemaMeta?.tableOverrides?.find((o) => o.table === tbl.name);
-              const finding = findings.find((f) => f.table === tbl.name && f.schema === tbl.schema);
+              const finding = findings.find((f) => f.table === tbl.name && f.schema === schemaName);
               return (
-                <div key={`${tbl.schema}.${tbl.name}`} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/40">
+                <div key={tbl.name} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-muted/40">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium text-[13.5px]">{override?.label || finding?.label || tbl.name}</span>
-                      <span className="text-[12px] font-mono text-muted-foreground">
-                        {tbl.schema}.{tbl.name}
-                      </span>
+                      <span className="font-medium text-[13.5px]">{tbl.label || finding?.label || tbl.name}</span>
+                      <span className="text-[12px] font-mono text-muted-foreground">{qualifiedName(schemaName, tbl.name)}</span>
                       {tbl.kind === "view" && (
                         <Badge variant="outline" className="text-[10px] py-0">
                           view
                         </Badge>
                       )}
-                      {override?.label && (
+                      {tbl.label && (
                         <Badge
                           variant="secondary"
                           className="text-[10px] py-0 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
@@ -90,12 +89,12 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
                           Labelled
                         </Badge>
                       )}
-                      {!override?.label && finding?.label && (
+                      {!tbl.label && finding?.label && (
                         <Badge variant="secondary" className="text-[10px] py-0 bg-primary/10 text-primary border-primary/20">
                           AI proposed: {finding.label}
                         </Badge>
                       )}
-                      {!override?.label && !finding?.label && (
+                      {!tbl.label && !finding?.label && (
                         <Badge variant="secondary" className="text-[10px] py-0 text-muted-foreground">
                           Unlabelled
                         </Badge>

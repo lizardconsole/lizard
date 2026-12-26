@@ -12,7 +12,6 @@ export interface ConversationTurn {
   question: string;
   plan?: AiQueryPlan | undefined;
   trace?: TraceStep[] | undefined;
-  dbml?: string | undefined;
 }
 
 export interface ConversationSummary {

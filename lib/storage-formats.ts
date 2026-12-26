@@ -8,6 +8,8 @@ export interface LakeTableFormat {
   logFiles: string;
   duckdbExtension: string;
   scan: string;
+  attachType: string | null;
+  pinSnapshot: boolean;
   setup: string[];
 }
 
@@ -31,6 +33,8 @@ export const STORAGE_FORMATS: Record<StorageFormatId, StorageFormat> = {
       logFiles: "*",
       duckdbExtension: "delta",
       scan: "delta_scan",
+      attachType: "delta",
+      pinSnapshot: true,
       setup: [],
     },
   },
@@ -45,6 +49,8 @@ export const STORAGE_FORMATS: Record<StorageFormatId, StorageFormat> = {
       logFiles: "*.metadata.json",
       duckdbExtension: "iceberg",
       scan: "iceberg_scan",
+      attachType: null,
+      pinSnapshot: false,
       setup: ["SET GLOBAL unsafe_enable_version_guessing = true"],
     },
   },

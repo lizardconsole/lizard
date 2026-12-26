@@ -1,12 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { ObjectId } from "mongodb";
-import type { Catalog, ConnectionCatalog, DbEngine, TableInfo } from "@/lib/types";
+import type { Catalog, ConnectionCatalog, DBEngine, SchemaTable } from "@/lib/types";
 import { collectionFieldColumns, collectionFieldTable } from "@/app/api/database/mongo/field-tree";
 import { resolveForcedConnection } from "@/app/api/ai/agent";
 import { isMongoScope } from "@/app/api/ai/mongo";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { systemPrompt } from "@/app/api/ai/prompts";
-import { connectionToDbml } from "@/lib/introspect/dbml";
+import { connectionToDBML } from "@/lib/introspect/dbml";
 import type { Skeleton } from "@/app/api/ai/skeleton";
 
 const docs = [
@@ -26,9 +26,9 @@ function names(depth: number): string[] {
   return collectionFieldColumns(docs, depth).map((c) => c.name);
 }
 
-function collection(name: string): TableInfo {
+function collection(name: string): SchemaTable {
   return {
-    schema: "shop",
+    schema: null,
     name,
     kind: "table",
     comment: null,
@@ -43,7 +43,7 @@ function collection(name: string): TableInfo {
   };
 }
 
-function conn(name: string, engine: DbEngine): ConnectionCatalog {
+function conn(name: string, engine: DBEngine): ConnectionCatalog {
   return {
     connectionId: `${name}-id`,
     connectionName: name,
@@ -84,7 +84,7 @@ describe("collectionFieldColumns", () => {
   });
 
   it("renders as DBML like any other table", () => {
-    const dbml = connectionToDbml(conn("shop", "mongo"), [collectionFieldTable(collection("orders"), docs, 2)]);
+    const dbml = connectionToDBML(conn("shop", "mongo"), { tables: [collectionFieldTable(collection("orders"), docs, 2)] });
     expect(dbml).toContain('"customer.address" object');
     expect(dbml).toContain('"items[].sku" string');
   });

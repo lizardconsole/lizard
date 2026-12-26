@@ -113,7 +113,7 @@ interface RunPlanningAgentOptions<TPlan> {
   schemas: string[] | undefined;
   maxExplorationSteps: number;
   temperature: number | undefined;
-  prepareSql?: PrepareSql;
+  prepareSQL?: PrepareSQL;
 }
 
 export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
@@ -130,7 +130,7 @@ export function countScopeTables(catalog: Catalog, scope: string[]): number {
     .reduce((acc, c) => acc + (c.schemas?.reduce((sAcc, s) => sAcc + (s.tables?.length ?? 0), 0) ?? 0), 0);
 }
 
-export function toolDbmlOutput(toolName: string, output: unknown): string | undefined {
+export function toolDBMLOutput(toolName: string, output: unknown): string | undefined {
   return (toolName === "describe_table" || toolName === "get_relations") && typeof output === "string" ? output : undefined;
 }
 
@@ -168,13 +168,13 @@ interface ValidationResult {
   error?: string;
 }
 
-export type PrepareSql = (sql: string, dialect: QueryDialect) => string;
+export type PrepareSQL = (sql: string, dialect: QueryDialect) => string;
 
 interface SpeculativelyValidateOptions {
   signal: AbortSignal;
   actor: string | undefined;
   catalog: Catalog;
-  prepareSql: PrepareSql | undefined;
+  prepareSQL: PrepareSQL | undefined;
 }
 
 interface EmptyResultHintsOptions {
@@ -195,11 +195,11 @@ async function emptyResultHints(plan: BasePlan, sql: string, { catalog, signal }
 
 async function speculativelyValidate(
   plan: BasePlan,
-  { signal, actor, catalog, prepareSql }: SpeculativelyValidateOptions,
+  { signal, actor, catalog, prepareSQL }: SpeculativelyValidateOptions,
 ): Promise<ValidationResult> {
   try {
     const trimmed = plan.sql.trim().replace(/;+$/, "");
-    const rawSql = prepareSql ? prepareSql(trimmed, plan.dialect) : trimmed;
+    const rawSql = prepareSQL ? prepareSQL(trimmed, plan.dialect) : trimmed;
     const filledByVariables = rawSql !== trimmed;
     const request = { target: plan.target, connections: plan.connections, sql: rawSql, dialect: plan.dialect, maxRows: 1 };
     const explained = await explainGuardedQuery(request, { signal });
@@ -254,7 +254,7 @@ export interface HealPlanOptions<TPlan> {
   actor: string | undefined;
   forcedConnection: ForcedConnection | null;
   onDemandCatalog: OnDemandCatalog;
-  prepareSql?: PrepareSql | undefined;
+  prepareSQL?: PrepareSQL | undefined;
 }
 
 export async function* healPlan<TPlan extends BasePlan>(
@@ -274,14 +274,14 @@ export async function* healPlan<TPlan extends BasePlan>(
     actor,
     forcedConnection,
     onDemandCatalog,
-    prepareSql,
+    prepareSQL,
   } = opts;
 
   const maxRetries = Math.min(LLM_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
     await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
-    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog, prepareSql });
+    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog, prepareSQL });
     if (validation.ok) {
       yield {
         type: "tool_result",
@@ -410,7 +410,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     schemas,
     maxExplorationSteps,
     temperature,
-    prepareSql,
+    prepareSQL,
   } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
@@ -439,9 +439,9 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     }),
   };
 
-  const initialDbml = skeleton.text;
-  if (initialDbml) {
-    yield { type: "dbml", dbml: initialDbml };
+  const initialDBML = skeleton.text;
+  if (initialDBML) {
+    yield { type: "dbml", dbml: initialDBML };
   }
 
   const tableCount = countScopeTables(catalog, rawScope);
@@ -461,7 +461,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
       savedExamples: examples || undefined,
       today,
     },
-    dbml: initialDbml || undefined,
+    dbml: initialDBML || undefined,
   };
 
   yield { type: "phase", phase: "exploring" };
@@ -506,7 +506,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
         name: res.toolName,
         summary: explorationToolSummary(res.toolName, res.output),
         output: res.output,
-        dbml: toolDbmlOutput(res.toolName, res.output),
+        dbml: toolDBMLOutput(res.toolName, res.output),
       };
     }
   }
@@ -550,7 +550,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     actor,
     forcedConnection,
     onDemandCatalog,
-    prepareSql,
+    prepareSQL,
   });
 
   if (forcedConnection) {

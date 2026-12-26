@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { LRUCache } from "lru-cache";
-import { supportsSchemas } from "@/lib/connection-files";
-import { type AbortOptions, type ConnectionCatalog, type ConnectionConfig, type TableInfo } from "@/lib/types";
+import { type AbortOptions, type ConnectionCatalog, type ConnectionConfig, type SchemaTable } from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
@@ -10,12 +9,12 @@ import { range } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
-import { withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 import { requestTimezone } from "@/lib/timezone";
 
 export interface GlobalSearchHit {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   matchedColumn: string;
   value: string;
@@ -35,8 +34,7 @@ const CONCURRENCY = 8;
 
 interface SearchTarget {
   conn: ConnectionConfig;
-  schemaName: string | undefined;
-  table: TableInfo;
+  table: SchemaTable;
   enumSets: EnumSets;
 }
 
@@ -63,12 +61,11 @@ async function resolveSearchTargets(connections: ConnectionCatalog[]): Promise<S
     const conn = await getConnection(cc.connectionId);
     if (!conn) continue;
     const overrides = await listTableOverridesForConnection(cc.connectionId);
-    const hasSchemas = supportsSchemas(conn);
     for (const schema of cc.schemas) {
       for (const table of schema.tables) {
         const ov = resolveTableOverride(overrides, cc.connectionId, schema.name, table.name);
         if (ov?.searchable === false) continue;
-        targets.push({ conn, schemaName: hasSchemas ? schema.name : undefined, table, enumSets: buildEnumSets(table) });
+        targets.push({ conn, table: { ...table, schema: schema.name }, enumSets: buildEnumSets(table) });
       }
     }
   }
@@ -84,8 +81,7 @@ export async function createSearchSession(connections: ConnectionCatalog[]): Pro
 
 async function searchOneTable(
   conn: ConnectionConfig,
-  schemaName: string | undefined,
-  table: TableInfo,
+  table: SchemaTable,
   term: string,
   enumSets: EnumSets,
   opts: AbortOptions,
@@ -99,7 +95,7 @@ async function searchOneTable(
   if (conn.engine === "mongo") {
     const { searchOneMongoCollection } = await import("@/app/api/database/mongo/search");
     const hits = await searchOneMongoCollection(conn, table, key, target, term, PER_TABLE_LIMIT);
-    return hits.map((h) => ({ connection: conn.name, schema: schemaName, table: table.name, ...h }));
+    return hits.map((h) => ({ connection: conn.name, schema: table.schema, table: table.name, ...h }));
   }
 
   const dialect = getDialect(conn.engine);
@@ -107,7 +103,7 @@ async function searchOneTable(
   const whereSql = buildMatchClause(target, term, values, dialect);
   const fqtn = dialect.tableRef(conn.name, table.schema, table.name);
   const selectCols = [...new Set([...key, ...target.columns.map((c) => c.col.name)])];
-  const sql = `SELECT ${selectCols.map((c) => dialect.quoteIdent(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
+  const sql = `SELECT ${selectCols.map((c) => dialect.ident(c)).join(", ")} FROM ${fqtn} WHERE ${whereSql} LIMIT ${PER_TABLE_LIMIT}`;
 
   using client = await getClient(conn, "read", await requestTimezone(), opts);
   const res = await client.query(sql, values, opts);
@@ -120,7 +116,7 @@ async function searchOneTable(
       "";
     return {
       connection: conn.name,
-      schema: schemaName,
+      schema: table.schema,
       table: table.name,
       matchedColumn,
       value: String(row[matchedColumn] ?? ""),
@@ -149,7 +145,7 @@ async function runWithBudget<T>(
       if (!task) continue;
       const remaining = deadline - Date.now();
       try {
-        results.push(...(await withTimeout(task(), remaining, "search timeout", { signal })));
+        results.push(...(await timeout(task(), remaining, { signal })));
       } catch {
         skipped++;
       }
@@ -168,7 +164,7 @@ export async function runGlobalSearch(
 ): Promise<GlobalSearchResult> {
   const deadline = Date.now() + budgetMs;
   const targets = (sessionId ? sessions.get(sessionId) : undefined) ?? (await resolveSearchTargets(connections));
-  const tasks = targets.map((t) => () => searchOneTable(t.conn, t.schemaName, t.table, term, t.enumSets, { signal }));
+  const tasks = targets.map((t) => () => searchOneTable(t.conn, t.table, term, t.enumSets, { signal }));
 
   const { results, skipped } = await runWithBudget(tasks, CONCURRENCY, deadline, signal);
   return {

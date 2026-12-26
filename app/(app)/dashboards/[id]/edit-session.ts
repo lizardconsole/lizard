@@ -1,5 +1,5 @@
 import type { DashboardVariable } from "@/lib/types";
-import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date";
 
 function variableCurrentValue(v: DashboardVariable): unknown {
   if (v.type === "daterange") return { from: v.from, to: v.to, includeTime: v.includeTime };
@@ -7,23 +7,18 @@ function variableCurrentValue(v: DashboardVariable): unknown {
   return v.value;
 }
 
-function editedVariable(dv: DashboardVariable, live: DashboardVariable[], autofilled: ReadonlySet<string>): DashboardVariable | null {
-  if (autofilled.has(dv.name)) return null;
+function editedVariable(dv: DashboardVariable, live: DashboardVariable[]): DashboardVariable | null {
   const liveVar = live.find((v) => v.name === dv.name);
   if (!liveVar || JSON.stringify(variableCurrentValue(liveVar)) === JSON.stringify(variableCurrentValue(dv))) return null;
   return liveVar;
 }
 
-export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[], autofilled: ReadonlySet<string>): boolean {
-  return saved.some((dv) => editedVariable(dv, live, autofilled) !== null);
+export function variablesChanged(saved: DashboardVariable[], live: DashboardVariable[]): boolean {
+  return saved.some((dv) => editedVariable(dv, live) !== null);
 }
 
-export function variablesToPersist(
-  saved: DashboardVariable[],
-  live: DashboardVariable[],
-  autofilled: ReadonlySet<string>,
-): DashboardVariable[] {
-  return saved.map((dv) => editedVariable(dv, live, autofilled) ?? dv);
+export function variablesToPersist(saved: DashboardVariable[], live: DashboardVariable[]): DashboardVariable[] {
+  return saved.map((dv) => editedVariable(dv, live) ?? dv);
 }
 
 export function detectDatetimeDefaultChange(

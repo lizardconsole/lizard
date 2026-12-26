@@ -3,7 +3,7 @@
 import { request } from "@/lib/request";
 import { toast } from "sonner";
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { Dashboard, DashboardListFilter, DashboardSummary } from "@/lib/types";
+import type { Dashboard, DashboardListFilter, DashboardSort, DashboardSummary } from "@/lib/types";
 import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
 import { usePref } from "@/hooks/pref";
 import { search } from "@/lib/query-string";
@@ -16,8 +16,8 @@ export function useDashboardsFilterPref() {
 }
 
 export function useDashboardsHref(): string {
-  const [{ owner, audience }] = useDashboardsFilterPref();
-  return `/dashboards${search({ owner, audience })}`;
+  const [{ owner, audience, connection }] = useDashboardsFilterPref();
+  return `/dashboards${search({ owner, audience, connection })}`;
 }
 
 export interface UseDashboardsOptions {
@@ -26,6 +26,8 @@ export interface UseDashboardsOptions {
   tags?: string[];
   owner?: string;
   audience?: string;
+  connection?: string;
+  sort?: DashboardSort;
   limit?: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -37,9 +39,20 @@ export interface DashboardsPage {
 }
 
 export function useDashboards(options?: UseDashboardsOptions) {
-  const { enabled, q = "", tags = [], owner = "", audience = "", limit, offset = 0, pinnedOnly = false } = options ?? {};
+  const {
+    enabled,
+    q = "",
+    tags = [],
+    owner = "",
+    audience = "",
+    connection = "",
+    sort,
+    limit,
+    offset = 0,
+    pinnedOnly = false,
+  } = options ?? {};
   return useQuery<DashboardsPage>({
-    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner, audience),
+    queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner, audience, connection, sort),
     queryFn: ({ signal }) =>
       request.page<DashboardSummary>("/api/dashboards", {
         params: {
@@ -47,6 +60,8 @@ export function useDashboards(options?: UseDashboardsOptions) {
           tags: tags.length ? tags : undefined,
           owner: owner || undefined,
           audience: audience || undefined,
+          connection: connection || undefined,
+          sort,
           limit,
           offset: offset || undefined,
           pinned: pinnedOnly ? "1" : undefined,

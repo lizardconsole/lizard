@@ -4,6 +4,7 @@ import { LLM_MAX_SCOPE_CONNECTIONS, LLM_DEFAULT_TEMPERATURE } from "@/config";
 import type { AiDashboardOutlineEvent } from "@/lib/types";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
+import { connectionNames } from "@/lib/metadata/dashboard";
 import { planDashboardOutline } from "./outline";
 
 const bodySchema = z
@@ -27,7 +28,7 @@ export const maxDuration = 120;
 async function* runOutline(body: z.infer<typeof bodySchema>, actor: string, signal: AbortSignal): AsyncGenerator<AiDashboardOutlineEvent> {
   const outline = yield* planDashboardOutline({
     prompt: body.prompt,
-    scope: body.connections,
+    scope: await connectionNames(body.connections),
     schemas: body.schemas,
     wantsDateRange: body.wantsDateRange,
     temperature: body.temperature,

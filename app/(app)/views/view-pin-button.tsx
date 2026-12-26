@@ -18,7 +18,9 @@ export function ViewPinButton({ view, variant = "ghost", size = "icon-xs" }: Vie
   const { mutate, isPending } = useMutation({
     mutationFn: (pinned: boolean) => request.patch(`/api/explore/views/${view.id}/pin`, { pinned }),
     onMutate: (pinned) => {
-      qc.setQueryData<ExploreView[]>(useExploreViews.key, (old) => old?.map((v) => (v.id === view.id ? { ...v, pinned } : v)));
+      qc.setQueriesData<ExploreView[]>({ queryKey: useExploreViews.key() }, (old) =>
+        old?.map((v) => (v.id === view.id ? { ...v, pinned } : v)),
+      );
       qc.setQueryData<ExploreView>(useExploreViews.itemKey(view.id), (old) => (old ? { ...old, pinned } : old));
     },
     onSettled: () => useExploreViews.invalidate(qc),

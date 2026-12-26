@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Copy, Download, Eye, EyeOff, Tag, Tags } from "lucide-react";
 import { useTableMeta } from "@/components/browse/use-table-meta";
 import { SCHEMA_TABS } from "@/components/browse/schema-tabs";
-import { schemaHref } from "@/components/browse/hooks";
+import { schemaHref, useTableOverrides } from "@/components/browse/hooks";
 import { saveOverride } from "@/components/browse/save-override";
 import { ExportDialog } from "@/components/export-dialog";
 import { config } from "@/config/client";
@@ -24,10 +24,11 @@ import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
+import { qualifiedName } from "@/lib/utils";
 
 function withOverridePatch(
   connectionId: string,
-  schema: string,
+  schema: string | null,
   table: string,
   current: TableOverride | null,
   patch: Partial<TableOverride>,
@@ -52,19 +53,18 @@ function withOverridePatch(
 interface TableMenuProps {
   connectionId: string;
   connection: string;
-  schemaName: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   isView: boolean;
-  override: TableOverride | null;
   onSaved(): void;
 }
 
-export function TableMenu({ connectionId, connection, schemaName, schema, table, isView, override, onSaved }: TableMenuProps) {
+export function TableMenu({ connectionId, connection, schema, table, isView, onSaved }: TableMenuProps) {
   const target = { connection, schema, table };
-  const qualified = schema ? `${schema}.${table}` : table;
+  const qualified = qualifiedName(schema, table);
 
-  const { meta, error: metaError } = useTableMeta(connection, schemaName, table);
+  const { meta, error: metaError } = useTableMeta(connection, schema, table);
+  const { table: override, loaded } = useTableOverrides(meta);
 
   const [current, setCurrent] = useState(override);
   useEffect(() => setCurrent(override), [override]);
@@ -77,7 +77,7 @@ export function TableMenu({ connectionId, connection, schemaName, schema, table,
   const [exporting, setExporting] = useState(false);
 
   const save = async (patch: Partial<TableOverride>): Promise<boolean> => {
-    const next = withOverridePatch(connectionId, schemaName, table, current, patch);
+    const next = withOverridePatch(connectionId, schema, table, current, patch);
     try {
       await saveOverride({ kind: "table", ...next });
       setCurrent(next);
@@ -140,13 +140,13 @@ export function TableMenu({ connectionId, connection, schemaName, schema, table,
         </DropdownMenuItem>
 
         <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={openLabelEditor}>
+        <DropdownMenuItem disabled={!loaded} onClick={openLabelEditor}>
           <Tag className="size-3.5" /> {current?.label ? "Edit label" : "Add label"}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={openTagsEditor}>
+        <DropdownMenuItem disabled={!loaded} onClick={openTagsEditor}>
           <Tags className="size-3.5" /> {current?.tags?.length ? "Edit tags" : "Add tags"}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={toggleHidden}>
+        <DropdownMenuItem disabled={!loaded} onClick={toggleHidden}>
           {current?.hidden ? (
             <>
               <Eye className="size-3.5" /> Show

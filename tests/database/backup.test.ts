@@ -74,13 +74,10 @@ function connection(name: string): ConnectionInput {
   };
 }
 
-function panelSpec(title: string, conn: string): BlockSpec {
-  return {
-    title,
-    query: { target: "single", connections: [conn], sql: "SELECT 1", dialect: "postgres" },
-    view: { kind: "table" },
-  };
-}
+const PANEL_SPEC: BlockSpec = {
+  query: { target: "single", sql: "SELECT 1", dialect: "postgres" },
+  view: { kind: "table" },
+};
 
 async function seed(): Promise<void> {
   const owner = await createAdmin({ email: "owner@corp.com", password: "pw12345678" });
@@ -93,10 +90,19 @@ async function seed(): Promise<void> {
       name: `Dashboard ${i}`,
       ownerId: owner.id,
       tags: ["ops", `team-${i}`],
-      panels: [0, 1, 2].map((p) => ({ id: v7(), spec: panelSpec(`Panel ${i}.${p}`, conn.name), x: 0, y: p * 8, w: 6, h: 8 })),
+      panels: [0, 1, 2].map((p) => ({
+        id: v7(),
+        title: `Panel ${i}.${p}`,
+        connections: [conn.id],
+        spec: PANEL_SPEC,
+        x: 0,
+        y: p * 8,
+        w: 6,
+        h: 8,
+      })),
     });
     const full = (await dashboard.getDashboard(dash.id))!;
-    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full));
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport(full, new Map([[conn.id, conn.name]])));
     await dashboard.setDashboardPinned(member.id, dash.id, i % 2 === 0);
   }
 }
@@ -107,12 +113,13 @@ describe("backup", () => {
     await seed();
   });
 
-  it("discovers tables without sessions and migration bookkeeping, parents before children", async () => {
+  it("discovers tables without sessions, preferences and migration bookkeeping, parents before children", async () => {
     const tables = await listBackupTables();
     expect(tables).toContain("users");
     expect(tables).toContain("dashboards");
     expect(tables).not.toContain("sessions");
     expect(tables).not.toContain("kysely_migration");
+    for (const prefs of ["user_prefs", "user_conn_prefs", "user_table_prefs", "user_column_prefs"]) expect(tables).not.toContain(prefs);
     expect(tables.indexOf("users")).toBeLessThan(tables.indexOf("team_members"));
     expect(tables.indexOf("dashboards")).toBeLessThan(tables.indexOf("panels"));
   });
@@ -133,7 +140,7 @@ describe("backup", () => {
     const before = await dump();
     const backup = await exportBackup();
 
-    const extra = (await auth.listUsers())[0]!;
+    const extra = (await auth.getUserByEmail("owner@corp.com"))!;
     await dashboard.addDashboard({ name: "Added after the backup", ownerId: extra.id, tags: ["late"] });
     await statement("UPDATE dashboards SET name = ? WHERE name = ?").run("Renamed after the backup", "Dashboard 0");
     await statement("DELETE FROM dashboards WHERE name = ?").run("Dashboard 1");
@@ -150,9 +157,9 @@ describe("backup", () => {
 
   it("lets new rows get fresh ids after a restore", async () => {
     await restore(await exportBackup());
-    const owner = (await auth.listUsers())[0]!;
+    const owner = (await auth.getUserByEmail("owner@corp.com"))!;
     const dash = await dashboard.addDashboard({ name: "After restore", ownerId: owner.id, tags: ["brand-new-tag"] });
-    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!));
+    await dashboard.addDashboardVersion(dash.id, owner.id, toDashboardExport((await dashboard.getDashboard(dash.id))!, new Map()));
     const versions = await statement("SELECT COUNT(*) AS n FROM dashboard_versions WHERE dashboard_id = ?").get<{ n: number }>(dash.id);
     expect(versions?.n).toBe(1);
   });
@@ -237,7 +244,7 @@ describe("backup", () => {
     ];
 
     async function diverge(): Promise<void> {
-      const owner = (await auth.listUsers())[0]!;
+      const owner = (await auth.getUserByEmail("owner@corp.com"))!;
       await dashboard.addDashboard({ name: `Diverged ${v7()}`, ownerId: owner.id });
     }
 
@@ -266,7 +273,7 @@ describe("backup", () => {
   });
 
   it("exports a consistent snapshot while rows are being written", async () => {
-    const owner = (await auth.listUsers())[0]!;
+    const owner = (await auth.getUserByEmail("owner@corp.com"))!;
     const exporting = exportBackup();
     for (let i = 0; i < 20; i++) await dashboard.addDashboard({ name: `Concurrent ${i}`, ownerId: owner.id });
     const entries = entriesOf(await exporting);

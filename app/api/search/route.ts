@@ -1,34 +1,28 @@
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { createSearchParams } from "@/lib/handler";
+import { isPresent } from "@/lib/utils";
+import { createSearchParams, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
-import { readableConnectionIds } from "@/lib/auth/store";
-import { listConnections, listUserTableViews } from "@/lib/metadata/store";
-import { runTableSearch, tableViewKey } from "@/lib/data/table-search";
+import { getConnections } from "@/lib/metadata/store";
+import { listConnectionOptions } from "@/lib/metadata/connection";
+import { listUserTableViews } from "@/lib/metadata/prefs";
+import { runTableSearch, tableViewKey, type TableSearchResponse } from "@/lib/data/table-search";
+import { PAGE_MAX_SIZE } from "@/config";
 
 const getQuery = createSearchParams({
   q: z.string().trim().default(""),
   connection: z.string().trim().toLowerCase().default(""),
-  schema: z.string().trim().default(""),
+  schema: z.string().nullable().default(null),
 });
 
-export async function GET(req: Request) {
-  try {
-    const user = await permission();
-    const { q, connection: connectionPrefix, schema } = getQuery(req);
+export const GET = handler(getQuery, async function GET(_req, { q, connection: connectionPrefix, schema }) {
+  const user = await permission();
+  if (q.length < 2 && !connectionPrefix) return { hits: [], scannedConnections: 0, truncated: false } satisfies TableSearchResponse;
 
-    if (q.length < 2 && !connectionPrefix) return ok({ hits: [], scannedConnections: 0 });
+  const { rows, total } = await listConnectionOptions({ user, q: undefined, namePrefix: connectionPrefix, tags: [], limit: PAGE_MAX_SIZE });
+  const conns = (await getConnections(rows.map((c) => c.id))).filter(isPresent);
 
-    const readable = await readableConnectionIds(user);
-    let conns = (await listConnections()).filter((c) => !c.disabled);
-    if (readable !== "all") conns = conns.filter((c) => readable.has(c.id));
-    if (connectionPrefix) conns = conns.filter((c) => c.name.toLowerCase().startsWith(connectionPrefix));
-
-    const saved = await listUserTableViews(user.id);
-    const views = new Map(saved.map((v) => [tableViewKey(v.connectionId, v.schema, v.table), v.view]));
-    const result = await runTableSearch(conns, { q, schema: schema || undefined, views });
-    return ok(result);
-  } catch (e) {
-    return fail(e);
-  }
-}
+  const saved = await listUserTableViews(user.id);
+  const views = new Map(saved.map((v) => [tableViewKey(v.connectionId, v.schema, v.table), v.view]));
+  const result = await runTableSearch(conns, { q, schema, views });
+  return { ...result, truncated: total > rows.length } satisfies TableSearchResponse;
+});

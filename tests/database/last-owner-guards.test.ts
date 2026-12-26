@@ -8,6 +8,23 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 const store = await import("@/lib/metadata/store");
 const auth = await import("@/lib/auth/store");
 
+async function activeAdmins() {
+  const users = await Promise.all(["admin-a@corp.com", "admin-b@corp.com"].map((email) => auth.getUserByEmail(email)));
+  return users.filter((u) => u?.isAdmin && !u.disabled);
+}
+
+async function adminTeamId() {
+  const { rows } = await auth.listTeamsPage({
+    q: auth.ADMIN_TEAM,
+    managerUserId: undefined,
+    memberUserId: undefined,
+    connectionId: undefined,
+    limit: 10,
+    offset: 0,
+  });
+  return rows.find((t) => t.name === auth.ADMIN_TEAM)!.id;
+}
+
 describe("last manager and last admin guards", () => {
   beforeAll(async () => await store.initMetadataDb());
 
@@ -41,13 +58,12 @@ describe("last manager and last admin guards", () => {
     const results = await Promise.allSettled([auth.updateUser(a.id, disable), auth.updateUser(b.id, disable)]);
 
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    const admins = (await auth.listUsers()).filter((u) => u.isAdmin && !u.disabled);
-    expect(admins).toHaveLength(1);
+    expect(await activeAdmins()).toHaveLength(1);
   });
 
   it("keeps the admin team: no removing or deleting the last admin, no renaming or deleting the team", async () => {
-    const [last] = (await auth.listUsers()).filter((u) => u.isAdmin && !u.disabled);
-    const teamId = (await auth.listTeams()).find((t) => t.name === auth.ADMIN_TEAM)!.id;
+    const [last] = await activeAdmins();
+    const teamId = await adminTeamId();
 
     await expect(auth.removeTeamMember(teamId, last!.id)).rejects.toThrow(/last admin/);
     await expect(auth.deleteUser(last!.id)).rejects.toThrow(/last admin/);

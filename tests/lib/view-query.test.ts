@@ -137,9 +137,7 @@ describe("applyViewStateLocally", () => {
     ],
     rowCount: 3,
     truncated: false,
-    durationMs: 1,
-    connections: ["m"],
-    sql: "",
+    duration: 1,
   };
 
   it("filters, searches and sorts rows in memory", () => {

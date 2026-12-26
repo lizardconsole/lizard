@@ -1,11 +1,10 @@
 import { describe, it, expect } from "vitest";
 import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { catalogToDbml } from "@/lib/introspect/dbml";
+import { catalogToDBML } from "@/lib/introspect/dbml";
 
 describe("AI Enum & Value Hinting", () => {
   it("inlines exact quoted enum values in DBML notes", () => {
     const tableWithEnum: TableInfo = {
-      schema: "public",
       name: "transactions",
       kind: "table",
       comment: "User transactions",
@@ -64,7 +63,7 @@ describe("AI Enum & Value Hinting", () => {
       virtualFks: [],
     };
 
-    const dbml = catalogToDbml(catalog, {
+    const dbml = catalogToDBML(catalog, {
       scope: ["app_db"],
       resolveConnectionName: () => "app_db",
     });

@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
-import type { ColumnOverride } from "@/lib/types";
+import type { ColumnOverride, TableInfo } from "@/lib/types";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
 import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
@@ -22,16 +22,18 @@ import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
 
 interface ColumnOverridesEditorProps {
   meta: TableMeta;
+  detail: TableInfo;
   columnOverrides: ColumnOverride[];
   scope: "schema" | "pattern";
-  saveSchema: string;
+  saveSchema: string | null;
   onSaved(): void;
   onDone(): void;
 }
 
-export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema, onSaved, onDone }: ColumnOverridesEditorProps) {
+export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, saveSchema, onSaved, onDone }: ColumnOverridesEditorProps) {
   const colOv = resolveColumnOverrides(columnOverrides, meta.connectionId, saveSchema, meta.table.name);
   const findOv = (name: string) => colOv.find((o) => o.column === name);
+  const detailColumn = (name: string) => detail.columns.find((c) => c.name === name);
 
   const columnsInit = () =>
     meta.columns.map((cm, i) => {
@@ -47,7 +49,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
         showOnCard: ov?.showOnCard ?? false,
         readonly: ov?.readonly ?? false,
         redacted: ov?.redacted ?? cm.redacted,
-        nativeOptions: selectOptions(meta.table, cm.col),
+        nativeOptions: selectOptions(detail, detailColumn(cm.col.name) ?? null),
         customOptions: ov?.options ?? [],
         virtual: ov?.extra.virtual ?? false,
         order: i,
@@ -140,7 +142,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
   const visible = cols
     .map((c, i) => ({ c, i }))
     .filter(({ c }) => {
-      const col = meta.columns.find((x) => x.col.name === c.name)?.col;
+      const col = detailColumn(c.name);
       return matchesFilter(colFilter, c.name, c.label, col?.dataType, col?.comment);
     });
 
@@ -187,8 +189,8 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
               const options = c.nativeOptions ?? c.customOptions;
               const isEnum = c.nativeOptions !== null || c.widget === "select" || c.customOptions.length > 0;
               const nativeMeta = meta.columns.find((x) => x.col.name === c.name);
-              const nativeCol = nativeMeta?.col;
-              const isUnique = meta.table.uniqueConstraints.some((uc) => uc.includes(c.name));
+              const nativeCol = detailColumn(c.name);
+              const isUnique = detail.uniqueConstraints.some((uc) => uc.includes(c.name));
 
               const deleteAction = c.virtual && (
                 <Button
@@ -237,7 +239,7 @@ export function ColumnOverridesEditor({ meta, columnOverrides, scope, saveSchema
                       }
                     />
                     <div className="mt-1.5">
-                      <ColumnFacts col={nativeCol} isUnique={isUnique} reference={nativeMeta?.ref} showComment={false} />
+                      <ColumnFacts col={nativeCol} isUnique={isUnique} reference={nativeMeta?.ref ?? null} showComment={false} />
                     </div>
                     {c.virtual && (
                       <span className="tag mt-1.5 text-foreground" title={meta.engine === "mongo" ? "Nested Mongo path" : "SQL expression"}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createSingleton, once, shareTask } from "@/lib/promise";
+import { once, share } from "@/lib/promise";
 
 function pendingUntilAborted(seen: AbortSignal[]) {
   return ({ signal }: { signal: AbortSignal }) => {
@@ -11,10 +11,10 @@ function pendingUntilAborted(seen: AbortSignal[]) {
   };
 }
 
-describe("shareTask", () => {
+describe("share", () => {
   it("keeps running while any waiter is still there", async () => {
     const seen: AbortSignal[] = [];
-    const task = shareTask(pendingUntilAborted(seen));
+    const task = share(pendingUntilAborted(seen));
     const first = new AbortController();
     const leaving = task.join({ signal: first.signal });
     const staying = task.join({ signal: new AbortController().signal });
@@ -27,7 +27,7 @@ describe("shareTask", () => {
 
   it("cancels the work once every waiter has left", async () => {
     const seen: AbortSignal[] = [];
-    const task = shareTask(pendingUntilAborted(seen));
+    const task = share(pendingUntilAborted(seen));
     const a = new AbortController();
     const b = new AbortController();
     const first = task.join({ signal: a.signal });
@@ -44,7 +44,7 @@ describe("shareTask", () => {
 
   it("never starts work whose waiters all left first", async () => {
     const seen: AbortSignal[] = [];
-    const task = shareTask(pendingUntilAborted(seen));
+    const task = share(pendingUntilAborted(seen));
     const only = new AbortController();
     const waiting = task.join({ signal: only.signal });
     only.abort(new Error("gone"));
@@ -54,9 +54,9 @@ describe("shareTask", () => {
   });
 });
 
-describe("createSingleton", () => {
+describe("once.cached.byKey", () => {
   it("creates once per key and keeps the value after it settles", async () => {
-    const getOrCreate = createSingleton<number>();
+    const getOrCreate = once.cached.byKey<number>();
     let calls = 0;
     const create = async () => ++calls;
     const [a, b] = [getOrCreate("x", create), getOrCreate("x", create)];
@@ -68,7 +68,7 @@ describe("createSingleton", () => {
   });
 
   it("evicts a rejected value so the next call retries", async () => {
-    const getOrCreate = createSingleton<string>();
+    const getOrCreate = once.cached.byKey<string>();
     let calls = 0;
     const flaky = async () => {
       calls++;
@@ -81,7 +81,7 @@ describe("createSingleton", () => {
   });
 
   it("also evicts when create throws synchronously", async () => {
-    const getOrCreate = createSingleton<string>();
+    const getOrCreate = once.cached.byKey<string>();
     await expect(
       getOrCreate("x", () => {
         throw new Error("sync");
@@ -91,7 +91,7 @@ describe("createSingleton", () => {
   });
 
   it("does not evict a newer value when an older one rejects late", async () => {
-    const getOrCreate = createSingleton<string>();
+    const getOrCreate = once.cached.byKey<string>();
     const { promise: gate, reject } = Promise.withResolvers<string>();
     const stale = getOrCreate("x", () => gate);
     getOrCreate.delete("x");
@@ -102,7 +102,7 @@ describe("createSingleton", () => {
   });
 
   it("deletes only the expected value when one is given", async () => {
-    const getOrCreate = createSingleton<string>();
+    const getOrCreate = once.cached.byKey<string>();
     const old = getOrCreate("x", async () => "old");
     getOrCreate.delete("x");
     const current = getOrCreate("x", async () => "current");
@@ -113,7 +113,7 @@ describe("createSingleton", () => {
   });
 
   it("peeks and deletes without creating", async () => {
-    const getOrCreate = createSingleton<string>();
+    const getOrCreate = once.cached.byKey<string>();
     expect(getOrCreate.peek("x")).toBeUndefined();
     const value = getOrCreate("x", async () => "v");
     expect(getOrCreate.peek("x")).toBe(value);

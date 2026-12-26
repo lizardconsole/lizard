@@ -4,11 +4,14 @@ import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
+import { isPresent, toNumber } from "@/lib/utils";
+import { aggregateEdges, type AggregatedEdge } from "@/lib/charts/edges";
 import { ResultGrid } from "@/components/charts/result-grid";
+import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
 import { useTheme, type ThemeName } from "@/components/theme";
 
-const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut"]);
+const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut", "combo", "funnel"]);
 
 const TIME_BRUSH_TYPES = new Set<ChartView["chartType"]>(["line", "area", "area-stacked", "scatter"]);
 
@@ -131,7 +134,7 @@ function buildGaugeAxisColor(thresholds: ChartThresholds | undefined, max: numbe
   const warnColor = "var(--warning)";
   const bad = "var(--destructive)";
   const colorsAsc = highIsBad ? [good, warnColor, bad] : [bad, warnColor, good];
-  const points = [warn, crit].filter((n): n is number => n !== null).sort((a, b) => a - b);
+  const points = [warn, crit].filter(isPresent).sort((a, b) => a - b);
   const segColors = points.length === 1 ? [colorsAsc[0], colorsAsc[2]] : colorsAsc;
   const boundaries = [...points.map((p) => Math.min(1, Math.max(0, p / max))), 1];
   const fallback = segColors.at(-1) ?? t.gridLine;
@@ -184,7 +187,8 @@ function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme)
     const xi = xIndex.get(String(r[xField!]));
     const yi = yIndex.get(String(r[yField!]));
     if (xi === undefined || yi === undefined) continue;
-    const v = Number(r[valueField!]);
+    const v = toNumber(r[valueField!]);
+    if (Number.isNaN(v)) continue;
     data.push([xi, yi, v]);
     if (v > max) max = v;
   }
@@ -210,6 +214,157 @@ function buildHeatmapOption(view: ChartView, result: QueryResult, t: ChartTheme)
         data,
         label: { show: false },
         itemStyle: { borderColor: t.surface, borderWidth: 1 },
+      },
+    ],
+  };
+}
+
+function buildFunnelOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  const x = view.xField ?? result.columns[0]?.name;
+  const y = view.yFields[0] ?? result.columns[1]?.name;
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "funnel",
+        sort: "none" as const,
+        left: "10%",
+        width: "80%",
+        top: 8,
+        bottom: 8,
+        gap: 2,
+        minSize: "8%",
+        itemStyle: { borderColor: t.surface, borderWidth: 1 },
+        label: { color: t.tooltipText, fontSize: 11, formatter: "{b}: {c}" },
+        data: result.rows.slice(0, 20).map((r) => ({ name: String(x ? r[x] : ""), value: Number(y ? r[y] : NaN) })),
+      },
+    ],
+  };
+}
+
+interface TreemapNode {
+  name: string;
+  value: number;
+  children?: TreemapNode[];
+}
+
+function treemapData(view: ChartView, result: QueryResult): TreemapNode[] {
+  const x = view.xField ?? result.columns[0]?.name ?? "";
+  const y = view.yFields[0] ?? result.columns[1]?.name ?? "";
+  const leaf = (r: Record<string, unknown>): TreemapNode => ({ name: String(r[x] ?? "∅"), value: Number(r[y]) || 0 });
+  const parentField = view.seriesField;
+  if (!parentField) return result.rows.map(leaf);
+  const parents = new Map<string, TreemapNode[]>();
+  for (const r of result.rows) {
+    const parent = String(r[parentField] ?? "∅");
+    const children = parents.get(parent) ?? [];
+    children.push(leaf(r));
+    parents.set(parent, children);
+  }
+  return [...parents].map(([name, children]) => ({ name, value: children.reduce((s, c) => s + c.value, 0), children }));
+}
+
+function buildTreemapOption(view: ChartView, result: QueryResult, t: ChartTheme) {
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "treemap",
+        top: 4,
+        left: 4,
+        right: 4,
+        bottom: view.seriesField ? 28 : 4,
+        roam: false,
+        nodeClick: view.seriesField ? ("zoomToNode" as const) : (false as const),
+        breadcrumb: {
+          show: !!view.seriesField,
+          itemStyle: { color: t.tooltipBg, borderColor: t.tooltipBorder },
+          textStyle: { color: t.textDim },
+        },
+        label: { color: "#fff", fontSize: 11 },
+        upperLabel: { show: !!view.seriesField, height: 18, color: "#fff", fontSize: 11 },
+        itemStyle: { borderColor: t.surface, borderWidth: 1, gapWidth: 1 },
+        levels: [{ itemStyle: { borderColor: t.surface, borderWidth: 2, gapWidth: 2 } }],
+        data: treemapData(view, result),
+      },
+    ],
+  };
+}
+
+interface SankeyLink {
+  source: string;
+  target: string;
+  value: number;
+}
+
+function reaches(adjacency: Map<string, Set<string>>, from: string, to: string): boolean {
+  const seen = new Set<string>();
+  const stack = [from];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node === to) return true;
+    if (seen.has(node)) continue;
+    seen.add(node);
+    stack.push(...(adjacency.get(node) ?? []));
+  }
+  return false;
+}
+
+interface SankeyData {
+  links: SankeyLink[];
+  dropped: number;
+}
+
+function edgeTotal(edge: AggregatedEdge, summed: boolean): number {
+  if (!summed) return edge.rows;
+  return edge.values.reduce<number>((sum, v) => sum + Math.max(0, Number(v) || 0), 0);
+}
+
+function sankeyData(view: ChartView, result: QueryResult): SankeyData {
+  const { edges, selfLoops } = aggregateEdges(result.rows, {
+    source: view.xField ?? "",
+    target: view.seriesField ?? "",
+    value: view.yFields[0],
+  });
+  const summed = !!view.yFields[0];
+  const adjacency = new Map<string, Set<string>>();
+  const links: SankeyLink[] = [];
+  let dropped = selfLoops;
+  for (const edge of edges) {
+    if (reaches(adjacency, edge.target, edge.source)) {
+      dropped += edge.rows;
+      continue;
+    }
+    const targets = adjacency.get(edge.source) ?? new Set<string>();
+    targets.add(edge.target);
+    adjacency.set(edge.source, targets);
+    links.push({ source: edge.source, target: edge.target, value: edgeTotal(edge, summed) });
+  }
+  return { links, dropped };
+}
+
+function buildSankeyOption({ links }: SankeyData, t: ChartTheme) {
+  const names = new Set(links.flatMap((l) => [l.source, l.target]));
+  return {
+    ...baseOption(t),
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    series: [
+      {
+        type: "sankey",
+        top: 8,
+        bottom: 8,
+        left: 8,
+        right: 96,
+        nodeGap: 10,
+        emphasis: { focus: "adjacency" as const },
+        label: { color: t.textDim, fontSize: 11 },
+        lineStyle: { color: "gradient" as const, opacity: 0.35, curveness: 0.5 },
+        itemStyle: { borderWidth: 0 },
+        color: t.palette,
+        data: [...names].map((name) => ({ name })),
+        links,
       },
     ],
   };
@@ -262,6 +417,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   const router = useRouter();
 
   const seriesData = useMemo(() => buildSeriesData(view, result), [view, result]);
+  const sankey = useMemo(() => (view.chartType === "sankey" ? sankeyData(view, result) : null), [view, result]);
   const enableTimeBrush = TIME_BRUSH_TYPES.has(view.chartType) && seriesData.temporal && !!onTimeRangeSelect;
 
   const option = useMemo(() => {
@@ -271,6 +427,9 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     }
     if (view.chartType === "gauge") return buildGaugeOption(view, result, t);
     if (view.chartType === "heatmap") return buildHeatmapOption(view, result, t);
+    if (view.chartType === "funnel") return buildFunnelOption(view, result, t);
+    if (view.chartType === "treemap") return buildTreemapOption(view, result, t);
+    if (sankey) return buildSankeyOption(sankey, t);
 
     const { xValues, series } = seriesData;
     const multi = series.length > 1;
@@ -296,6 +455,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
               throttleDelay: 300,
               removeOnClick: true,
             },
+            toolbox: { show: false },
           }
         : {}),
     };
@@ -312,6 +472,27 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
           itemStyle: { borderRadius: horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] },
           barGap: "10%",
         })),
+      };
+    }
+    if (view.chartType === "combo") {
+      const dualAxis = series.length > 1;
+      return {
+        ...common,
+        legend: { top: 0, left: 0, textStyle: { color: t.textDim, fontSize: 11 }, icon: "circle" },
+        yAxis: dualAxis ? [valueAxis, { ...valueAxis, splitLine: { show: false } }] : valueAxis,
+        series: series.map((s, i) =>
+          i === 0
+            ? { name: s.name, type: "bar", data: s.data, barMaxWidth: 28, itemStyle: { borderRadius: [4, 4, 0, 0] } }
+            : {
+                name: s.name,
+                type: "line",
+                data: s.data,
+                yAxisIndex: 1,
+                showSymbol: xValues.length <= 40,
+                symbolSize: 6,
+                lineStyle: { width: 2 },
+              },
+        ),
       };
     }
     if (view.chartType === "scatter") {
@@ -340,7 +521,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
         areaStyle: view.chartType === "area" || stacked ? { opacity: stacked ? 0.5 : 0.18 } : undefined,
       })),
     };
-  }, [view, result, t, seriesData, enableTimeBrush]);
+  }, [view, result, t, seriesData, sankey, enableTimeBrush]);
 
   const instRef = useRef<EchartsExportHandle | null>(null);
 
@@ -348,7 +529,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     if (enableTimeBrush) instRef.current?.dispatchAction?.({ type: "brush", areas: [] });
   }, [option, enableTimeBrush]);
 
-  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter"].includes(view.chartType);
+  const isAxisChart = ["line", "area", "area-stacked", "bar", "bar-stacked", "bar-horizontal", "scatter", "combo"].includes(view.chartType);
   const emptyReason = isAxisChart && !view.xField ? "No X field selected" : result.rows.length === 0 ? "No data" : null;
   if (emptyReason) {
     return (
@@ -362,66 +543,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   }
 
   if (view.chartType === "stat") {
-    const y = view.yFields[0] ?? result.columns[0]?.name;
-    const values = result.rows.map((r) => Number(r[y ?? ""]));
-    const v = result.rows[result.rows.length - 1]?.[y ?? ""];
-    const numV = Number(v);
-    const first = values[0] ?? NaN;
-    const last = values.at(-1) ?? NaN;
-    const hasDelta = values.length > 1 && Number.isFinite(first) && Number.isFinite(last);
-    const delta = hasDelta ? last - first : null;
-    const deltaPct = hasDelta && delta !== null && first !== 0 ? (delta / Math.abs(first)) * 100 : null;
-
-    let valueColor = "var(--foreground)";
-    if (view.thresholds && (view.thresholds.warn !== undefined || view.thresholds.crit !== undefined)) {
-      const { warn, crit, highIsBad } = view.thresholds;
-      const isBad = (threshold: number) => (highIsBad ? numV >= threshold : numV <= threshold);
-      if (crit !== undefined && isBad(crit)) valueColor = "var(--destructive)";
-      else if (warn !== undefined && isBad(warn)) valueColor = "var(--warning)";
-      else valueColor = "var(--success)";
-    }
-    const highIsBad = view.thresholds?.highIsBad ?? false;
-    const deltaGood = delta === null ? null : highIsBad ? delta <= 0 : delta >= 0;
-
-    const sparklineOption =
-      values.length > 1
-        ? {
-            grid: { left: 0, right: 0, top: 2, bottom: 2 },
-            xAxis: { type: "category" as const, show: false, data: values.map((_, i) => i) },
-            yAxis: { type: "value" as const, show: false },
-            series: [
-              {
-                type: "line",
-                data: values,
-                showSymbol: false,
-                lineStyle: { width: 1.5, color: t.palette[0] },
-                areaStyle: { opacity: 0.12, color: t.palette[0] },
-              },
-            ],
-          }
-        : null;
-
-    return (
-      <div
-        className="flex flex-col items-center justify-center h-full px-2 gap-1 text-center"
-        style={{ minHeight: typeof height === "number" ? height / 2 : undefined }}
-      >
-        <div className="flex items-baseline gap-2">
-          <div className="text-4xl font-semibold tracking-tight" style={{ color: valueColor }}>
-            {formatNumber(v)}
-          </div>
-          {deltaPct !== null && (
-            <span className="text-[12px] font-medium" style={{ color: deltaGood ? "var(--success)" : "var(--destructive)" }}>
-              {delta! >= 0 ? "▲" : "▼"} {Math.abs(deltaPct).toFixed(1)}%
-            </span>
-          )}
-        </div>
-        <div className="text-[12px] text-muted-foreground">{y}</div>
-        {sparklineOption && (
-          <ReactECharts option={sparklineOption} style={{ height: 32, width: "100%" }} notMerge opts={{ renderer: "svg" }} />
-        )}
-      </div>
-    );
+    return <Stat view={view} result={result} height={height} format={formatNumber} />;
   }
   if (!option) {
     const onRowClick = linkTo
@@ -430,7 +552,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
           router.push(
             recordHref({
               connection: link.connection,
-              schema: link.schema ?? undefined,
+              schema: link.schema ?? null,
               table: link.table,
               params: { pk: JSON.stringify({ [link.keyColumn]: row[link.keyField] }) },
             }),
@@ -449,7 +571,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
 
   const crossFilterField = !CROSS_FILTER_TYPES.has(view.chartType)
     ? null
-    : view.chartType === "pie" || view.chartType === "donut"
+    : view.chartType === "pie" || view.chartType === "donut" || view.chartType === "funnel"
       ? (view.xField ?? result.columns[0]?.name ?? null)
       : view.xField;
 
@@ -484,7 +606,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
     }
   };
 
-  return (
+  const chart = (
     <ReactECharts
       key={themeName}
       option={option}
@@ -493,5 +615,14 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
       onEvents={onEvents}
       onChartReady={handleChartReady}
     />
+  );
+  if (!sankey?.dropped) return chart;
+  return (
+    <div className="relative">
+      {chart}
+      <p className="absolute bottom-0 left-2 text-[11px] text-muted-foreground-faint">
+        {sankey.dropped.toLocaleString()} {sankey.dropped === 1 ? "row" : "rows"} left out: self-loops or cycles can’t be drawn in a Sankey
+      </p>
+    </div>
   );
 }

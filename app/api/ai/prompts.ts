@@ -155,7 +155,7 @@ export const QUERY_CHART_HINT_RULES = lines(
 );
 
 export const CHART_RULES = lines(
-  '- stat: single aggregate (COUNT/SUM/AVG/etc.) — one row, one value; chartType="stat", yFields=[that column].',
+  '- stat: single aggregate (COUNT/SUM/AVG/etc.) — one row, one value; viewType="stat", yFields=[that column].',
   "- xField/yFields: output columns of the SQL only.",
   "- pie only ≤8 categories. seriesField: categorical column to split by.",
   "- Aggregate to a sensible grain (e.g. monthly), ORDER BY x.",

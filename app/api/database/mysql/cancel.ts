@@ -2,11 +2,11 @@ import { createConnection } from "mysql2/promise";
 import type { ConnectionConfig } from "@/lib/types";
 import { DATABASE_CANCEL_TIMEOUT } from "@/config";
 import { roleCredentials, type Role } from "../pool/pools-helper";
-import { withTimeout } from "@/lib/timeout";
+import { timeout } from "@/lib/promise";
 
 export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threadId: number): Promise<void> {
   const { user, password } = roleCredentials(conn, role);
-  await withTimeout(
+  await timeout(
     (async () => {
       const killer = await createConnection({
         host: conn.host,
@@ -24,6 +24,6 @@ export async function cancelMysqlQuery(conn: ConnectionConfig, role: Role, threa
       }
     })(),
     DATABASE_CANCEL_TIMEOUT,
-    `Timed out cancelling a query on "${conn.name}" (${role})`,
+    { message: `Timed out cancelling a query on "${conn.name}" (${role})` },
   );
 }

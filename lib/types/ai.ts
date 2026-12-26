@@ -1,7 +1,7 @@
 import type { ModelMessage } from "ai";
 import type { QueryResult } from "./query";
-import type { DatetimeRange } from "@/lib/date-presets";
-import { CHART_TYPES, type AiHintableChartType, type BlockSpec, type ChartType, type DashboardVariable } from "./dashboard";
+import type { DatetimeRange } from "@/lib/date";
+import { CHART_TYPES, type AiHintableChartType, type ChartType, type DashboardVariable, type PanelDraft } from "./dashboard";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 
 export const CHART_TYPE_HINTS = [
@@ -9,6 +9,19 @@ export const CHART_TYPE_HINTS = [
   "table",
 ] as const;
 export type ChartTypeHint = (typeof CHART_TYPE_HINTS)[number];
+
+export const VIEW_HINTS = [
+  ...(Object.keys(CHART_TYPES) as ChartType[]),
+  "table",
+  "kanban",
+  "gallery",
+  "record",
+  "document",
+  "pivot",
+  "flow",
+  "html",
+] as const;
+export type ViewHint = (typeof VIEW_HINTS)[number];
 export interface VariableWarning {
   name: string;
   error: string;
@@ -30,7 +43,7 @@ export interface PlanQueryResult {
 }
 
 export interface PlanChartResult {
-  spec: BlockSpec;
+  panel: PanelDraft;
   responseMessages: ModelMessage[];
   finalToolCallId: string;
 }
@@ -52,7 +65,7 @@ export type AiStreamEvent<TPlan> =
 
 export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
-export type AiChartEvent = AiStreamEvent<BlockSpec>;
+export type AiChartEvent = AiStreamEvent<PanelDraft>;
 
 export interface DashboardPanelBrief {
   id: string;
@@ -73,8 +86,7 @@ export interface DashboardOutline {
   warnings: string[];
 }
 
-export interface GeneratedPanel {
-  spec: BlockSpec;
+export interface GeneratedPanel extends PanelDraft {
   warning: string | undefined;
 }
 
@@ -83,7 +95,7 @@ export type AiDashboardOutlineEvent = AiAgentEvent<never> | { type: "outline"; o
 export type AiDashboardPanelEvent = AiAgentEvent<never> | { type: "panel"; panel: GeneratedPanel };
 
 export interface DoctorTableFinding {
-  schema: string;
+  schema: string | null;
   table: string;
   label: string;
   tags: string[];
@@ -101,9 +113,9 @@ export interface RelationshipSample {
 }
 
 export interface DoctorRelationshipFinding {
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: RelationshipPair[];
   label: string | null;

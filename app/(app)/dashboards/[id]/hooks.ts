@@ -1,13 +1,13 @@
 "use client";
 
-import type { Dashboard, DashboardVariable, Panel } from "@/lib/types";
+import type { Dashboard, DashboardVariable } from "@/lib/types";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useIsFetching } from "@tanstack/react-query";
 import { z } from "zod";
 import { createLocalStorage } from "@/hooks/localstorage";
 import { dashboardRowSchema } from "@/lib/schemas/dashboard";
-import { isPlainObject } from "@/lib/utils";
+import { panelSchema } from "@/lib/schemas/block-spec";
 import {
   applySearchParamsToDatetime,
   applySearchParamsToVariables,
@@ -18,12 +18,13 @@ import {
   withVariablesInSearchParams,
 } from "@/lib/dashboard-variables";
 
-const EMPTY_SET: ReadonlySet<string> = new Set();
 const START_GRACE_MS = 1_500;
 const IDLE_TIMEOUT_MS = 2_000;
+const draftPanelSchema = z.object({ id: z.string(), dashboardId: z.string() }).and(panelSchema);
+
 const dashboardDraftSchema = z.object({
   base: z.string(),
-  panels: z.array(z.custom<Panel>((value) => isPlainObject(value))),
+  panels: z.array(draftPanelSchema),
   rows: z.array(dashboardRowSchema),
 });
 
@@ -48,9 +49,7 @@ interface LocalVariablesState {
 }
 
 export interface DashboardVariablesControls extends VariablesState {
-  autofilled: ReadonlySet<string>;
   updateVar(name: string, patch: Partial<DashboardVariable>): void;
-  autofillVar(name: string, patch: Partial<DashboardVariable>): void;
   updateDatetime(patch: Partial<DatetimeVariable>): void;
 }
 
@@ -71,7 +70,6 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
     [dash, searchParams],
   );
   const [local, setLocal] = useState<LocalVariablesState | null>(null);
-  const [autofilled, setAutofilled] = useState<ReadonlySet<string>>(EMPTY_SET);
   const state = local?.base === base ? local.current : base;
 
   function commit(next: VariablesState) {
@@ -90,16 +88,7 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
   }
 
   function updateVar(name: string, patch: Partial<DashboardVariable>) {
-    setAutofilled((prev) => (prev.has(name) ? new Set([...prev].filter((n) => n !== name)) : prev));
     commit({ ...state, variables: patchedVariables(state.variables, name, patch) });
-  }
-
-  function autofillVar(name: string, patch: Partial<DashboardVariable>) {
-    setAutofilled((prev) => (prev.has(name) ? prev : new Set([...prev, name])));
-    setLocal((prev) => {
-      const current = prev?.base === base ? prev.current : base;
-      return { base, current: { ...current, variables: patchedVariables(current.variables, name, patch) } };
-    });
   }
 
   function updateDatetime(patch: Partial<DatetimeVariable>) {
@@ -111,7 +100,7 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
     });
   }
 
-  return { ...state, autofilled, updateVar, autofillVar, updateDatetime };
+  return { ...state, updateVar, updateDatetime };
 }
 
 function whenIdle(callback: () => void): () => void {

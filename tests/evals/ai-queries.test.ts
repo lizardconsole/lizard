@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { QueryDialect, QueryResult } from "@/lib/types";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { testMetadataUrl } from "../support/metadata-url";
 
 try {

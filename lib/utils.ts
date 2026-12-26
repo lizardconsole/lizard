@@ -11,16 +11,12 @@ export function range(start: number, end: number): number[] {
   return Array.from({ length: end - start }, (_, i) => start + i);
 }
 
+export function qualifiedName(...parts: (string | null)[]): string {
+  return parts.filter(Boolean).join(".");
+}
+
 export function signature(...parts: unknown[]): string {
   return parts.map((p) => JSON.stringify(p)).join(NUL);
-}
-
-export function quoteIdentifier(str: string): string {
-  return `"${str.replaceAll('"', '""')}"`;
-}
-
-export function quoteLiteral(str: string): string {
-  return `'${str.replaceAll("'", "''")}'`;
 }
 
 export function omit<T, K>(items: T[], key: (item: T) => K, exclude: K[] | undefined): T[] {
@@ -34,6 +30,33 @@ export interface CappedProps {
 export function capped<T>(items: T[], length: number, { fromEnd = false }: CappedProps = {}): T[] {
   if (fromEnd) return length <= 0 ? [] : items.slice(-length);
   return items.slice(0, length);
+}
+
+export function disposable<T extends object>(value: T, dispose: () => unknown): T & AsyncDisposable {
+  return Object.defineProperty(value, Symbol.asyncDispose, {
+    value: async () => {
+      await dispose();
+    },
+  }) as T & AsyncDisposable;
+}
+
+export namespace disposable {
+  export function dispose(value: AsyncDisposable): Promise<void> {
+    return Promise.try(() => value[Symbol.asyncDispose]());
+  }
+}
+
+export function isPresent<T>(value: T): value is NonNullable<T> {
+  return value !== null && value !== undefined;
+}
+
+export function toNumber(value: unknown): number {
+  if (value === null || value === undefined || value === "") return NaN;
+  return Number(value);
+}
+
+export function toArray<T>(value: T | T[]): T[] {
+  return Array.isArray(value) ? value : [value];
 }
 
 export function isPlainObject(value: unknown): value is Record<string, unknown> {

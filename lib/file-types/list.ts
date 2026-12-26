@@ -1,5 +1,5 @@
 import type { FileQueryOptions, FileType } from "./types";
-import { quoteLiteral } from "@/lib/utils";
+import { quote } from "@/lib/database/query";
 
 function csvHeader({ headerRow }: FileQueryOptions): string {
   return `header=${headerRow > 0}${headerRow > 1 ? `, skip=${headerRow - 1}` : ""}`;
@@ -66,7 +66,7 @@ export const FILE_TYPES = [
     headerRow: true,
     sheets: true,
     query: (file, { headerRow, sheet }) =>
-      `read_xlsx(${file}, sheet=${quoteLiteral(sheet ?? "")}, header=${headerRow > 0}, all_varchar=true)`,
+      `read_xlsx(${file}, sheet=${quote(sheet ?? "", "duckdb")}, header=${headerRow > 0}, all_varchar=true)`,
   },
   {
     id: "avro",

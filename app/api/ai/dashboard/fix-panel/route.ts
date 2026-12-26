@@ -1,15 +1,15 @@
 import { z } from "zod";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
-import { querySpecSchema } from "@/lib/schemas/block-spec";
-import { runFixAgent } from "../validation-agent";
-import type { AiAgentEvent, QuerySpec } from "@/lib/types";
+import { runFixAgent, runnableQuerySchema, type QueryItemQuery } from "../validation-agent";
+import type { AiAgentEvent } from "@/lib/types";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
 import { LLM_PANEL_FIX_MAX_STEPS_CEILING } from "@/config";
+import { connectionIds, connectionNames } from "@/lib/metadata/dashboard";
 
 const bodySchema = z.object({
   title: z.string(),
-  query: querySpecSchema,
+  query: runnableQuerySchema,
   error: z.string().min(1),
   requiredColumns: z.array(z.string()).optional(),
   connections: z.array(z.string()).min(1),
@@ -22,19 +22,19 @@ const bodySchema = z.object({
 
 export const maxDuration = 120;
 
-async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSignal): AsyncGenerator<AiAgentEvent<QuerySpec>> {
+async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSignal): AsyncGenerator<AiAgentEvent<QueryItemQuery>> {
   const fixes = yield* runFixAgent(
     [
       {
         id: "panel",
         title: body.title,
-        query: body.query,
+        query: { ...body.query, connections: await connectionNames(body.query.connections) },
         error: body.error,
         requiredColumns: body.requiredColumns,
       },
     ],
     {
-      scope: body.connections,
+      scope: await connectionNames(body.connections),
       schemas: body.schemas,
       temperature: body.temperature,
       maxSteps: body.maxExplorationSteps,
@@ -48,7 +48,7 @@ async function* runFixPanel(body: z.infer<typeof bodySchema>, signal: AbortSigna
     yield { type: "error", message: "The AI couldn't find a fix for this query." };
     return;
   }
-  yield { type: "plan", plan: fixed };
+  yield { type: "plan", plan: { ...fixed, connections: await connectionIds(fixed.connections) } };
 }
 
 export async function POST(req: Request) {

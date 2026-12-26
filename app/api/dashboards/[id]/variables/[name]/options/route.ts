@@ -8,6 +8,7 @@ import { getDashboard } from "@/lib/metadata/dashboard";
 import { assertDashboardAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import {
+  type AutocompleteVariable,
   autocompleteSuggestSql,
   defaultDatetimeVariable,
   DEFAULT_AUTOCOMPLETE_LIMIT,
@@ -16,6 +17,7 @@ import {
   optionParents,
   optionsFromResult,
   substituteVariables,
+  valueLookupSql,
   withVariableValues,
 } from "@/lib/dashboard-variables";
 import { variableValuesSchema } from "@/lib/schemas/dashboard";
@@ -29,10 +31,22 @@ interface OptionFields {
 
 const bodySchema = z.object({ q: z.string().default(""), value: z.string().optional(), variables: variableValuesSchema });
 
-async function lookupSql(request: QueryRequest, valueField: string | undefined, value: string, actor: string, signal: AbortSignal) {
-  if (request.dialect === "mongo") return request.sql;
-  const column = valueField ?? (await runGuardedQuery({ ...request, maxRows: 1 }, { actor, signal })).columns[0]?.name;
-  return column ? optionLookupSql(request.sql, column, value, request.dialect) : request.sql;
+interface SelectedValueLookup {
+  request: QueryRequest;
+  variable: AutocompleteVariable;
+  value: string;
+  parents: DashboardVariable[];
+  actor: string;
+  signal: AbortSignal;
+}
+
+async function selectedValueSql({ request, variable, value, parents, actor, signal }: SelectedValueLookup): Promise<string> {
+  const lookup = valueLookupSql(variable.sql, value, variable.dialect, parents);
+  if (lookup) return lookup;
+  if (variable.dialect === "mongo") return request.sql;
+  const sql = autocompleteSuggestSql(variable.sql, "", variable.dialect, parents);
+  const column = variable.valueField ?? (await runGuardedQuery({ ...request, sql, maxRows: 1 }, { actor, signal })).columns[0]?.name;
+  return column ? optionLookupSql(sql, column, value, variable.dialect) : sql;
 }
 
 export async function POST(req: Request, { params }: ParamsProps<DashboardVariableParams>) {
@@ -58,9 +72,8 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardVariab
         maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
         cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
       };
-      if (value !== undefined && variable.dialect !== "mongo") {
-        request.sql = autocompleteSuggestSql(variable.sql, "", variable.dialect, parents);
-        request.sql = await lookupSql(request, variable.valueField, value, user.id, req.signal);
+      if (value !== undefined) {
+        request.sql = await selectedValueSql({ request, variable, value, parents, actor: user.id, signal: req.signal });
       }
     } else if (variable && hasOptionList(variable) && variable.source.kind === "query") {
       const { source } = variable;

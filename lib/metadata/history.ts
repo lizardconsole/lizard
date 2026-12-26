@@ -1,4 +1,4 @@
-import type { HistoryRow, HistoryAction } from "@/lib/types";
+import type { HistoryRow, HistoryAction, TableScope } from "@/lib/types";
 import { HISTORY_BATCH_SIZE, HISTORY_FLUSH_INTERVAL, HISTORY_MAX_REVISIONS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
@@ -22,27 +22,18 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
 
 const SYSTEM_ACTOR = "system";
 
-export interface HistoryEntryInput {
-  connectionId: string;
-  schema: string;
-  table: string;
+export interface HistoryEntryInput extends TableScope {
   pk: Record<string, unknown>;
   action: HistoryAction;
   data: Record<string, unknown> | null;
   actor: string | undefined;
 }
 
-export interface HistoryScope {
-  connectionId: string;
-  schema: string;
-  table: string;
-}
-
-export interface HistoryListQuery extends HistoryScope {
+export interface HistoryListQuery extends TableScope {
   limit?: number;
 }
 
-export interface HistoryRevisionsQuery extends HistoryScope {
+export interface HistoryRevisionsQuery extends TableScope {
   pk: Record<string, unknown>;
 }
 
@@ -50,7 +41,7 @@ function rowToHistory(r: Row): HistoryRow {
   return {
     id: r.id as string,
     connectionId: r.connection_id as string,
-    schema: r.schema as string,
+    schema: (r.schema as string) || null,
     table: r.table as string,
     pk: JSON.parse(r.pk as string),
     revision: r.revision as number,
@@ -84,19 +75,20 @@ export namespace history {
   export function save(entry: HistoryEntryInput): Promise<void> {
     if (!enabled()) return Promise.resolve();
     const pkJson = JSON.stringify(entry.pk);
-    const lock = `history:${JSON.stringify([entry.connectionId, entry.schema, entry.table, pkJson])}`;
+    const schema = entry.schema ?? "";
+    const lock = `history:${JSON.stringify([entry.connectionId, schema, entry.table, pkJson])}`;
     void historyWrites(async () => {
       await lockKeys(lock);
       const latest = await statement(
         `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
-      ).get<MaxRow>(entry.connectionId, entry.schema, entry.table, pkJson);
+      ).get<MaxRow>(entry.connectionId, schema, entry.table, pkJson);
       const nextRevision = (latest?.m ?? 0) + 1;
       await statement(
         `INSERT INTO histories (id, connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         v7(),
         entry.connectionId,
-        entry.schema,
+        schema,
         entry.table,
         pkJson,
         nextRevision,
@@ -106,7 +98,7 @@ export namespace history {
       );
       await statement(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
         entry.connectionId,
-        entry.schema,
+        schema,
         entry.table,
         pkJson,
         nextRevision - HISTORY_MAX_REVISIONS,
@@ -120,7 +112,7 @@ export namespace history {
     await history.flush();
     const rows = await statement(
       `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? ORDER BY id DESC LIMIT ?`,
-    ).all(connectionId, schema, table, limit);
+    ).all(connectionId, schema ?? "", table, limit);
     return rows.map(rowToHistory);
   }
 
@@ -136,7 +128,7 @@ export namespace history {
     await history.flush();
     const rows = await statement(
       `SELECT * FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? ORDER BY revision DESC`,
-    ).all(connectionId, schema, table, JSON.stringify(pk));
+    ).all(connectionId, schema ?? "", table, JSON.stringify(pk));
     return rows.map(rowToHistory);
   }
 }

@@ -13,21 +13,25 @@ import { schemaMetaKey } from "@/lib/query-keys";
 import { canonicalPkKey } from "@/lib/data/pk-key";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import {
-  singleSchemaName,
   type AbortOptions,
   type ColumnOverride,
   type ColumnOverridePatch,
+  type ConnectionOverrides,
   type FkLabels,
   type HistoryRow,
   type LiveEvent,
   type QueryResult,
   type RecordComment,
   type SavedView,
-  type SchemaDetail,
-  type TableInfo,
+  type CatalogResponse,
+  type CatalogTable,
+  type TableOverride,
+  type VirtualFk,
 } from "@/lib/types";
+import { resolveColumnOverrides, resolveTableOverride } from "@/lib/introspect/overrides";
+import { isPattern } from "@/lib/introspect/virtual-fk";
 import { usePageVisible } from "@/hooks/visibility";
-import { invalidateConnections, useConnection } from "@/components/connections/hooks";
+import { invalidateConnections, useConnection, useConnectionLookup } from "@/components/connections/hooks";
 import { dataApiUrl } from "./data-api";
 import { invalidateRecordEntry, invalidateRows } from "./data-queries";
 import { patchColumnOverride } from "./save-override";
@@ -51,7 +55,7 @@ interface ColumnVisibilityChange {
 
 export interface CommentsParams {
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   pk: Record<string, unknown>;
 }
@@ -68,7 +72,7 @@ export interface GroupedListResponse {
 
 export interface GroupedRowsArgs {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   viewType: ViewType;
   groupBy: string | undefined;
@@ -85,8 +89,7 @@ export interface GroupedRowsArgs {
 export interface UseLiveUpdatesArgs {
   connection: string;
   connectionId: string | undefined;
-  schema: string | undefined;
-  resolvedSchema?: string;
+  schema: string | null;
   table: string;
   pk?: Record<string, unknown>;
   enabled?: boolean;
@@ -96,7 +99,7 @@ export type ResultRowClick = (row: Record<string, unknown>) => void;
 
 export interface RowHistoryParams {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   pk: Record<string, unknown>;
 }
@@ -107,7 +110,7 @@ interface RevisionsResponse {
 
 export interface TableTarget {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
 }
 
@@ -149,12 +152,13 @@ export function useColumnPatch(meta: TableMeta, override: ColumnOverride | undef
   return async function patchColumn(column: string, patch: ColumnOverridePatch): Promise<void> {
     await patchColumnOverride({
       connectionId: meta.connectionId,
-      schema: override?.schema ?? meta.resolvedSchema,
+      schema: override ? override.schema : meta.schema,
       table: override?.table ?? meta.table.name,
       column,
       patch,
     });
     invalidateConnections(qc);
+    qc.invalidateQueries({ queryKey: connectionOverridesKey(meta), refetchType: "all" });
     qc.invalidateQueries({ queryKey: ["schema-meta", meta.connection] });
     invalidateRows(qc, { connection: meta.connection, schema: meta.schema, table: meta.table.name });
   };
@@ -171,9 +175,9 @@ export function useColumnSearch<T extends { id: string }>(toggleableColumns: T[]
   }, [toggleableColumns, metaByName, search]);
 }
 
-export function useColumnVisibility(connectionId: string | undefined, schema: string | undefined, table: string) {
+export function useColumnVisibility(connectionId: string | undefined, schema: string | null, table: string) {
   const qc = useQueryClient();
-  const enabled = !!connectionId && !!schema && !!table;
+  const enabled = !!connectionId && !!table;
   const key = ["column-prefs", connectionId, schema, table];
 
   const { data, isPending, isError } = useQuery<Record<string, boolean>>({
@@ -182,7 +186,7 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
       request<Record<string, boolean>>("/api/column-prefs", {
         params: {
           connectionId: connectionId!,
-          schema: schema!,
+          schema,
           table,
         },
       }),
@@ -221,16 +225,16 @@ export function useColumnVisibility(connectionId: string | undefined, schema: st
   return [columnVisibility, setColumnVisibility, loaded] as const;
 }
 
-export function useTablePrefs(connectionId: string | undefined, schema: string | undefined, table: string) {
+export function useTablePrefs(connectionId: string | undefined, schema: string | null, table: string) {
   const qc = useQueryClient();
-  const enabled = !!connectionId && !!schema && !!table;
+  const enabled = !!connectionId && !!table;
   const key = ["table-prefs", connectionId, schema, table];
 
   const { data, isError } = useQuery<Record<string, unknown>>({
     queryKey: key,
     queryFn: () =>
       request<Record<string, unknown>>("/api/table-prefs", {
-        params: { connectionId: connectionId!, schema: schema!, table },
+        params: { connectionId: connectionId!, schema, table },
       }),
     enabled: enabled ?? true,
     staleTime: Infinity,
@@ -255,21 +259,76 @@ export function useTablePrefs(connectionId: string | undefined, schema: string |
   return [data ?? {}, setPref, data !== undefined || isError] as const;
 }
 
-export function useTableViews(connectionId: string | undefined, schema: string | undefined) {
+export function useTableViews(connectionId: string | undefined, schema: string | null) {
   const { data } = useQuery<Record<string, string>>({
     queryKey: useTableViews.key(connectionId, schema),
     queryFn: ({ signal }) => request<Record<string, string>>("/api/table-prefs/views", { params: { connectionId, schema }, signal }),
-    enabled: !!connectionId && !!schema,
+    enabled: !!connectionId,
     staleTime: Infinity,
   });
   return data ?? EMPTY_VIEWS;
 }
 
-useTableViews.key = (connectionId: string | undefined, schema: string | undefined) => ["table-views", connectionId, schema] as const;
+useTableViews.key = (connectionId: string | undefined, schema: string | null) => ["table-views", connectionId, schema] as const;
 
 const EMPTY_VIEWS: Record<string, string> = {};
 
-export function useColumnWidths(connectionId: string | undefined, schema: string | undefined, table: string) {
+export function useVirtualFks(connectionId: string | undefined): VirtualFk[] {
+  const { data } = useQuery<VirtualFk[]>({
+    queryKey: useVirtualFks.key(connectionId),
+    queryFn: ({ signal }) => request<VirtualFk[]>("/api/virtual-fks", { params: { connectionId }, signal }),
+    enabled: !!connectionId,
+  });
+  return data ?? EMPTY_VIRTUAL_FKS;
+}
+
+useVirtualFks.key = (connectionId?: string) => (connectionId ? (["virtual-fks", connectionId] as const) : (["virtual-fks"] as const));
+
+const EMPTY_VIRTUAL_FKS: VirtualFk[] = [];
+
+export interface TableOverrides {
+  table: TableOverride | null;
+  columns: ColumnOverride[];
+  patternTable: TableOverride | null;
+  loaded: boolean;
+  current: boolean;
+}
+
+export interface ConnectionOverridesState {
+  overrides: ConnectionOverrides | undefined;
+  current: boolean;
+}
+
+function connectionOverridesKey(meta: TableMeta | null | undefined) {
+  return ["schema-meta", meta?.connection, { overrides: meta?.connectionId }] as const;
+}
+
+export function useConnectionOverrides(meta: TableMeta | null | undefined): ConnectionOverridesState {
+  const { data, isStale } = useQuery<ConnectionOverrides>({
+    queryKey: connectionOverridesKey(meta),
+    queryFn: ({ signal }) => request<ConnectionOverrides>("/api/overrides", { params: { connectionId: meta!.connectionId }, signal }),
+    enabled: !!meta,
+  });
+  return { overrides: data, current: !!data && !isStale };
+}
+
+export function useTableOverrides(meta: TableMeta | null | undefined): TableOverrides {
+  const { overrides: data, current } = useConnectionOverrides(meta);
+  return useMemo(() => {
+    if (!meta || !data) return { table: null, columns: [], patternTable: null, loaded: false, current: false };
+    const { connectionId, schema, table } = meta;
+    const patterns = data.tables.filter((o) => isPattern(o.schema));
+    return {
+      table: resolveTableOverride(data.tables, connectionId, schema, table.name),
+      columns: resolveColumnOverrides(data.columns, connectionId, schema, table.name),
+      patternTable: resolveTableOverride(patterns, connectionId, schema, table.name),
+      loaded: true,
+      current,
+    };
+  }, [data, current, meta]);
+}
+
+export function useColumnWidths(connectionId: string | undefined, schema: string | null, table: string) {
   const [tablePrefs, setTablePref, loaded] = useTablePrefs(connectionId, schema, table);
   const [sizing, setSizing] = useState<ColumnSizingState>({});
 
@@ -337,9 +396,16 @@ export function useConnectionSchemas(connectionName: string | undefined) {
   });
 
   if (conn && !conn.hasSchemas) {
-    return { schemas: [singleSchemaName(conn)], isLoading: false, error: null };
+    return { schemas: [], hasSchemas: false, showSchemaPicker: false, isLoading: false, error: null };
   }
-  return { schemas: query.data ?? [], isLoading: connLoading || query.isLoading, error: query.error as Error | null };
+  const schemas = query.data ?? [];
+  return {
+    schemas,
+    hasSchemas: schemas.length > 0,
+    showSchemaPicker: schemas.length > 1,
+    isLoading: connLoading || query.isLoading,
+    error: query.error as Error | null,
+  };
 }
 
 useConnectionSchemas.invalidate = (qc: QueryClient, connectionName?: string) =>
@@ -347,7 +413,7 @@ useConnectionSchemas.invalidate = (qc: QueryClient, connectionName?: string) =>
 
 export function useFreshRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   table: string,
   pk: Record<string, unknown> | null,
   enabled: boolean,
@@ -469,7 +535,7 @@ export function useRowHistory(params: RowHistoryParams, enabled = true) {
 
 useRowHistory.invalidate = (qc: QueryClient, params: RowHistoryParams) => qc.invalidateQueries({ queryKey: rowHistoryKey(params) });
 
-export function useLiveUpdates({ connection, connectionId, schema, resolvedSchema, table, pk, enabled = true }: UseLiveUpdatesArgs): void {
+export function useLiveUpdates({ connection, connectionId, schema, table, pk, enabled = true }: UseLiveUpdatesArgs): void {
   const qc = useQueryClient();
   const pkParam = pk && Object.keys(pk).length > 0 ? JSON.stringify(pk) : undefined;
   const visible = usePageVisible((isVisible) => {
@@ -478,7 +544,7 @@ export function useLiveUpdates({ connection, connectionId, schema, resolvedSchem
     if (!pk) return;
     invalidateRecordEntry(qc, { connection, schema, table, pk });
     useRowHistory.invalidate(qc, { connection, schema, table, pk });
-    if (resolvedSchema) useComments.invalidate(qc, { connectionId, schema: resolvedSchema, table, pk });
+    useComments.invalidate(qc, { connectionId, schema, table, pk });
   }, HIDDEN_GRACE_MS);
 
   useEffect(() => {
@@ -497,14 +563,14 @@ export function useLiveUpdates({ connection, connectionId, schema, resolvedSchem
             invalidateRecordEntry(qc, { connection, schema, table, pk });
             useRowHistory.invalidate(qc, { connection, schema, table, pk });
           }
-        } else if (event.type === "comment" && pk && resolvedSchema) {
-          useComments.invalidate(qc, { connectionId, schema: resolvedSchema, table, pk });
+        } else if (event.type === "comment" && pk) {
+          useComments.invalidate(qc, { connectionId, schema, table, pk });
         }
       }
     })();
 
     return () => controller.abort();
-  }, [enabled, visible, connection, connectionId, schema, resolvedSchema, table, pkParam, qc]);
+  }, [enabled, visible, connection, connectionId, schema, table, pkParam, qc]);
 }
 
 export function useResultRowClick(connection: string | undefined, result: QueryResult | null): ResultRowClick | undefined {
@@ -512,11 +578,12 @@ export function useResultRowClick(connection: string | undefined, result: QueryR
   const source = useMemo(() => (result ? resultSourceTable(result) : undefined), [result]);
   const { schemaMeta } = useSchemaMeta(connection, source?.schema);
   const tableInfo = schemaMeta?.tables.find((t) => t.name === source?.table);
+  const name = useConnection(connection).connection?.name;
 
   const detailHrefFor = useMemo(() => {
-    if (!connection || !result || !source || !tableInfo) return undefined;
-    return rowDetailHrefBuilder(connection, source, tableInfo, result.columns);
-  }, [connection, result, source, tableInfo]);
+    if (!name || !result || !source || !tableInfo) return undefined;
+    return rowDetailHrefBuilder(name, source, tableInfo, result.columns);
+  }, [name, result, source, tableInfo]);
 
   return useMemo(() => {
     if (!detailHrefFor) return undefined;
@@ -527,20 +594,20 @@ export function useResultRowClick(connection: string | undefined, result: QueryR
   }, [detailHrefFor, router]);
 }
 
-function savedViewsKey(connectionId: string | undefined, schema: string | undefined, table: string) {
+function savedViewsKey(connectionId: string | undefined, schema: string | null, table: string) {
   return ["views", connectionId, schema, table] as const;
 }
 
-export function useSavedViews(connectionId: string | undefined, schema: string | undefined, table: string) {
+export function useSavedViews(connectionId: string | undefined, schema: string | null, table: string) {
   return useQuery<SavedView[]>({
     queryKey: savedViewsKey(connectionId, schema, table),
-    queryFn: () => request<SavedView[]>("/api/views", { params: { connectionId: connectionId!, schema: schema!, table } }),
-    enabled: !!connectionId && !!schema,
+    queryFn: () => request<SavedView[]>("/api/views", { params: { connectionId: connectionId!, schema, table } }),
+    enabled: !!connectionId,
   });
 }
 
 useSavedViews.key = savedViewsKey;
-useSavedViews.invalidate = (qc: QueryClient, connectionId: string | undefined, schema: string | undefined, table: string) =>
+useSavedViews.invalidate = (qc: QueryClient, connectionId: string | undefined, schema: string | null, table: string) =>
   qc.invalidateQueries({ queryKey: savedViewsKey(connectionId, schema, table) });
 
 export function customSavedViews(all: SavedView[]): SavedView[] {
@@ -559,8 +626,8 @@ export function maxInlineViews(all: SavedView[]): number {
   return viewSettingsRow(all)?.config.maxInlineViews ?? DEFAULT_MAX_INLINE_VIEWS;
 }
 
-export function useSchemaParam(): string | undefined {
-  return useSearchParams().get("schema") ?? undefined;
+export function useSchemaParam(): string | null {
+  return useSearchParams().get("schema") || null;
 }
 
 export interface TableLink extends TableTarget {
@@ -596,17 +663,17 @@ export function schemaHref(args: SchemaHrefArgs): string {
   return `/browse/${args.connection}/${encodeURIComponent(args.table)}/schema/${tab}${args.edit ? "/edit" : ""}${qs}`;
 }
 
-function columnCompletions(table: TableInfo): Completion[] {
+function columnCompletions(table: CatalogTable): Completion[] {
   return table.columns.map((col) => ({ label: col.name, type: "property", detail: col.dataType }));
 }
 
-function tableNamespace(tables: TableInfo[]): SQLNamespace {
+function tableNamespace(tables: CatalogTable[]): SQLNamespace {
   const entries: SQLNamespace = {};
   for (const table of tables) entries[table.name] = columnCompletions(table);
   return entries;
 }
 
-function flatTables(details: SchemaDetail[]): Record<string, Completion[]> {
+function flatTables(details: CatalogResponse[]): Record<string, Completion[]> {
   const flat: Record<string, Completion[]> = {};
   for (const detail of details) {
     for (const table of detail.tables) flat[table.name] = columnCompletions(table);
@@ -614,18 +681,20 @@ function flatTables(details: SchemaDetail[]): Record<string, Completion[]> {
   return flat;
 }
 
-function buildCompletionSchema(connections: string[], details: (SchemaDetail | undefined)[]): SqlCompletionSchema {
-  const loaded = details.filter((d): d is SchemaDetail => !!d);
+function buildCompletionSchema(connections: string[], details: (CatalogResponse | undefined)[]): SqlCompletionSchema {
+  const loaded = details.filter((d): d is CatalogResponse => !!d);
   if (loaded.length === 0) return {};
   const tables = flatTables(loaded);
   if (connections.length === 1) {
     const only = loaded[0]!;
-    return { schema: { [only.name]: tableNamespace(only.tables) }, defaultSchema: only.name, tables };
+    if (!only.schema) return { schema: tableNamespace(only.tables), tables };
+    return { schema: { [only.schema]: tableNamespace(only.tables) }, defaultSchema: only.schema, tables };
   }
   const namespace: SQLNamespace = {};
   connections.forEach((connection, i) => {
     const detail = details[i];
-    if (detail) namespace[connection] = { [detail.name]: tableNamespace(detail.tables) };
+    if (!detail) return;
+    namespace[connection] = detail.schema ? { [detail.schema]: tableNamespace(detail.tables) } : tableNamespace(detail.tables);
   });
   return { schema: namespace, tables };
 }
@@ -634,19 +703,21 @@ export function useSqlCompletionSchema(connections: string[]): SqlCompletionSche
   const scoped = connections.slice(0, Math.max(1, config.SQL_COMPLETION_MAX_CONNECTIONS));
   const results = useQueries({
     queries: scoped.map((connection) => ({
-      queryKey: schemaMetaKey(connection, undefined),
-      queryFn: ({ signal }: AbortOptions) => request<SchemaDetail>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
+      queryKey: schemaMetaKey(connection, null),
+      queryFn: ({ signal }: AbortOptions) => request<CatalogResponse>(`/api/catalog/${encodeURIComponent(connection)}`, { signal }),
       staleTime: config.SCHEMA_META_STALE_TIME,
     })),
   });
 
-  const key = scoped.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
+  const { byName } = useConnectionLookup(scoped);
+  const names = scoped.map((connection) => byName.get(connection)?.name ?? connection);
+  const key = names.map((name, i) => `${name}:${results[i]?.dataUpdatedAt ?? 0}`).join("|");
   const cache = useRef<CompletionCache>({ key: "", value: {} });
   if (cache.current.key !== key) {
     cache.current = {
       key,
       value: buildCompletionSchema(
-        scoped,
+        names,
         results.map((r) => r.data),
       ),
     };

@@ -2,6 +2,8 @@ import { cookies } from "next/headers";
 import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { DEFAULT_TIMEZONE, TIMEZONE_COOKIE } from "@/config";
+import { resolveTimeRange, type TimeRange } from "@/lib/date";
+import { CrudError } from "@/lib/errors";
 
 const LEGACY_ZONE_ALIASES: Record<string, string> = {
   "Africa/Asmera": "Africa/Asmara",
@@ -202,6 +204,22 @@ function parseUtc(utc: string): Date | null {
 export function formatUtcInZone(utc: string, timezone: string): string {
   const at = parseUtc(utc);
   return at ? format(new TZDate(at, timezone), "yyyy-MM-dd HH:mm:ss") : utc;
+}
+
+function wallTimeToUtc(value: string, timezone: string, end: boolean): string {
+  if (!value) return "";
+  const [date = "", time = ""] = value.trim().split(" ");
+  const [year, month, day] = date.split("-").map(Number);
+  const [hours = end ? 23 : 0, minutes = end ? 59 : 0, seconds = end ? 59 : 0] = time ? time.split(":").map(Number) : [];
+  const parts = [year, month, day, hours, minutes, seconds];
+  if (parts.some((n) => n === undefined || Number.isNaN(n))) throw new CrudError(`Invalid date: ${value}`, 400);
+  const at = new TZDate(year!, month! - 1, day!, hours, minutes, seconds, timezone);
+  return new Date(at.getTime()).toISOString().slice(0, 19).replace("T", " ");
+}
+
+export function rangeToUtc(range: TimeRange, timezone: string, now: Date = new Date()): TimeRange {
+  const resolved = resolveTimeRange(range, new TZDate(now, timezone));
+  return { from: wallTimeToUtc(resolved.from, timezone, false), to: wallTimeToUtc(resolved.to, timezone, true) };
 }
 
 export function utcToIso(utc: string): string {

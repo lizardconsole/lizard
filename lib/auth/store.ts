@@ -1,10 +1,11 @@
 import { scryptSync, randomBytes, timingSafeEqual } from "node:crypto";
 import { tagsColumn, tagFilterClause, setTags, listTagsInUse, TEAM_TAGS } from "@/lib/metadata/tags";
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
-import { LIKE, db, lockKeys, placeholders, type CountRow, type Row, statement, transaction } from "@/lib/metadata";
-import { flushPrefs } from "@/lib/metadata/prefs-writes";
+import { LIKE, db, lockKeys, placeholders, type CountRow, type Param, type Row, statement, transaction } from "@/lib/metadata";
+import { flushPrefs } from "@/lib/metadata/prefs";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
 import { CrudError } from "@/lib/errors";
+import type { GrantingTeam } from "@/lib/types";
 import { DEFAULT_PAGE_SIZE } from "@/config";
 import { sessionTtlDays, type SessionLoginMethod } from "@/config/auth";
 import { v7 } from "@/lib/uuid";
@@ -168,13 +169,8 @@ export async function exists(sql: string, ...params: string[]): Promise<boolean>
   return !!(await statement(sql).get(...params));
 }
 
-export async function userCount(): Promise<number> {
-  return (await statement("SELECT count(*) AS n FROM users").get<CountRow>())?.n ?? 0;
-}
-
-export async function listUsers(): Promise<User[]> {
-  const rows = await statement(`SELECT ${USER_COLUMNS} FROM users u ORDER BY u.created_at`).all();
-  return rows.map(rowToUser);
+export function hasUsers(): Promise<boolean> {
+  return exists("SELECT 1 FROM users LIMIT 1");
 }
 
 export async function searchUsers(q: string, limit = DEFAULT_PAGE_SIZE): Promise<User[]> {
@@ -528,11 +524,6 @@ function rowToTeam(r: Row): Team {
   };
 }
 
-export async function listTeams(): Promise<Team[]> {
-  const rows = await statement(`SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t ORDER BY ${TEAM_ORDER}`).all();
-  return rows.map(rowToTeam);
-}
-
 export interface SearchTeamsOptions {
   limit?: number;
   managerUserId?: string | undefined;
@@ -546,6 +537,29 @@ export async function searchTeams(q: string, { limit = DEFAULT_PAGE_SIZE, manage
     `SELECT t.*, ${tagsColumn(TEAM_TAGS, "t")} FROM teams t WHERE ${TEAM_MATCH}${managed} ORDER BY ${TEAM_ORDER} LIMIT ?`,
   ).all(likeTerm(q), likeTerm(q), ...(managerUserId ? [managerUserId] : []), limit);
   return rows.map(rowToTeam);
+}
+
+export interface GrantingTeamsQuery {
+  q: string;
+  id: string | undefined;
+  limit: number;
+}
+
+function memberOnly(user: User): string {
+  return user.isAdmin ? "" : " AND EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.id AND tm.user_id = ?)";
+}
+
+export async function searchGrantingTeams(user: User, { q, id, limit }: GrantingTeamsQuery): Promise<GrantingTeam[]> {
+  const params: Param[] = [ADMIN_TEAM, likeTerm(q), likeTerm(q)];
+  if (!user.isAdmin) params.push(user.id);
+  if (id) params.push(id);
+  params.push(limit);
+  return await statement(
+    `SELECT t.id, t.name, ${TEAM_LABEL} AS label FROM teams t
+      WHERE t.name <> ? AND ${TEAM_MATCH}${memberOnly(user)}${id ? " AND t.id = ?" : ""}
+        AND EXISTS (SELECT 1 FROM team_connections tc WHERE tc.team_id = t.id)
+      ORDER BY ${TEAM_ORDER} LIMIT ?`,
+  ).all<GrantingTeam>(...params);
 }
 
 export interface ListTeamsPageOptions {

@@ -4,8 +4,8 @@ import { ColumnCards } from "./column-cards";
 import { useSchemaTab } from "../hooks";
 
 export default function ColumnsTab() {
-  const { meta } = useSchemaTab();
-  if (!meta) return null;
+  const { meta, detail } = useSchemaTab();
+  if (!meta || !detail) return null;
 
-  return <ColumnCards columns={meta.columns} primaryKey={meta.table.primaryKey} uniqueConstraints={meta.table.uniqueConstraints} />;
+  return <ColumnCards columns={meta.columns} table={detail} primaryKey={meta.table.primaryKey} />;
 }

@@ -1,11 +1,36 @@
 import { format, subDays } from "date-fns";
+import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-fns/constants";
 import type { DashboardVariable, QueryDialect, QueryResult, SqlDialect, VariableOption } from "@/lib/types";
-import { quoteIdentifier } from "@/lib/utils";
-import { dayEnd, dayStart, isDateOnly } from "@/lib/date";
-import { DEFAULT_RANGE, resolveTimeRange, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date-presets";
+import { CrudError } from "@/lib/errors";
+import { template, templateVariables, TemplateVariableError, type TemplateData } from "@/lib/template";
+import { ident, quote } from "@/lib/database/query";
+import {
+  DEFAULT_RANGE,
+  dayEnd,
+  dayStart,
+  isDateOnly,
+  resolveTimeRange,
+  toTimeRange,
+  type DatetimeDefault,
+  type TimeRange,
+} from "@/lib/date";
 
 export const DATETIME_VARIABLE_NAME = "datetime";
 export const DATETIME_VARIABLE_LABEL = "Date range";
+export const BUILT_IN_PREFIX = "_";
+export const FROM_VARIABLE_NAME = `${BUILT_IN_PREFIX}from`;
+export const TO_VARIABLE_NAME = `${BUILT_IN_PREFIX}to`;
+export const SEARCH_VARIABLE_NAME = "q";
+export const BUILT_IN_SEARCH_VARIABLE_NAME = `${BUILT_IN_PREFIX}q`;
+export const NOW_VARIABLE_NAME = `${BUILT_IN_PREFIX}now`;
+export const INTERVAL_VARIABLE_NAME = `${BUILT_IN_PREFIX}interval`;
+
+const BUILT_IN_SOURCES: Record<string, string> = {
+  [FROM_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [TO_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [INTERVAL_VARIABLE_NAME]: DATETIME_VARIABLE_NAME,
+  [BUILT_IN_SEARCH_VARIABLE_NAME]: SEARCH_VARIABLE_NAME,
+};
 
 export const DEFAULT_AUTOCOMPLETE_LIMIT = 20;
 export const PREVIEW_ROW_LIMIT = 50;
@@ -62,7 +87,7 @@ export function withDatetimeInSearchParams(
 }
 
 export function referencesVariable(sql: string, name: string): boolean {
-  return new RegExp(`\\$\\{${name}(?:\\.(?:from|to))?\\}`).test(sql);
+  return referencedVariableNames(sql).includes(name);
 }
 
 export type SelectVariable = Extract<DashboardVariable, { type: "select" }>;
@@ -80,7 +105,8 @@ export function variableSourceSql(v: DashboardVariable): string | null {
 }
 
 export function usedVariables(sql: string, variables: DashboardVariable[]): DashboardVariable[] {
-  return variables.filter((v) => referencesVariable(sql, v.name));
+  const names = new Set(referencedVariableNames(sql));
+  return variables.filter((v) => names.has(v.name));
 }
 
 export function optionParents(variable: DashboardVariable, variables: DashboardVariable[]): DashboardVariable[] {
@@ -108,7 +134,19 @@ export function dependentVariableNames(name: string, variables: DashboardVariabl
   return dependents;
 }
 
-export const RESERVED_VARIABLE_NAMES = new Set([DATETIME_VARIABLE_NAME, "q"]);
+export const LOOKUP_VARIABLE_NAME = "value";
+
+export const RESERVED_VARIABLE_NAMES = new Set([
+  DATETIME_VARIABLE_NAME,
+  SEARCH_VARIABLE_NAME,
+  LOOKUP_VARIABLE_NAME,
+  "empty",
+  "blank",
+  "nil",
+  "null",
+  "true",
+  "false",
+]);
 
 export function variablesProblem(variables: DashboardVariable[]): string | null {
   const seen = new Set<string>();
@@ -116,6 +154,9 @@ export function variablesProblem(variables: DashboardVariable[]): string | null 
     if (RESERVED_VARIABLE_NAMES.has(v.name)) return `“${v.name}” is a built-in variable name; pick another.`;
     if (seen.has(v.name)) return `Two variables are named “${v.name}”.`;
     seen.add(v.name);
+    if (hasOptionList(v) && v.source.kind === "static" && v.source.options.some((o) => o.value === "")) {
+      return `“${v.label || v.name}” has an option with no value. Every option needs a value; clearing the filter already means "no filter".`;
+    }
     const sql = variableSourceSql(v);
     if (sql && referencesVariable(sql, v.name)) return `The option query of “${v.name}” uses \${${v.name}} itself.`;
   }
@@ -168,19 +209,33 @@ export function clearedVariable(v: DashboardVariable): DashboardVariable {
   return { ...v, value: "" };
 }
 
-export function isRequiredVariable(v: DashboardVariable): boolean {
-  if (v.type === "select") return !v.allowEmpty;
-  return false;
+export function selectFirstMessage(missing: DashboardVariable[]): string {
+  return `Select ${missing.map((v) => v.label || v.name).join(", ")} first.`;
 }
 
-function hasVariableValue(v: DashboardVariable): boolean {
-  if (v.type === "daterange") return !!v.from || !!v.to;
-  if (v.type === "multiselect") return v.values.length > 0;
-  return v.value.trim() !== "";
+export class MissingVariablesError extends CrudError {
+  readonly missing: DashboardVariable[];
+  constructor(missing: DashboardVariable[]) {
+    super(selectFirstMessage(missing));
+    this.name = "MissingVariablesError";
+    this.missing = missing;
+  }
 }
 
-export function missingVariables(variables: DashboardVariable[]): DashboardVariable[] {
-  return variables.filter((v) => isRequiredVariable(v) && !hasVariableValue(v));
+export function missingVariables(sql: string, variables: DashboardVariable[], dialect: QueryDialect = "postgres"): DashboardVariable[] {
+  const data = templateData(variables);
+  const missing = new Set<string>();
+  for (;;) {
+    try {
+      template(sql, data, dialect);
+      break;
+    } catch (e) {
+      if (!(e instanceof TemplateVariableError) || e.variable in data) break;
+      missing.add(e.variable);
+      data[e.variable] = false;
+    }
+  }
+  return variables.filter((v) => missing.has(v.name));
 }
 
 function numberLiteral(value: string): string | null {
@@ -207,13 +262,24 @@ export function pruneUnusedVariables(variables: DashboardVariable[], querySqls: 
 }
 
 export function referencedVariableNames(sql: string): string[] {
-  return [...new Set([...sql.matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)].map((m) => m[1] as string))];
+  const names = new Set(templateVariables(sql));
+  for (const name of [...names]) {
+    const source = BUILT_IN_SOURCES[name];
+    if (source) names.add(source);
+  }
+  return [...names];
 }
 
 export function variableConnections(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return v.connections;
   if (hasOptionList(v) && v.source.kind === "query") return v.source.connections;
   return [];
+}
+
+export function withVariableConnections(v: DashboardVariable, connections: string[]): DashboardVariable {
+  if (v.type === "autocomplete") return { ...v, connections };
+  if (hasOptionList(v) && v.source.kind === "query") return { ...v, source: { ...v.source, connections } };
+  return v;
 }
 
 function isEmptyVariable(v: DashboardVariable): boolean {
@@ -223,102 +289,60 @@ function isEmptyVariable(v: DashboardVariable): boolean {
   return !v.value;
 }
 
-const BLOCK_OPEN = "[[";
-const BLOCK_CLOSE = "]]";
-
-type VariableIndex = ReadonlyMap<string, DashboardVariable>;
-
-function indexVariables(variables: DashboardVariable[]): VariableIndex {
-  const index = new Map<string, DashboardVariable>();
-  for (const v of variables) index.set(v.name, index.get(v.name) ?? v);
-  return index;
+function scopeValue(v: DashboardVariable): unknown {
+  if (v.type === "daterange") {
+    const range = resolveTimeRange(v);
+    return { from: rangeLowerBound(range.from), to: rangeUpperBound(range.to) };
+  }
+  if (v.type === "multiselect") return v.values;
+  if (v.type === "number") return Number(numberLiteral(v.value));
+  return v.value;
 }
 
-function stripOptionalBlocks(sql: string, variables: VariableIndex, backslashEscapes: boolean): string {
-  let out = "";
-  let i = 0;
-
-  while (i < sql.length) {
-    const skipped = skipNonCode(sql, i, backslashEscapes);
-    if (skipped > i) {
-      out += sql.slice(i, skipped);
-      i = skipped;
-      continue;
-    }
-
-    if (!sql.startsWith(BLOCK_OPEN, i)) {
-      out += sql[i];
-      i += 1;
-      continue;
-    }
-
-    const end = findBlockEnd(sql, i + BLOCK_OPEN.length, backslashEscapes);
-    if (end === -1) {
-      out += sql.slice(i);
-      break;
-    }
-
-    const body = sql.slice(i + BLOCK_OPEN.length, end);
-    out += resolveBlock(body, variables);
-    i = end + BLOCK_CLOSE.length;
-  }
-
-  return out;
+function rangeDate(value: string): Date {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error(`"${value}" is not a date`);
+  return date;
 }
 
-function resolveBlock(body: string, variables: VariableIndex): string {
-  const referenced = body
-    .matchAll(/\$\{(\w+)(?:\.(?:from|to))?\}/g)
-    .map((m) => m[1] ?? "")
-    .toArray();
-  if (referenced.length === 0) return `${BLOCK_OPEN}${body}${BLOCK_CLOSE}`;
-
-  const anyEmpty = referenced.some((name) => {
-    const v = variables.get(name);
-    return !v || isEmptyVariable(v);
-  });
-  return anyEmpty ? "" : body;
+interface IntervalStep {
+  max: number;
+  unit: string;
 }
 
-function findBlockEnd(sql: string, from: number, backslashEscapes: boolean): number {
-  let i = from;
-  while (i < sql.length) {
-    const skipped = skipNonCode(sql, i, backslashEscapes);
-    if (skipped > i) {
-      i = skipped;
-      continue;
-    }
-    if (sql.startsWith(BLOCK_CLOSE, i)) return i;
-    i += 1;
-  }
-  return -1;
+const INTERVAL_STEPS: IntervalStep[] = [
+  { max: 2 * millisecondsInHour, unit: "minute" },
+  { max: 4 * millisecondsInDay, unit: "hour" },
+  { max: 120 * millisecondsInDay, unit: "day" },
+  { max: 104 * millisecondsInWeek, unit: "week" },
+  { max: 3650 * millisecondsInDay, unit: "month" },
+];
+
+function intervalUnit(from: Date, to: Date): string {
+  const span = to.getTime() - from.getTime();
+  return INTERVAL_STEPS.find((step) => span <= step.max)?.unit ?? "year";
 }
 
-function skipNonCode(sql: string, i: number, backslashEscapes: boolean): number {
-  const ch = sql[i];
+function addRangeDates(data: TemplateData, v: Extract<DashboardVariable, { type: "daterange" }>): void {
+  const range = resolveTimeRange(v);
+  const from = range.from ? rangeDate(rangeLowerBound(range.from)) : null;
+  const to = range.to ? rangeDate(rangeUpperBound(range.to)) : null;
+  if (from) data[FROM_VARIABLE_NAME] = from;
+  if (to) data[TO_VARIABLE_NAME] = to;
+  if (from && to) data[INTERVAL_VARIABLE_NAME] = intervalUnit(from, to);
+}
 
-  if (ch === "'" || ch === '"') {
-    let j = i + 1;
-    while (j < sql.length) {
-      if (backslashEscapes && sql[j] === "\\") j += 2;
-      else if (sql[j] === ch && sql[j + 1] === ch) j += 2;
-      else if (sql[j] === ch) return j + 1;
-      else j += 1;
-    }
-    return sql.length;
+function templateData(variables: DashboardVariable[]): TemplateData {
+  const data: TemplateData = {};
+  for (const v of variables) {
+    if (v.name in data || isEmptyVariable(v)) continue;
+    data[v.name] = scopeValue(v);
   }
-
-  if (sql.startsWith("--", i)) {
-    const nl = sql.indexOf("\n", i);
-    return nl === -1 ? sql.length : nl;
-  }
-
-  if (sql.startsWith("/*", i)) {
-    const close = sql.indexOf("*/", i + 2);
-    return close === -1 ? sql.length : close + 2;
-  }
-
-  return i;
+  const datetime = variables.find((v) => v.name === DATETIME_VARIABLE_NAME);
+  if (datetime?.type === "daterange" && !isEmptyVariable(datetime)) addRangeDates(data, datetime);
+  if (SEARCH_VARIABLE_NAME in data) data[BUILT_IN_SEARCH_VARIABLE_NAME] = data[SEARCH_VARIABLE_NAME];
+  data[NOW_VARIABLE_NAME] = new Date();
+  return data;
 }
 
 export function autocompleteSuggestSql(
@@ -327,28 +351,32 @@ export function autocompleteSuggestSql(
   dialect: QueryDialect = "postgres",
   variables: DashboardVariable[] = [],
 ): string {
-  return substituteVariables(sql, [{ name: "q", label: "Search", type: "text", value: q }, ...variables], dialect);
+  return substituteVariables(sql, [{ name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: q }, ...variables], dialect);
 }
+export function valueLookupSql(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
+  if (!referencesVariable(sql, LOOKUP_VARIABLE_NAME)) return null;
+  return autocompleteSuggestSql(sql, "", dialect, [
+    { name: LOOKUP_VARIABLE_NAME, label: "Selected value", type: "text", value },
+    ...parents,
+  ]);
+}
+
 function withoutTrailingSemicolons(sql: string): string {
   let out = sql.trimEnd();
   while (out.endsWith(";")) out = out.slice(0, -1).trimEnd();
   return out;
 }
 
-function quoteColumn(name: string, dialect: SqlDialect): string {
-  return dialect === "mysql" ? `\`${name.replaceAll("`", "``")}\`` : quoteIdentifier(name);
-}
-
 export function optionLookupSql(optionsSql: string, column: string, value: string, dialect: SqlDialect): string {
   const text = dialect === "mysql" ? "CHAR" : "VARCHAR";
-  return `SELECT * FROM (${withoutTrailingSemicolons(optionsSql)}) AS option_lookup WHERE CAST(${quoteColumn(column, dialect)} AS ${text}) = '${escapeSqlString(value, dialect)}'`;
+  return `SELECT * FROM (${withoutTrailingSemicolons(optionsSql)}) AS option_lookup WHERE CAST(${ident(column, dialect)} AS ${text}) = ${quote(value, dialect)}`;
 }
 
 export function withAiValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
   const today = new Date();
   return [
     ...variables,
-    { name: "q", label: "Search", type: "text", value: "test" },
+    { name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: "test" },
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,
@@ -368,7 +396,7 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   const today = new Date();
   return [
     ...variables.map((v) => (isClearable(v) ? { ...v, value: "" } : v)),
-    { name: "q", label: "Search", type: "text", value: "" },
+    { name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: "" },
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,
@@ -380,29 +408,14 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
   ];
 }
 
-function escapeSqlString(value: string, dialect: QueryDialect): string {
-  if (dialect === "mongo") return JSON.stringify(value).slice(1, -1).replaceAll("'", "\\'");
-  const escaped = dialect === "mysql" ? value.replaceAll("\\", "\\\\") : value;
-  return escaped.replaceAll("'", "''");
-}
-
 export function substituteVariables(sql: string, variables: DashboardVariable[], dialect: QueryDialect = "postgres"): string {
-  const index = indexVariables(variables);
-  return stripOptionalBlocks(sql, index, dialect === "mongo").replace(
-    /\$\{(\w+)(?:\.(from|to))?\}/g,
-    (match, name: string, part: "from" | "to" | undefined) => {
-      const v = index.get(name);
-      if (!v) return match;
-      if (v.type === "daterange") {
-        const range = resolveTimeRange(v);
-        return escapeSqlString(part === "to" ? rangeUpperBound(range.to) : rangeLowerBound(range.from), dialect);
-      }
-      if (v.type === "multiselect") return sqlList(v.values, dialect);
-      if (isEmptyVariable(v)) return dialect === "mongo" ? "null" : "NULL";
-      if (v.type === "number") return numberLiteral(v.value) ?? "NULL";
-      return escapeSqlString(v.value, dialect);
-    },
-  );
+  try {
+    return template(sql, templateData(variables), dialect);
+  } catch (e) {
+    if (!(e instanceof TemplateVariableError)) throw e;
+    const missing = missingVariables(sql, variables, dialect);
+    throw missing.length > 0 ? new MissingVariablesError(missing) : new CrudError(e.message);
+  }
 }
 
 export type VariableValue = string | string[] | TimeRange;
@@ -428,12 +441,6 @@ export function withVariableValues(definitions: DashboardVariable[], values: Var
     if (def.type === "multiselect") return Array.isArray(value) ? { ...def, values: value } : def;
     return typeof value === "string" ? { ...def, value } : def;
   });
-}
-
-function sqlList(values: string[], dialect: QueryDialect): string {
-  if (dialect === "mongo") return values.length === 0 ? "null" : values.map((value) => JSON.stringify(value)).join(", ");
-  if (values.length === 0) return "NULL";
-  return values.map((value) => `'${escapeSqlString(value, dialect)}'`).join(", ");
 }
 
 function rangeLowerBound(value: string): string {

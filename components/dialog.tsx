@@ -47,13 +47,29 @@ interface DialogRootProps {
   defaultOpen?: boolean;
   onOpenChange?(open: boolean): void;
   modal?: boolean | "trap-focus";
+  dismissOnEscape?: boolean;
   children?: ReactNode;
 }
 
-function DialogRoot({ children, open, defaultOpen, onOpenChange, modal }: DialogRootProps) {
+interface OpenChangeDetails {
+  reason: string;
+  cancel(): void;
+}
+
+const ESCAPE_KEY = "escape-key";
+
+function DialogRoot({ children, open, defaultOpen, onOpenChange, modal, dismissOnEscape = true }: DialogRootProps) {
   const isMobile = useIsMobile();
   const mode: DialogMode = isMobile ? "drawer" : "dialog";
-  const handleOpenChange = onOpenChange ? (next: boolean) => onOpenChange(next) : undefined;
+
+  function handleOpenChange(next: boolean, details: OpenChangeDetails) {
+    if (!next && !dismissOnEscape && details.reason === ESCAPE_KEY) {
+      details.cancel();
+      return;
+    }
+    onOpenChange?.(next);
+  }
+
   return (
     <DialogModeContext.Provider value={mode}>
       {mode === "drawer" ? (

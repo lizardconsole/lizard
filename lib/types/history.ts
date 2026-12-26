@@ -3,7 +3,7 @@ export type HistoryAction = "create" | "update" | "delete";
 export interface HistoryRow {
   id: string;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   pk: Record<string, unknown>;
   revision: number;

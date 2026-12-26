@@ -81,7 +81,17 @@ describe("normalized tags", () => {
       options: null,
       tags: ["eu"],
     });
-    expect((await store.listConnectionsByTags(["eu", "pci"])).map((c) => c.name)).toEqual(["both"]);
+    const tagged = await store.listConnectionsPage({
+      q: undefined,
+      tags: ["eu", "pci"],
+      engine: undefined,
+      teamId: undefined,
+      teamMemberId: undefined,
+      readable: "all",
+      limit: 50,
+      offset: 0,
+    });
+    expect(tagged.rows.map((c) => c.name)).toEqual(["both"]);
     const admin = await createAdmin({ email: "tags-admin@corp.com", password: "pw12345678" });
     const page = await connection.listConnectionOptions({ user: admin, q: undefined, tags: ["eu"], limit: 50 });
     expect(page.rows.map((r) => r.name).sort()).toEqual(["both", "oneonly"]);

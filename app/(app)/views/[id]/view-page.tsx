@@ -140,7 +140,7 @@ export function ViewPage({ id }: ViewPageProps) {
       <div className="print:hidden">
         <TableSearchBar
           columns={columnMeta}
-          target={{ connection: view.spec.query.connections[0] ?? "", schema: undefined, table: view.name }}
+          target={{ connection: view.connections[0] ?? "", schema: null, table: view.name }}
           indexedColumns={[]}
           filterSet={filterSet}
           onFilterChange={onFilterChange}
@@ -195,7 +195,7 @@ export function ViewPage({ id }: ViewPageProps) {
               <Skeleton className="h-[60vh] rounded-lg" />
             ) : (
               <div className="h-[65vh] min-h-85 flex flex-col">
-                <BlockRenderer spec={view.spec} result={result} height="100%" />
+                <BlockRenderer spec={view.spec} connections={view.connections} result={result} height="100%" />
               </div>
             )}
           </CardContent>

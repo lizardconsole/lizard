@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { layoutDbmlGraph } from "@/lib/dbml-diagram-graph";
-import { parseDbmlToGraph } from "@/app/api/ai/dbml-graph/parse";
+import { layoutDBMLGraph } from "@/lib/dbml-diagram-graph";
+import { parseDBMLToGraph } from "@/app/api/ai/dbml-graph/parse";
 
-describe("parseDbmlToGraph", () => {
+describe("parseDBMLToGraph", () => {
   it("parses DBML tables and relationships into a structured graph", () => {
     const dbml = `
       Table "public"."users" {
@@ -23,7 +23,7 @@ describe("parseDbmlToGraph", () => {
       Ref: "public"."orders"."user_id" > "public"."users"."id"
     `;
 
-    const graph = parseDbmlToGraph(dbml);
+    const graph = parseDBMLToGraph([dbml]);
     expect(graph.tables.length).toBe(2);
     expect(graph.relationships.length).toBe(1);
 
@@ -49,19 +49,34 @@ describe("parseDbmlToGraph", () => {
     expect(rel?.toColumns).toEqual(["id"]);
   });
 
-  it("handles fallback parsing when DBML has unusual syntax", () => {
+  it("rejects DBML the parser can't read instead of guessing", () => {
     const raw = `
       Table posts {
         id integer [pk]
-        title text [not null]
         author_id integer
       }
 
       Ref: posts.author_id > users.id
     `;
-    const graph = parseDbmlToGraph(raw);
-    expect(graph.tables.length).toBeGreaterThanOrEqual(1);
-    expect(graph.tables.some((t) => t.name === "posts")).toBe(true);
+    expect(() => parseDBMLToGraph([raw])).toThrow(/isn't valid DBML/);
+  });
+
+  it("shows a schema only for tables written with one", () => {
+    const graph = parseDBMLToGraph([
+      `
+      Table orders {
+        id int [pk]
+      }
+      Table "public"."users" {
+        id int [pk]
+      }
+      Table "sales"."invoices" {
+        id int [pk]
+      }
+    `,
+    ]);
+    const displayed = Object.fromEntries(graph.tables.map((t) => [t.name, t.displaySchema]));
+    expect(displayed).toEqual({ orders: null, users: "public", invoices: "sales" });
   });
 
   it("layouts the graph with Dagre coordinates", () => {
@@ -76,8 +91,8 @@ describe("parseDbmlToGraph", () => {
       }
       Ref: orders.user_id > users.id
     `;
-    const graph = parseDbmlToGraph(dbml);
-    const positions = layoutDbmlGraph(graph, "LR");
+    const graph = parseDBMLToGraph([dbml]);
+    const positions = layoutDBMLGraph(graph, "LR");
 
     expect(positions.size).toBe(2);
     for (const [, pos] of positions) {

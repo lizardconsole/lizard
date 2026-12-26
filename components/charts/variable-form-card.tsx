@@ -20,12 +20,13 @@ import { ColumnsSelect } from "@/components/browse/columns-select";
 import { SearchableSelect } from "@/components/charts/variable-controls";
 import {
   DEFAULT_AUTOCOMPLETE_LIMIT,
+  BUILT_IN_PREFIX,
   hasOptionList,
   optionsFromResult,
   PREVIEW_ROW_LIMIT,
   variablesProblem,
 } from "@/lib/dashboard-variables";
-import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
@@ -79,7 +80,12 @@ function OptionsEditor({ options, onChange }: OptionsEditorProps) {
       {options.map((o, i) => (
         <div key={i} className="flex items-center gap-2">
           <Input placeholder="Label" value={o.label} onChange={(e) => setOption(i, { label: e.target.value })} />
-          <Input placeholder="Value" value={o.value} onChange={(e) => setOption(i, { value: e.target.value })} />
+          <Input
+            placeholder="Value"
+            value={o.value}
+            aria-invalid={o.value === "" || undefined}
+            onChange={(e) => setOption(i, { value: e.target.value })}
+          />
           <Button variant="secondary" size="sm" aria-label="Remove option" onClick={() => removeOption(i)}>
             ✕
           </Button>
@@ -230,21 +236,6 @@ function QuerySourceEditor({
   );
 }
 
-interface SwitchRowProps {
-  checked: boolean;
-  onCheckedChange(on: boolean): void;
-  label: string;
-}
-
-function SwitchRow({ checked, onCheckedChange, label }: SwitchRowProps) {
-  return (
-    <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-      <Switch size="sm" checked={checked} onCheckedChange={onCheckedChange} />
-      {label}
-    </label>
-  );
-}
-
 function blankVariable({ name, label }: DashboardVariable, type: DashboardVariable["type"]): DashboardVariable {
   if (type === "text") return { name, label, type, value: "" };
   if (type === "number") return { name, label, type, value: "" };
@@ -254,7 +245,7 @@ function blankVariable({ name, label }: DashboardVariable, type: DashboardVariab
     return { name, label, type, from: range.from, to: range.to, includeTime: false };
   }
   if (type === "multiselect") return { name, label, type, source: defaultStaticSource(), values: [] };
-  return { name, label, type, source: defaultStaticSource(), value: "", allowEmpty: true };
+  return { name, label, type, source: defaultStaticSource(), value: "" };
 }
 
 function isOptionListType(type: DashboardVariable["type"]): type is "select" | "multiselect" {
@@ -269,7 +260,7 @@ function withType(d: DashboardVariable, type: DashboardVariable["type"]): Dashbo
     return { name, label, source, type, values };
   }
   const value = d.type === "multiselect" ? (d.values[0] ?? "") : d.value;
-  return { name, label, source, type, value, allowEmpty: d.type === "multiselect" || !!d.allowEmpty };
+  return { name, label, source, type, value };
 }
 
 function withSource(d: DashboardVariable, source: SelectSource): DashboardVariable {
@@ -289,13 +280,7 @@ function withDefaultPicked(d: DashboardVariable, value: string): DashboardVariab
     return { ...d, values: d.values.includes(value) ? d.values.filter((v) => v !== value) : [...d.values, value] };
   }
   if (d.type === "daterange") return d;
-  const canClear = d.type === "autocomplete" || (d.type === "select" && d.allowEmpty);
-  return { ...d, value: canClear && d.value === value ? "" : value };
-}
-
-function withRequired(v: DashboardVariable, required: boolean): DashboardVariable {
-  if (v.type === "select") return { ...v, allowEmpty: !required };
-  return v;
+  return { ...d, value: d.value === value ? "" : value };
 }
 
 interface VariableFormCardProps {
@@ -384,6 +369,12 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
           <Field>
             <FieldLabel>Name</FieldLabel>
             <Input value={draft.name} placeholder="status" onChange={(e) => setName(e.target.value)} />
+            {draft.name.startsWith(BUILT_IN_PREFIX) && (
+              <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
+                <TriangleAlert className="size-3.5 shrink-0 mt-px" />
+                Names starting with {BUILT_IN_PREFIX} are reserved for built-in variables, which take precedence over this one.
+              </p>
+            )}
           </Field>
         </div>
 
@@ -407,22 +398,21 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
               </TabsList>
             </Tabs>
 
-            {draft.type === "multiselect" ? (
+            {draft.type === "multiselect" && (
               <p className="text-[11.5px] text-muted-foreground-faint">
-                A multi-select reaches SQL as a quoted list, so write <span className="code">{`in (\${${draft.name || "name"}})`}</span>.
-                Wrap the clause in <span className="code">[[ ]]</span> so an empty selection drops the filter; without it, an empty
-                selection matches nothing.
+                Quote a multi-select&apos;s values with the quote filter:{" "}
+                <span className="code">{`in (\${${draft.name || "name"} | quote})`}</span>.
               </p>
-            ) : (
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                <SwitchRow checked={!draft.allowEmpty} onCheckedChange={(on) => setDraft((d) => withRequired(d, on))} label="Required" />
-              </div>
             )}
+            <p className="text-[11.5px] text-muted-foreground-faint">
+              Wrap the clause in <span className="code">[[ ]]</span> to drop it when nothing is selected. A panel that uses this variable
+              outside <span className="code">[[ ]]</span> waits until a value is selected.
+            </p>
             {sqlShapeChanged && (
               <p className="flex items-start gap-1.5 text-[11.5px] text-amber-700 dark:text-amber-400">
                 <TriangleAlert className="size-3.5 shrink-0 mt-px" />
-                Panels using this variable need their SQL changed: a select goes in as one value ({`= '\${${draft.name}}'`}), a multi-select
-                as a list ({`in (\${${draft.name}})`}).
+                Panels using this variable need their SQL changed: a select goes in as one value ({`= \${${draft.name} | quote}`}), a
+                multi-select as a quoted list ({`in (\${${draft.name} | quote})`}).
               </p>
             )}
 
@@ -445,7 +435,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
                       value={draft.source.options.find((o) => o.value === draft.value) ?? null}
                       onChange={(o) => setDraft((d) => withDefaultPicked(d, o?.value ?? ""))}
                       className="w-full"
-                      showClear={!!draft.allowEmpty}
+                      showClear
                     />
                   )}
                 </Field>
@@ -487,7 +477,9 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
             <p className="text-[11.5px] mb-3 text-muted-foreground-faint">
               Wrap a clause in <span className="code">[[ ]]</span> to only apply it once someone has typed a search term — the typed text is
               available as <span className="code">{"${q}"}</span>, e.g.{" "}
-              <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE &apos;${"{q}"}%&apos; ]]</span>.
+              <span className="code">SELECT id, name FROM customers [[ WHERE name ILIKE {"${q | append: '%' | quote}"} ]]</span>. To show
+              the selected item's label even when it's past the limit, add a lookup on <span className="code">{"${value}"}</span>, e.g.{" "}
+              <span className="code">[[ WHERE id = {"${value | quote}"} ]]</span>.
             </p>
             <QuerySourceEditor
               fields={draft}

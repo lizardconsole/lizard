@@ -1,4 +1,4 @@
-import type { QueryResultColumn } from "@/lib/types";
+import type { CatalogColumn, QueryResultColumn } from "@/lib/types";
 import type { ColumnMeta } from "@/components/browse/use-table-meta";
 
 const NUMERIC_TYPE = /^(tinyint|smallint|mediumint|int|integer|bigint|hugeint|ubigint|uinteger|year|real|float|double|decimal|numeric)\b/i;
@@ -14,33 +14,25 @@ export function udtForResultType(type: string): string {
 }
 
 export function resultColumnMeta(columns: QueryResultColumn[]): ColumnMeta[] {
-  return columns.map((c, i) => ({
-    col: {
+  return columns.map((c) => {
+    const col: CatalogColumn = {
       name: c.name,
       dataType: c.type,
       udtName: udtForResultType(c.type),
       nullable: true,
-      default: null,
-      isGenerated: false,
-      ordinal: i,
-      comment: null,
-      enumValues: null,
-      enumSchema: null,
-      arrayElementEnumSchema: null,
-      maxLength: null,
+      hasDefault: false,
       numeric: null,
-    },
-    label: c.name,
-    widget: "text",
-    hidden: false,
-    hiddenInGrid: false,
-    showOnCard: false,
-    readonly: true,
-    redacted: false,
-    help: null,
-    options: null,
-    optionLabels: null,
-    ref: null,
-    required: false,
-  }));
+      label: null,
+      widget: "text",
+      hidden: false,
+      hiddenInGrid: false,
+      showOnCard: false,
+      readonly: true,
+      redacted: false,
+      help: null,
+      options: null,
+      required: false,
+    };
+    return { ...col, col, label: c.name, ref: null };
+  });
 }

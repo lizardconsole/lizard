@@ -6,6 +6,7 @@ export interface ExploreView {
   ownerId: string;
   shared: boolean;
   name: string;
+  connections: string[];
   tags: string[];
   spec: BlockSpec;
   pinned: boolean;
@@ -18,7 +19,7 @@ export interface RecordComment {
   authorId: string;
   authorName: string | null;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   pkKey: string;
   body: string;
@@ -30,7 +31,7 @@ export interface SavedView {
   ownerId: string;
   shared: boolean;
   connectionId: string;
-  schema: string;
+  schema: string | null;
   table: string;
   name: string;
   config: SavedViewConfig;

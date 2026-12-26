@@ -2,7 +2,7 @@ import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { probeCredentials } from "@/app/api/database/postgres/pool";
 import { parseConnectionUri } from "@/lib/parse-uri";
-import { DB_ENGINES, DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { DB_ENGINES, DEFAULT_PORTS, type DBEngine } from "@/lib/types";
 import { storageConnectionFormat } from "@/lib/storage-formats";
 import { probeStorageConnection } from "@/app/api/database/duckdb/pool";
 import { permission } from "@/lib/auth/permission";
@@ -14,7 +14,7 @@ const schema = z.object({
   uri: z.string().optional(),
   cloneFrom: z.string().optional(),
   connectionId: z.string().optional(),
-  engine: z.enum(DB_ENGINES as [DbEngine, ...DbEngine[]]).optional(),
+  engine: z.enum(DB_ENGINES as [DBEngine, ...DBEngine[]]).optional(),
   host: z.string().optional(),
   port: z.coerce.number().optional(),
   database: z.string().optional(),
@@ -31,7 +31,7 @@ export async function POST(req: Request) {
   try {
     await permission.admin();
     const b = schema.parse(await req.json());
-    let engine: DbEngine = b.engine ?? "postgres";
+    let engine: DBEngine = b.engine ?? "postgres";
     let host = b.host;
     let port = b.port ?? DEFAULT_PORTS[engine];
     let database = b.database;

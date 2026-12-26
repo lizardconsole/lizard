@@ -18,17 +18,20 @@ describe("humanize.bytes", () => {
 });
 
 describe("humanize.duration", () => {
-  it("formats seconds with the largest fitting unit", () => {
-    expect(humanize.duration(0)).toBe("0 seconds");
-    expect(humanize.duration(1)).toBe("1 second");
-    expect(humanize.duration(90)).toBe("1.5 minutes");
-    expect(humanize.duration(3_600)).toBe("1 hour");
-    expect(humanize.duration(30 * 86_400)).toBe("30 days");
+  it("formats milliseconds with the largest fitting unit", () => {
+    expect(humanize.duration(0)).toBe("0 milliseconds");
+    expect(humanize.duration(5)).toBe("5 milliseconds");
+    expect(humanize.duration(1_000)).toBe("1 second");
+    expect(humanize.duration(90_000)).toBe("1.5 minutes");
+    expect(humanize.duration(3_600_000)).toBe("1 hour");
+    expect(humanize.duration(30 * 86_400_000)).toBe("30 days");
   });
 
   it("moves up a unit when rounding reaches the next one", () => {
-    expect(humanize.duration(3_599)).toBe("1 hour");
-    expect(humanize.duration(86_399)).toBe("1 day");
-    expect(humanize.duration(1_800)).toBe("30 minutes");
+    expect(humanize.duration(3_599_000)).toBe("1 hour");
+    expect(humanize.duration(86_399_000)).toBe("1 day");
+    expect(humanize.duration(1_800_000)).toBe("30 minutes");
+    expect(humanize.duration(999)).toBe("1 second");
+    expect(humanize.duration(900)).toBe("900 milliseconds");
   });
 });

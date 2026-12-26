@@ -1,9 +1,9 @@
-import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { DEFAULT_PORTS, type DBEngine } from "@/lib/types";
 import { fileStem } from "@/lib/connection-files";
 import { STORAGE_FORMAT_IDS, storageConnectionFormat } from "@/lib/storage-formats";
 
 export interface ParsedUri {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;
@@ -16,7 +16,7 @@ export interface ParsedUri {
 
 const CONSUMED_PARAMS = new Set(["sslmode", "ssl"]);
 
-const SCHEME_ENGINE: Record<string, DbEngine> = {
+const SCHEME_ENGINE: Record<string, DBEngine> = {
   "postgres:": "postgres",
   "postgresql:": "postgres",
   "mysql:": "mysql",
@@ -31,7 +31,7 @@ function sslFromParams(searchParams: URLSearchParams): boolean {
 }
 
 function finish(
-  engine: DbEngine,
+  engine: DBEngine,
   host: string,
   port: number | undefined,
   database: string,

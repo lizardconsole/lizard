@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ColumnMeta } from "./use-table-meta";
 import type { FilterCondition, FilterOp, FilterSet, Combinator } from "@/lib/data/filters";
 import { isComplete, NO_VALUE_OPS } from "@/lib/data/filters";
-import { isArrayColumn } from "@/lib/introspect/heuristics";
+import { isArrayColumn, optionLabel, optionValue } from "@/lib/introspect/heuristics";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { RefCombobox, RefMultiCombobox } from "./ref-combobox";
 import { TagInput } from "./tag-input";
@@ -175,19 +175,20 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
         return (
           <div className="flex flex-wrap gap-1 max-w-70">
             {cm.options.map((o) => {
-              const on = values.includes(o);
+              const value = optionValue(o);
+              const on = values.includes(value);
               return (
                 <button
-                  key={o}
+                  key={value}
                   className={on ? "tag border-primary text-primary" : "tag"}
                   onClick={() =>
                     onChange({
                       ...cond,
-                      values: on ? values.filter((x) => x !== o) : [...values, o],
+                      values: on ? values.filter((x) => x !== value) : [...values, value],
                     })
                   }
                 >
-                  {cm.optionLabels?.[o] ?? o}
+                  {optionLabel(o) ?? value}
                 </button>
               );
             })}
@@ -259,10 +260,10 @@ function ConditionRow({ columns, target, indexedColumns, cond, onChange, onRemov
       return (
         <DataSelect
           items={options}
-          value={options.find((o) => o === cond.value) ?? null}
-          onChange={(o) => onChange({ ...cond, value: o ?? "" })}
-          getValue={(o) => o}
-          getLabel={(o) => cm.optionLabels?.[o] ?? o}
+          value={options.find((o) => optionValue(o) === cond.value) ?? null}
+          onChange={(o) => onChange({ ...cond, value: o ? optionValue(o) : "" })}
+          getValue={optionValue}
+          getLabel={(o) => optionLabel(o) ?? optionValue(o)}
           clearable
           className="w-40"
         />

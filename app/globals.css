@@ -254,6 +254,18 @@
   display: none;
 }
 
+.react-grid-layout .react-grid-item > .react-resizable-handle {
+  @apply z-10 size-6.5 opacity-100;
+}
+
+.react-grid-layout .react-grid-item > .react-resizable-handle::after {
+  @apply right-0.75 bottom-0.75 size-2.5 rounded-br-[3px] border-0 bg-muted-foreground-faint opacity-75 transition-opacity [clip-path:polygon(100%_0,100%_100%,0_100%)];
+}
+
+.react-grid-layout .react-grid-item > .react-resizable-handle:hover::after {
+  @apply bg-primary opacity-100;
+}
+
 /* Every form field across the app does <label className="label">X</label>
    followed by its control, expecting the label to sit on its own line above
    it — but with no rule defined, <label> fell back to the browser default

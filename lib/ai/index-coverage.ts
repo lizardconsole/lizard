@@ -1,7 +1,15 @@
-import type { DbEngine, IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
-import { NUL } from "@/lib/utils";
+import {
+  POSTGRES_DEFAULT_SCHEMA,
+  type DBEngine,
+  type IndexInfo,
+  type IndexSuggestion,
+  type SchemaTable,
+  type TableInfo,
+} from "@/lib/types";
+import { NUL, qualifiedName } from "@/lib/utils";
+import { ident } from "@/lib/database/query";
 
-const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
+const MAX_INDEX_NAME_LENGTH: Partial<Record<DBEngine, number>> = {
   postgres: 63,
   mysql: 64,
 };
@@ -9,7 +17,7 @@ const MAX_INDEX_NAME_LENGTH: Partial<Record<DbEngine, number>> = {
 export const INDEX_APPLY_BATCH_SIZE = 50;
 
 export interface IndexCandidate {
-  table: TableInfo;
+  table: SchemaTable;
   columns: string[];
 }
 
@@ -28,8 +36,8 @@ export function existingCoveringIndex(table: TableInfo, columns: string[]): stri
   return coveringIndexes(table).find((index) => startsWith(index.columns, columns))?.name ?? null;
 }
 
-function candidateKey(table: TableInfo, columns: string[]): string {
-  return [table.schema, table.name, ...columns].join(NUL);
+function candidateKey(table: SchemaTable, columns: string[]): string {
+  return qualifiedName(table.schema, table.name, ...columns);
 }
 
 export function foldRedundantCandidates<T extends IndexCandidate>(candidates: T[], combine: (into: T, from: T) => T): T[] {
@@ -67,20 +75,12 @@ function shortHash(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, "0");
 }
 
-export function indexName(engine: DbEngine, table: string, columns: string[]): string {
+export function indexName(engine: DBEngine, table: string, columns: string[]): string {
   const limit = MAX_INDEX_NAME_LENGTH[engine] ?? 63;
   const name = `idx_${slug(table)}_${columns.map(slug).join("_")}`;
   if (name.length <= limit) return name;
   const suffix = `_${shortHash([table, ...columns].join(NUL))}`;
   return `${name.slice(0, limit - suffix.length).replace(/_+$/, "")}${suffix}`;
-}
-
-function quotePostgres(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
-}
-
-function quoteMysql(name: string): string {
-  return `\`${name.replaceAll("`", "``")}\``;
 }
 
 export interface CreateIndexOptions {
@@ -89,26 +89,28 @@ export interface CreateIndexOptions {
 
 export interface IndexScriptOptions extends CreateIndexOptions {
   connection: string;
-  engine: DbEngine;
+  engine: DBEngine;
 }
 
 export function createIndexSql(
-  engine: DbEngine,
-  schema: string,
+  engine: DBEngine,
+  schema: string | null,
   table: string,
   columns: string[],
   name: string,
   { concurrent }: CreateIndexOptions = { concurrent: true },
 ): string {
-  if (engine === "mysql") {
-    return `CREATE INDEX ${quoteMysql(name)} ON ${quoteMysql(schema)}.${quoteMysql(table)} (${columns.map(quoteMysql).join(", ")});`;
-  }
+  const dialect = engine === "mysql" ? "mysql" : "postgres";
+  if (dialect === "postgres") schema ??= POSTGRES_DEFAULT_SCHEMA;
+  const tableRef = schema ? `${ident(schema, dialect)}.${ident(table, dialect)}` : ident(table, dialect);
+  const target = `${ident(name, dialect)} ON ${tableRef} (${columns.map((c) => ident(c, dialect)).join(", ")});`;
+  if (engine === "mysql") return `CREATE INDEX ${target}`;
   const keyword = concurrent ? "CREATE INDEX CONCURRENTLY IF NOT EXISTS" : "CREATE INDEX IF NOT EXISTS";
-  return `${keyword} ${quotePostgres(name)} ON ${quotePostgres(schema)}.${quotePostgres(table)} (${columns.map(quotePostgres).join(", ")});`;
+  return `${keyword} ${target}`;
 }
 
-export function dropInvalidIndexSql(schema: string, name: string, { concurrent }: CreateIndexOptions): string {
-  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${quotePostgres(schema)}.${quotePostgres(name)};`;
+export function dropInvalidIndexSql(schema: string | null, name: string, { concurrent }: CreateIndexOptions): string {
+  return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${ident(schema ?? POSTGRES_DEFAULT_SCHEMA, "postgres")}.${ident(name, "postgres")};`;
 }
 
 function commentLine(text: string): string {

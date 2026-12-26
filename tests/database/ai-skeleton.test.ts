@@ -31,7 +31,6 @@ function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
 
 function table(name: string, columns: ColumnInfo[], over: Partial<TableInfo> = {}): TableInfo {
   return {
-    schema: "public",
     name,
     kind: "table",
     comment: null,

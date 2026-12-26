@@ -4,7 +4,7 @@ import { format } from "date-fns";
 import { TZDate } from "@date-fns/tz";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
-import type { ConnectionConfig, ColumnOverride, FkLabels, TableInfo } from "@/lib/types";
+import type { ConnectionConfig, ColumnOverride, FkLabels, SchemaTable } from "@/lib/types";
 import type { ListParams, GroupedListParams, ExportSpec, WriteOptions, RowShape } from "@/app/api/data/crud";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
@@ -19,7 +19,8 @@ import { history } from "@/lib/metadata";
 import { publishRowEvent } from "@/lib/live-broadcast";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
 import { serializeDoc, serializeValue, coerceWriteValue } from "@/lib/mongo";
-import { buildMongoFilter, andFilters, coerceValue, escapeRegex } from "./filters";
+import { buildMongoFilter, andFilters, coerceValue } from "./filters";
+import { escapeRegex } from "@/lib/database/query";
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
@@ -45,7 +46,7 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new CrudError("Request cancelled before the write started", 499);
 }
 
-function pkFromRow(table: TableInfo, row: Record<string, unknown>): Record<string, unknown> {
+function pkFromRow(table: SchemaTable, row: Record<string, unknown>): Record<string, unknown> {
   const pk: Record<string, unknown> = {};
   for (const col of effectiveKey(table)) pk[col] = row[col];
   return pk;
@@ -57,13 +58,13 @@ function dayKeyInZone(d: Date, timezone: string): string {
 import { fetchFkLabels } from "@/app/api/data/crud";
 import { CrudError } from "@/lib/errors";
 
-function assertColumn(table: TableInfo, column: string): void {
+function assertColumn(table: SchemaTable, column: string): void {
   if (!hasColumn(table, column)) {
     throw new CrudError(`Unknown column: ${column}`);
   }
 }
 
-export async function mongoDisplayColumn(conn: ConnectionConfig, table: TableInfo): Promise<string | null> {
+export async function mongoDisplayColumn(conn: ConnectionConfig, table: SchemaTable): Promise<string | null> {
   const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
@@ -82,20 +83,20 @@ function rowProjection(overrides: ColumnOverride[], shape: RowShape, keep: (stri
   return Object.keys(projection).length > 0 ? projection : undefined;
 }
 
-function sortSpec(table: TableInfo, sort?: string, sortDir?: "asc" | "desc"): Record<string, 1 | -1> {
+function sortSpec(table: SchemaTable, sort?: string, sortDir?: "asc" | "desc"): Record<string, 1 | -1> {
   if (sort && hasColumn(table, sort)) {
     return { [sort]: sortDir === "desc" ? -1 : 1 };
   }
   return { _id: -1 };
 }
 
-async function whereFor(conn: ConnectionConfig, table: TableInfo, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
+async function whereFor(conn: ConnectionConfig, table: SchemaTable, filters?: FilterCondition[], combinator?: Combinator, search?: string) {
   const filter = buildMongoFilter(table, filters ?? [], combinator ?? "and");
   const searchFilter = search ? await buildMongoSearchFilter(conn, table, search) : null;
   return andFilters(filter, searchFilter);
 }
 
-export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, params: ListParams, signal: AbortSignal) {
+export async function mongoListRows(conn: ConnectionConfig, table: SchemaTable, params: ListParams, signal: AbortSignal) {
   const timezone = await requestTimezone();
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
@@ -138,7 +139,7 @@ export async function mongoListRows(conn: ConnectionConfig, table: TableInfo, pa
   return { rows, hasMore, total, fkLabels };
 }
 
-async function listTotal(coll: Collection, table: TableInfo, where: Filter<Document>, signal: AbortSignal): Promise<number | null> {
+async function listTotal(coll: Collection, table: SchemaTable, where: Filter<Document>, signal: AbortSignal): Promise<number | null> {
   if (isSmallTable(table.rowEstimate, EXACT_COUNT_ROW_LIMIT)) {
     return coll.countDocuments(where, { maxTimeMS: READ_MAX_TIME_MS, signal });
   }
@@ -151,7 +152,7 @@ interface DayGroup {
   count: number;
 }
 
-export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableInfo, params: GroupedListParams, signal: AbortSignal) {
+export async function mongoListGroupedRows(conn: ConnectionConfig, table: SchemaTable, params: GroupedListParams, signal: AbortSignal) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
@@ -241,7 +242,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: TableI
 
 export async function runMongoExport(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   spec: ExportSpec,
   sink: NodeJS.WritableStream,
   signal: AbortSignal,
@@ -305,7 +306,7 @@ export async function runMongoExport(
   return { rowCount };
 }
 
-function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<string, unknown> {
+function keyFilter(table: SchemaTable, key: Record<string, unknown>): Record<string, unknown> {
   const cols = Object.keys(key);
   if (cols.length === 0) throw new CrudError("No lookup key provided");
   const filter: Record<string, unknown> = {};
@@ -316,7 +317,7 @@ function keyFilter(table: TableInfo, key: Record<string, unknown>): Record<strin
   return filter;
 }
 
-export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key: Record<string, unknown>, signal: AbortSignal) {
+export async function mongoGetRow(conn: ConnectionConfig, table: SchemaTable, key: Record<string, unknown>, signal: AbortSignal) {
   const db = await getMongoDb(conn, "read");
   const coll = db.collection(table.name);
   const doc = await coll.findOne(keyFilter(table, key), { maxTimeMS: READ_MAX_TIME_MS, signal });
@@ -329,7 +330,7 @@ export async function mongoGetRow(conn: ConnectionConfig, table: TableInfo, key:
 
 export async function mongoColumnSuggestions(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   column: string,
   search: string,
   mode: "contains" | "prefix" = "contains",
@@ -357,7 +358,7 @@ export async function mongoColumnSuggestions(
 
 export async function mongoDistinctColumnValues(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   column: string,
   search: string,
 ): Promise<string[]> {
@@ -383,7 +384,7 @@ export async function mongoDistinctColumnValues(
     .slice(0, 50);
 }
 
-function coercePayload(table: TableInfo, data: Record<string, unknown>): Record<string, unknown> {
+function coercePayload(table: SchemaTable, data: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(data)) {
     out[k] = coerceWriteValue(v, findColumn(table, k)?.udtName);
@@ -412,7 +413,7 @@ function nestDottedKeys(payload: Record<string, unknown>): Record<string, unknow
 
 export async function mongoCreateRow(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   data: Record<string, unknown>,
   { signal, actor }: WriteOptions,
 ) {
@@ -428,7 +429,7 @@ export async function mongoCreateRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "create",
-      sql: `insertOne ${table.schema}.${table.name}`,
+      sql: `insertOne ${conn.database}.${table.name}`,
       connections: [conn.id],
       rowCount: 1,
     });
@@ -466,7 +467,7 @@ interface MongoWriteError {
 
 export async function mongoImportRows(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   records: AsyncIterable<ImportRecord>,
   targetColumns: string[],
   { signal, actor }: WriteOptions,
@@ -502,7 +503,7 @@ export async function mongoImportRows(
       logAudit({
         ...(actor !== undefined && { actor }),
         action: "import",
-        sql: `insertMany ${table.schema}.${table.name} (${tally.inserted} rows)`,
+        sql: `insertMany ${conn.database}.${table.name} (${tally.inserted} rows)`,
         connections: [conn.id],
         rowCount: tally.inserted,
       });
@@ -513,7 +514,7 @@ export async function mongoImportRows(
 
 export async function mongoUpdateRow(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
   expectedUpdatedAt: string | undefined,
@@ -546,7 +547,7 @@ export async function mongoUpdateRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "update",
-      sql: `updateOne ${table.schema}.${table.name}`,
+      sql: `updateOne ${conn.database}.${table.name}`,
       connections: [conn.id],
       rowCount: 1,
     });
@@ -578,7 +579,7 @@ export async function mongoUpdateRow(
 
 export async function mongoDeleteRow(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   pk: Record<string, unknown>,
   { signal, actor }: WriteOptions,
 ) {
@@ -596,7 +597,7 @@ export async function mongoDeleteRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "delete",
-      sql: `deleteOne ${table.schema}.${table.name}`,
+      sql: `deleteOne ${conn.database}.${table.name}`,
       connections: [conn.id],
       rowCount: res.deletedCount,
     });

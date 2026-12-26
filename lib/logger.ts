@@ -50,12 +50,12 @@ export function logQuery(
   ctx: QueryLogContext,
   sql: string,
   params: unknown[] | undefined,
-  durationMs: number,
+  duration: number,
   result: QueryLogSuccess | QueryLogFailure,
 ): void {
   const failed = "error" in result;
   const cancelled = failed && isCancellation((result as QueryLogFailure).error);
-  const slow = durationMs >= SLOW_QUERY_THRESHOLD;
+  const slow = duration >= SLOW_QUERY_THRESHOLD;
   if (!LOG_QUERIES) {
     if (cancelled) return;
     if (!failed && !slow) return;
@@ -64,7 +64,7 @@ export function logQuery(
   const fields: Record<string, unknown> = {
     ...ctx,
     sql: oneLine(sql),
-    durationMs: Math.round(durationMs),
+    duration: Math.round(duration),
   };
   if (LOG_QUERY_PARAMS && params?.length) fields.params = params;
   if (!failed) fields.rowCount = (result as QueryLogSuccess).rowCount;
@@ -81,10 +81,10 @@ export function logQuery(
   }
 }
 
-export function logAcquire(ctx: QueryLogContext, durationMs: number, error?: unknown): void {
-  const slow = durationMs >= SLOW_QUERY_THRESHOLD;
+export function logAcquire(ctx: QueryLogContext, duration: number, error?: unknown): void {
+  const slow = duration >= SLOW_QUERY_THRESHOLD;
   if (!error && !slow && !LOG_QUERIES) return;
-  const fields = { ...ctx, durationMs: Math.round(durationMs) };
+  const fields = { ...ctx, duration: Math.round(duration) };
   if (error) {
     dbLog.error({ ...fields, err: error instanceof Error ? error.message : String(error) }, "connection acquire failed");
   } else if (slow) {
@@ -105,13 +105,13 @@ export interface BatchLogFields {
   deduped: number;
   connections: number;
   maxLaneSize: number;
-  durationMs: number;
+  duration: number;
 }
 
 export function logBatch(fields: BatchLogFields): void {
-  const slow = fields.durationMs >= SLOW_QUERY_THRESHOLD;
+  const slow = fields.duration >= SLOW_QUERY_THRESHOLD;
   if (!LOG_QUERIES && !slow) return;
-  const rounded = { ...fields, durationMs: Math.round(fields.durationMs) };
+  const rounded = { ...fields, duration: Math.round(fields.duration) };
   if (slow) dbLog.warn(rounded, "slow query batch");
   else dbLog.debug(rounded, "query batch");
 }

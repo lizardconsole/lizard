@@ -7,29 +7,28 @@ import {
   openServerSession,
   readAll,
 } from "./duckdb-runtime";
-import type { AbortOptions, ConnectionConfig, DbEngine, QueryResult } from "@/lib/types";
+import { sqlSchema, type AbortOptions, type ConnectionConfig, type DBEngine, type QueryResult } from "@/lib/types";
 import { connectionUri } from "@/app/api/database/postgres/pool";
 import { mongoConnectionUri } from "@/app/api/database/mongo/client";
 import { attachFileCache, ensureFileCache } from "@/app/api/database/duckdb/file/cache";
 import {
   attachStorageTables,
   isStorageConnection,
-  lockdownSql,
+  lockdownSQL,
   usesFileCache,
   type StorageAccess,
 } from "@/app/api/database/duckdb/storage/tables";
-import { getDriver } from "@/app/api/database/registry";
 import { MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT, FEDERATED_QUERY_CONCURRENCY, STORAGE_TIMEOUT } from "@/config";
 import { Semaphore } from "@/lib/federation/semaphore";
 import { logger } from "@/lib/logger";
-import { quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 
 const federationLimiter = new Semaphore(FEDERATED_QUERY_CONCURRENCY);
 
 const federationLog = logger.child({ component: "federation" });
 
-const EXTENSIONS: Partial<Record<DbEngine, string>> = {
+const EXTENSIONS: Partial<Record<DBEngine, string>> = {
   postgres: "INSTALL postgres; LOAD postgres;",
   mysql: "INSTALL mysql; LOAD mysql;",
   mongo: "INSTALL mongo FROM community; LOAD mongo;",
@@ -48,10 +47,10 @@ function sanitizeAttachError(conn: ConnectionConfig, err: unknown): never {
 }
 
 function attachSql(conn: ConnectionConfig): string {
-  const alias = quoteIdentifier(conn.name);
-  if (conn.engine === "mongo") return `ATTACH ${quoteLiteral(mongoConnectionUri(conn, "read"))} AS ${alias} (TYPE MONGO)`;
+  const alias = ident(conn.name, "duckdb");
+  if (conn.engine === "mongo") return `ATTACH ${quote(mongoConnectionUri(conn, "read"), "duckdb")} AS ${alias} (TYPE MONGO)`;
   const type = conn.engine === "mysql" ? "mysql" : "postgres";
-  return `ATTACH ${quoteLiteral(connectionUri(conn, "read"))} AS ${alias} (TYPE ${type}, READ_ONLY)`;
+  return `ATTACH ${quote(connectionUri(conn, "read"), "duckdb")} AS ${alias} (TYPE ${type}, READ_ONLY)`;
 }
 
 async function attachOnServer(db: DuckDBConnection, conn: ConnectionConfig): Promise<void> {
@@ -99,7 +98,6 @@ export interface FederatedRunOptions extends AbortOptions {
 export async function runFederated(
   connections: ConnectionConfig[],
   wrappedSql: string,
-  originalSql: string,
   { signal, timezone, params }: FederatedRunOptions,
 ): Promise<QueryResult> {
   if (signal.aborted) throw new Error("Query cancelled");
@@ -144,17 +142,13 @@ export async function runFederated(
     }
 
     const only = connections.length === 1 ? connections[0] : undefined;
-    if (only) {
-      const conn = only;
-      const schema = getDriver(conn.engine).defaultSchema(conn);
-      await db.run(`USE ${quoteIdentifier(conn.name)}.${quoteIdentifier(schema)}`);
-    }
+    if (only) await db.run(`USE ${ident(only.name, "duckdb")}.${ident(sqlSchema(only, null), "duckdb")}`);
 
     const zone = timezone ?? (remote ? "UTC" : undefined);
-    if (zone) await db.run(`SET SESSION TimeZone = ${quoteLiteral(zone)}`);
+    if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);
 
     if (!remote) {
-      const lockdown = lockdownSql(access);
+      const lockdown = lockdownSQL(access);
       if (lockdown.length > 0) {
         for (const statement of lockdown) await db.run(statement);
         await db.run("SET enable_external_access=false");
@@ -176,9 +170,7 @@ export async function runFederated(
       rows,
       rowCount: rows.length,
       truncated,
-      durationMs: Date.now() - started,
-      connections: connections.map((c) => c.name),
-      sql: originalSql,
+      duration: Date.now() - started,
     };
   } finally {
     clearTimeout(timer);

@@ -2,45 +2,25 @@
 
 import { useConnPref } from "@/hooks/pref";
 import { EMPTY_ARRAY } from "@/lib/empty";
-import { useConnection, useConnectionsByName, type ConnectionOption } from "@/components/connections/hooks";
-import { genKey } from "@/lib/gen-key";
+import { useConnection, type ConnectionOption } from "@/components/connections/hooks";
+
+export const SCHEMA_SCOPE_PREF_KEY = "schema.scope";
 
 export interface AiScopePrefs {
   singleConnection: string | null;
   singleConnectionInfo: ConnectionOption | null;
-  scopeIds: string[];
   schemaScope: string[];
   setSchemaScope(next: string[]): void;
-  autoDetectRelations: boolean;
-  setAutoDetectRelations(next: boolean): void;
 }
 
-export function useAiScopePrefs(scope: string[]): AiScopePrefs {
+export function useLLMScopePrefs(scope: string[]): AiScopePrefs {
   const singleConnection = scope.length === 1 ? (scope[0] ?? null) : null;
   const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
   const connectionId = singleConnectionInfo?.id ?? null;
 
-  const byName = useConnectionsByName(scope);
-  const scopeIds = scope.map((name) => byName.get(name)?.id ?? name);
-
-  const [schemaScope, setSchemaScope] = useConnPref<string[]>(connectionId ?? "", "schema.scope", EMPTY_ARRAY, {
+  const [schemaScope, setSchemaScope] = useConnPref<string[]>(connectionId ?? "", SCHEMA_SCOPE_PREF_KEY, EMPTY_ARRAY, {
     enabled: !!connectionId,
   });
 
-  const [autoDetectRelations, setAutoDetectRelations] = useConnPref<boolean>(
-    connectionId ?? "",
-    genKey("auto.detect.relations", schemaScope),
-    false,
-    { enabled: !!connectionId },
-  );
-
-  return {
-    singleConnection,
-    singleConnectionInfo,
-    scopeIds,
-    schemaScope,
-    setSchemaScope,
-    autoDetectRelations,
-    setAutoDetectRelations,
-  };
+  return { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope };
 }

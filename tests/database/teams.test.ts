@@ -51,21 +51,15 @@ function connection(name: string): ConnectionInput {
   };
 }
 
-function panelSpec(...connections: string[]): BlockSpec {
+function panelSpec(connectionCount: number): BlockSpec {
   return {
-    title: connections.join(" + "),
-    query: {
-      target: connections.length > 1 ? "federated" : "single",
-      connections,
-      sql: "SELECT 1",
-      dialect: "postgres",
-    },
+    query: { target: connectionCount > 1 ? "federated" : "single", sql: "SELECT 1", dialect: "postgres" },
     view: { kind: "table" },
   };
 }
 
-function panel(...connections: string[]) {
-  return { id: v7(), spec: panelSpec(...connections), x: 0, y: 0, w: 6, h: 8 };
+function panel(...connectionIds: string[]) {
+  return { id: v7(), title: "Panel", connections: connectionIds, spec: panelSpec(connectionIds.length), x: 0, y: 0, w: 6, h: 8 };
 }
 
 describe("teams", () => {
@@ -293,7 +287,7 @@ describe("dashboards: visibility", () => {
     const conn = await store.addConnection(connection("private_db"));
     await auth.setTeamGrant(team.id, conn.id, "read");
 
-    const dash = await dashboard.addDashboard({ name: "Draft", ownerId: owner.id, shared: false, panels: [panel("private_db")] });
+    const dash = await dashboard.addDashboard({ name: "Draft", ownerId: owner.id, shared: false, panels: [panel(conn.id)] });
 
     expect((await dashboard.listDashboards({ userId: reader.id })).rows.map((d) => d.id)).not.toContain(dash.id);
     expect((await dashboard.listDashboards({ userId: owner.id })).rows.map((d) => d.id)).toContain(dash.id);
@@ -321,10 +315,10 @@ describe("dashboards: visibility", () => {
     const owner = await auth.createUser({ email: "partial-owner@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "PartialReaders" }, owner.id);
     const readable = await store.addConnection(connection("partial_readable_db"));
-    await store.addConnection(connection("partial_hidden_db"));
+    const unreadable = await store.addConnection(connection("partial_hidden_db"));
     await auth.setTeamGrant(team.id, readable.id, "read");
-    const visible = panel("partial_readable_db");
-    const hidden = panel("partial_hidden_db");
+    const visible = panel(readable.id);
+    const hidden = panel(unreadable.id);
     await dashboard.addDashboard({ name: "Partial", ownerId: owner.id, shared: true, panels: [visible, hidden] });
 
     await expect(assertCanReadPanels(owner, [visible])).resolves.toBeUndefined();
@@ -373,8 +367,8 @@ describe("dashboards: visibility", () => {
   it("shows a public dashboard to everyone, whatever connections they can read", async () => {
     const owner = await auth.createUser({ email: "panel-owner@corp.com", password: "pw12345678" });
     const outsider = await auth.createUser({ email: "panel-outsider@corp.com", password: "pw12345678" });
-    await store.addConnection(connection("billing_db"));
-    const dash = await dashboard.addDashboard({ name: "Billing", ownerId: owner.id, shared: true, panels: [panel("billing_db")] });
+    const billing = await store.addConnection(connection("billing_db"));
+    const dash = await dashboard.addDashboard({ name: "Billing", ownerId: owner.id, shared: true, panels: [panel(billing.id)] });
 
     expect((await dashboard.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).toContain(dash.id);
   });
@@ -404,9 +398,9 @@ describe("dashboards: visibility", () => {
     const owner = await auth.createUser({ email: "fed-owner@corp.com", password: "pw12345678" });
     const team = await auth.createTeam({ name: "FedTeam" }, owner.id);
     const half = await store.addConnection(connection("fed_half"));
-    await store.addConnection(connection("fed_other"));
+    const other = await store.addConnection(connection("fed_other"));
     await auth.setTeamGrant(team.id, half.id, "read");
-    const federated = panel("fed_half", "fed_other");
+    const federated = panel(half.id, other.id);
     await dashboard.addDashboard({ name: "Federated", ownerId: owner.id, teams: [team.id], panels: [federated] });
 
     expect(await lockedPanelIds(owner, [federated])).toEqual([federated.id]);
@@ -466,7 +460,7 @@ describe("ownership integrity", () => {
     const leaver = await auth.createUser({ email: "private-leaver@corp.com", password: "pw12345678" });
     const conn = await store.addConnection(connection("private_leaver_db"));
     const privateDash = await dashboard.addDashboard({ name: "Private", ownerId: leaver.id, shared: false, panels: [panel(conn.id)] });
-    const view = { ownerId: leaver.id, tags: ["draft"], spec: panelSpec(conn.id) };
+    const view = { ownerId: leaver.id, tags: ["draft"], connections: [conn.id], spec: panelSpec(1) };
     const privateView = await views.addExploreView({ ...view, shared: false, name: "Private query" });
     const sharedView = await views.addExploreView({ ...view, shared: true, name: "Shared query" });
 
@@ -475,6 +469,21 @@ describe("ownership integrity", () => {
     expect(await dashboard.getDashboard(privateDash.id)).toBeNull();
     expect(await views.getExploreView(privateView.id, leaver.id)).toBeNull();
     expect((await views.getExploreView(sharedView.id, leaver.id))?.ownerId).toBe("");
+  });
+
+  it("listExploreViews filters saved views by any connection they use", async () => {
+    const author = await auth.createUser({ email: "view-filter@corp.com", password: "pw12345678" });
+    const app = await store.addConnection(connection("view_filter_app"));
+    const events = await store.addConnection(connection("view_filter_events"));
+    const base = { ownerId: author.id, shared: false, tags: [], spec: panelSpec(1) };
+    const appOnly = await views.addExploreView({ ...base, name: "App only", connections: [app.id] });
+    const both = await views.addExploreView({ ...base, name: "Both", connections: [app.id, events.id] });
+
+    const ids = async (connectionId?: string) => (await views.listExploreViews(author.id, connectionId)).map((v) => v.id);
+
+    expect(await ids(events.id)).toEqual([both.id]);
+    expect((await ids(app.id)).toSorted()).toEqual([appOnly.id, both.id].toSorted());
+    expect(await ids()).toEqual(expect.arrayContaining([appOnly.id, both.id]));
   });
 
   it("deleteUser hands shared saved views to a manager of their team that can read the connection", async () => {
@@ -572,5 +581,30 @@ describe("grant delegation", () => {
     expect(hasTeamRole("editor", "editor")).toBe(true);
     expect(hasTeamRole("editor", "manager")).toBe(false);
     expect(hasTeamRole(null, "reader")).toBe(false);
+  });
+});
+
+describe("connection team filter", () => {
+  it("offers only granting teams the user can see, and filters connections by team", async () => {
+    const admin = await createAdmin({ email: "team-filter-admin@corp.com", password: "pw12345678" });
+    const created = await auth.createUser({ email: "team-filter-member@corp.com", password: "pw12345678" });
+    const member = (await auth.getUserById(created.id))!;
+    const a = await store.addConnection(connection("tf_a"));
+    const b = await store.addConnection(connection("tf_b"));
+    const analytics = await auth.createTeam({ name: "tf-analytics" }, admin.id, [admin.id]);
+    const billing = await auth.createTeam({ name: "tf-billing" }, admin.id, [admin.id]);
+    await auth.createTeam({ name: "tf-empty" }, admin.id, [admin.id]);
+    await auth.addTeamMember(analytics.id, member.id);
+    await auth.setTeamGrant(analytics.id, a.id, "write");
+    await auth.setTeamGrant(billing.id, b.id, "read");
+
+    const query = { q: "tf-", id: undefined, limit: 50 };
+    expect((await auth.searchGrantingTeams(member, query)).map((t) => t.name)).toEqual(["tf-analytics"]);
+    expect((await auth.searchGrantingTeams(admin, query)).map((t) => t.name)).toEqual(["tf-analytics", "tf-billing"]);
+
+    const page = (teamId: string, teamMemberId: string | undefined) =>
+      store.listConnectionsPage({ q: undefined, tags: [], engine: undefined, teamId, teamMemberId, readable: "all", limit: 50, offset: 0 });
+    expect((await page(analytics.id, undefined)).rows.map((c) => c.name)).toEqual(["tf_a"]);
+    expect((await page(billing.id, member.id)).rows).toEqual([]);
   });
 });

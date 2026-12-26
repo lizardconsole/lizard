@@ -1,7 +1,6 @@
-import type { IdParams, ParamsProps } from "@/lib/types/route";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { createParams, handler } from "@/lib/handler";
 import { runGuardedQuery } from "@/lib/execute";
 import { permission } from "@/lib/auth/permission";
 import { getDialect } from "@/app/api/database/registry";
@@ -13,23 +12,19 @@ const bodySchema = z.object({
   state: viewQueryStateSchema.default(() => EMPTY_VIEW_STATE),
 });
 
-export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
-  try {
-    const user = await permission();
-    const view = await findVisibleView(user, (await params).id);
-    await permission.connections(view.spec.query.connections);
-    const { state } = bodySchema.parse(await req.json().catch(() => ({})));
-    const query = view.spec.query;
-    const options = { actor: user.id, signal: req.signal };
+const getRouteParams = createParams({ id: z.string() });
 
-    if (query.dialect === "mongo") {
-      return ok(applyViewStateLocally(await runGuardedQuery(query, options), state));
-    }
-    if (isEmptyViewState(state)) return ok(await runGuardedQuery(query, options));
-    const { columns } = await runGuardedQuery({ ...query, maxRows: 0 }, options);
-    const { shape, params: values } = buildViewShape(state, columns, getDialect(query.dialect as DbEngine));
-    return ok(await runGuardedQuery({ ...query, shape, params: values }, options));
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const POST = handler(getRouteParams, async function POST(req, { id }) {
+  const user = await permission();
+  const view = await findVisibleView(user, id);
+  await permission.connections(view.connections);
+  const { state } = bodySchema.parse(await req.json().catch(() => ({})));
+  const query = { ...view.spec.query, connections: view.connections };
+  const options = { actor: user.id, signal: req.signal };
+
+  if (query.dialect === "mongo") return applyViewStateLocally(await runGuardedQuery(query, options), state);
+  if (isEmptyViewState(state)) return runGuardedQuery(query, options);
+  const { columns } = await runGuardedQuery({ ...query, maxRows: 0 }, options);
+  const { shape, params: values } = buildViewShape(state, columns, getDialect(query.dialect as DBEngine));
+  return runGuardedQuery({ ...query, shape, params: values }, options);
+});

@@ -41,8 +41,7 @@ type ViewSpec =
   | { kind: "table"; columns: string[] | null };
 
 interface BlockSpec {
-  title: string;
-  query: { target: "single" | "federated"; connections: string[]; sql: string; dialect: string };
+  query: { target: "single" | "federated"; sql: string; dialect: string };
   view: ViewSpec;
   linkTo: null;
   cacheSeconds: null;
@@ -342,7 +341,8 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
   }
 
   const insertDashboard = "INSERT INTO dashboards (id, name, owner_id, shared, variables, options) VALUES (?, ?, ?, 1, '[]', '{}')";
-  const insertPanel = "INSERT INTO panels (id, dashboard_id, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?)";
+  const insertPanel =
+    "INSERT INTO panels (id, dashboard_id, title, connections, chart_spec, x, y, w, h) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
   async function createDashboard(def: DashboardDef): Promise<void> {
     if (await db.get("SELECT id FROM dashboards WHERE name = ?", def.name)) {
@@ -362,8 +362,7 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
     let rowHeight = 0;
     for (const panel of def.panels) {
       const spec: BlockSpec = {
-        title: panel.title,
-        query: { target: def.target, connections: def.connections, sql: panel.sql, dialect: panel.dialect },
+        query: { target: def.target, sql: panel.sql, dialect: panel.dialect },
         view: panel.view,
         linkTo: null,
         cacheSeconds: null,
@@ -376,7 +375,8 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
         y += rowHeight;
         rowHeight = 0;
       }
-      await db.run(insertPanel, newId(), dashboardId, JSON.stringify(spec), x, y, w, h);
+      const connectionIds = def.connections.flatMap((name) => byName.get(name) ?? []);
+      await db.run(insertPanel, newId(), dashboardId, panel.title, JSON.stringify(connectionIds), JSON.stringify(spec), x, y, w, h);
       x += w;
       rowHeight = Math.max(rowHeight, h);
     }

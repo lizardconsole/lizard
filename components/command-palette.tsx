@@ -10,7 +10,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { useConnections } from "@/components/connections/hooks";
 import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { tableHref } from "@/components/browse/hooks";
-import type { TableSearchResult } from "@/lib/data/table-search";
+import type { TableSearchResponse } from "@/lib/data/table-search";
 import { cn } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { useDebounced } from "@/hooks/timer";
@@ -59,7 +59,7 @@ const MAX_PER_SECTION = 8;
 type Parsed =
   | { kind: "global"; text: string }
   | { kind: "category"; category: Reserved; text: string }
-  | { kind: "connection"; connectionPrefix: string; schema: string | undefined; tableText: string };
+  | { kind: "connection"; connectionPrefix: string; schema: string | null; tableText: string };
 
 interface TableSearchParams {
   q: string;
@@ -86,11 +86,11 @@ function parseQuery(raw: string): Parsed {
     return {
       kind: "connection",
       connectionPrefix: first,
-      schema: segs[1] || undefined,
+      schema: segs[1] || null,
       tableText: segs.slice(2).join("/"),
     };
   }
-  return { kind: "connection", connectionPrefix: first, schema: undefined, tableText: segs[1] ?? "" };
+  return { kind: "connection", connectionPrefix: first, schema: null, tableText: segs[1] ?? "" };
 }
 
 function connectionSearchTermFor(parsed: Parsed): string {
@@ -150,10 +150,10 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     return null;
   }, [parsed]);
 
-  const { data: tableData, isFetching: tablesFetching } = useQuery<TableSearchResult>({
+  const { data: tableData, isFetching: tablesFetching } = useQuery<TableSearchResponse>({
     queryKey: ["table-search", tableParams],
     queryFn: ({ signal }) =>
-      request<TableSearchResult>("/api/search", {
+      request<TableSearchResponse>("/api/search", {
         params: {
           q: tableParams!.q || undefined,
           connection: tableParams!.connection || undefined,
@@ -321,6 +321,11 @@ function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
           )}
           {hasQuery && flat.length === 0 && !anyLoading && (
             <p className="px-2 py-6 text-center text-[12.5px] text-muted-foreground-faint">No matches.</p>
+          )}
+          {tableData?.truncated && (
+            <p className="px-2 pb-1 text-xs text-muted-foreground-faint">
+              Searched the first {tableData.scannedConnections} connections. Narrow it with <span className="code">conn/table</span>.
+            </p>
           )}
           {sections.map((section) => {
             const start = flat.findIndex((f) => f.key === section.items[0]?.key);

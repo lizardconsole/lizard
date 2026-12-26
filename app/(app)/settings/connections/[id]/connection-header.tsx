@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Copy, Eraser, Lock, MoreHorizontal, Pencil, RefreshCw, ScrollText, Sparkles, Trash2 } from "lucide-react";
+import { ArrowUpRight, Copy, Eraser, FileCode, Lock, MoreHorizontal, Pencil, RefreshCw, ScrollText, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -25,6 +25,7 @@ import { useAuth } from "@/components/auth-context";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { config } from "@/config/client";
 import { request } from "@/lib/request";
+import { downloadBlob } from "@/lib/csv";
 import { search } from "@/lib/query-string";
 import { tagChipStyle } from "@/lib/data/tag-colors";
 import type { ConnectionRow } from "../../connection-form-state";
@@ -67,6 +68,12 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
       toast.success("Tables refreshed");
     },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Refresh failed"),
+  });
+
+  const exportDBMLMutation = useMutation({
+    mutationFn: () => request.text(`/api/connections/${encodeURIComponent(connection.name)}/dbml`),
+    onSuccess: (dbml) => downloadBlob(dbml, "text/plain;charset=utf-8", `${connection.name}.dbml`),
+    onError: (e) => toast.error(e instanceof Error ? e.message : "Schema export failed"),
   });
 
   return (
@@ -140,7 +147,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
             >
               <MoreHorizontal />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
+            <DropdownMenuContent align="end" className="w-56">
               <DropdownMenuGroup>
                 <DropdownMenuLabel>Inspect</DropdownMenuLabel>
                 <DropdownMenuItem render={<Link href={`/settings/audit?connection=${connection.id}`} />}>
@@ -149,6 +156,11 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
                 <DropdownMenuItem disabled={refreshMutation.isPending} onClick={() => refreshMutation.mutate()}>
                   <RefreshCw /> Refresh tables
                 </DropdownMenuItem>
+                {!connection.disabled && (
+                  <DropdownMenuItem disabled={exportDBMLMutation.isPending} onClick={() => exportDBMLMutation.mutate()}>
+                    <FileCode /> Export schema (DBML)
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuGroup>
               {isAdmin && (
                 <>

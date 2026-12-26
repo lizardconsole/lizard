@@ -108,7 +108,7 @@ export function RowEditorForm({
         continue;
       }
       if (isEmpty && cm.widget !== "toggle") {
-        if (isCreate && cm.col.default !== null) continue;
+        if (isCreate && cm.col.hasDefault) continue;
         data[name] = null;
         continue;
       }

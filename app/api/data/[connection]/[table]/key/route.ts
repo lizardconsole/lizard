@@ -1,7 +1,6 @@
-import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
-import type { ConnectionConfig, TableInfo, TableOverride } from "@/lib/types";
+import type { ConnectionConfig, SchemaTable, TableOverride } from "@/lib/types";
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
+import { abort, createBody, createParams, createSearchParams, handler } from "@/lib/handler";
 import { resolveTable } from "@/app/api/data/crud";
 import { CrudError } from "@/lib/errors";
 import { getClient } from "@/app/api/database";
@@ -12,24 +11,20 @@ import { listTableOverridesForConnection, setTableOverride } from "@/lib/metadat
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { invalidateSearchTargets } from "@/lib/data/global-search";
 
-type Params = ParamsProps<ConnectionTableParams>;
-
 interface KeyCheckRow {
   duplicates: number | string | null;
   nulls: number | string | null;
 }
 
-const bodySchema = z.object({ columns: z.array(z.string().min(1)).min(1) });
-
 function plural(n: number, word: string): string {
   return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 }
 
-async function assertUnique(req: Request, conn: ConnectionConfig, table: TableInfo, columns: string[]): Promise<void> {
+async function assertUnique(req: Request, conn: ConnectionConfig, table: SchemaTable, columns: string[]): Promise<void> {
   if (conn.engine === "mongo") return;
   const dialect = getDialect(conn.engine);
   const target = dialect.tableRef(conn.name, table.schema, table.name);
-  const cols = columns.map((c) => dialect.quoteIdent(c));
+  const cols = columns.map((c) => dialect.ident(c));
   const sql = `SELECT
     (SELECT count(*) FROM (SELECT 1 AS one FROM ${target} GROUP BY ${cols.join(", ")} HAVING count(*) > 1) dup) AS duplicates,
     (SELECT count(*) FROM ${target} WHERE ${cols.map((c) => `${c} IS NULL`).join(" OR ")}) AS nulls`;
@@ -47,7 +42,7 @@ async function assertUnique(req: Request, conn: ConnectionConfig, table: TableIn
   }
 }
 
-async function saveKey(conn: ConnectionConfig, table: TableInfo, primaryKey: string[] | null): Promise<void> {
+async function saveKey(conn: ConnectionConfig, table: SchemaTable, primaryKey: string[] | null): Promise<void> {
   const current = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   const next: TableOverride = {
     connectionId: conn.id,
@@ -67,33 +62,24 @@ async function saveKey(conn: ConnectionConfig, table: TableInfo, primaryKey: str
   invalidateSearchTargets();
 }
 
-export async function PATCH(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.metadata(connection);
-    const schema = new URL(req.url).searchParams.get("schema") ?? undefined;
-    const { columns } = bodySchema.parse(await req.json());
-    const { conn, table: tbl } = await resolveTable(connection, schema, table);
-    if (tbl.primaryKey.length > 0) throw new CrudError(`${tbl.name} already has a primary key`, 409);
-    const unknown = columns.find((c) => !tbl.columns.some((col) => col.name === c));
-    if (unknown) throw new CrudError(`Unknown column: ${unknown}`, 400);
-    await assertUnique(req, conn, tbl, columns);
-    await saveKey(conn, tbl, columns);
-    return ok({ primaryKey: columns });
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getQuery = createSearchParams({ schema: z.string().nullable().default(null) });
+const getBody = createBody(z.object({ columns: z.array(z.string().min(1)).min(1) }));
+const getRouteParams = createParams({ connection: z.string(), table: z.string() });
 
-export async function DELETE(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.metadata(connection);
-    const schema = new URL(req.url).searchParams.get("schema") ?? undefined;
-    const { conn, table: tbl } = await resolveTable(connection, schema, table);
-    await saveKey(conn, tbl, null);
-    return ok({ primaryKey: null });
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const PATCH = handler(getQuery, getBody, getRouteParams, async function PATCH(req, { schema }, { columns }, { connection, table }) {
+  await permission.metadata(connection);
+  const { conn, table: tbl } = await resolveTable(connection, schema, table);
+  if (tbl.primaryKey.length > 0) abort.conflict(`${tbl.name} already has a primary key`);
+  const unknown = columns.find((c) => !tbl.columns.some((col) => col.name === c));
+  if (unknown) abort.badRequest(`Unknown column: ${unknown}`);
+  await assertUnique(req, conn, tbl, columns);
+  await saveKey(conn, tbl, columns);
+  return { primaryKey: columns };
+});
+
+export const DELETE = handler(getQuery, getRouteParams, async function DELETE(_req, { schema }, { connection, table }) {
+  await permission.metadata(connection);
+  const { conn, table: tbl } = await resolveTable(connection, schema, table);
+  await saveKey(conn, tbl, null);
+  return { primaryKey: null };
+});

@@ -126,10 +126,11 @@ describe("audit filters", () => {
     await setCreatedAt.run("2020-06-15 10:00:00", "mid1");
     await setCreatedAt.run("2021-01-01 10:00:00", "new1");
 
-    expect(sqls(await audit.listAudit(50, 0, { from: "2020-06-01", to: "2021-12-31" }))).toEqual(["mid1", "new1"]);
-    expect(sqls(await audit.listAudit(50, 0, { from: "2019-01-01", to: "2020-06-30" }))).toEqual(["mid1", "old1"]);
-    expect(sqls(await audit.listAudit(50, 0, { from: "2020-06-01", to: "2020-06-30" }))).toEqual(["mid1"]);
-    expect(sqls(await audit.listAudit(50, 0, { from: "2020-06-15", to: "2020-06-15" }))).toEqual(["mid1"]);
+    const between = (from: string, to: string) => audit.listAudit(50, 0, { from: `${from} 00:00:00`, to: `${to} 23:59:59` });
+    expect(sqls(await between("2020-06-01", "2021-12-31"))).toEqual(["mid1", "new1"]);
+    expect(sqls(await between("2019-01-01", "2020-06-30"))).toEqual(["mid1", "old1"]);
+    expect(sqls(await between("2020-06-01", "2020-06-30"))).toEqual(["mid1"]);
+    expect(sqls(await between("2020-06-15", "2020-06-15"))).toEqual(["mid1"]);
   });
 
   it("paginates within a filter", async () => {

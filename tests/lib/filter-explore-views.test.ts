@@ -8,11 +8,12 @@ function view(name: string, connections: string[], tags: string[]): ExploreView 
     ownerId: "u1",
     shared: false,
     name,
+    connections,
     tags,
     pinned: false,
     createdAt: "",
     updatedAt: "",
-    spec: { title: name, query: { target: "single", connections, sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } },
+    spec: { query: { target: "single", sql: "SELECT 1", dialect: "postgres" }, view: { kind: "table" } },
   };
 }
 
@@ -24,27 +25,20 @@ const views = [
 
 describe("filterViews", () => {
   it("returns everything with empty filters", () => {
-    expect(filterViews(views, { q: "", connection: "", tags: [] })).toHaveLength(3);
+    expect(filterViews(views, { q: "", tags: [] })).toHaveLength(3);
   });
 
   it("matches names case-insensitively", () => {
-    expect(filterViews(views, { q: "  SIGNUP ", connection: "", tags: [] }).map((v) => v.name)).toEqual([
-      "Weekly signups",
-      "Signup funnel",
-    ]);
-  });
-
-  it("filters by any connection used by the query", () => {
-    expect(filterViews(views, { q: "", connection: "events", tags: [] }).map((v) => v.name)).toEqual(["Signup funnel"]);
+    expect(filterViews(views, { q: "  SIGNUP ", tags: [] }).map((v) => v.name)).toEqual(["Weekly signups", "Signup funnel"]);
   });
 
   it("requires every selected tag, ignoring case", () => {
-    expect(filterViews(views, { q: "", connection: "", tags: ["growth", "weekly"] }).map((v) => v.name)).toEqual(["Weekly signups"]);
+    expect(filterViews(views, { q: "", tags: ["growth", "weekly"] }).map((v) => v.name)).toEqual(["Weekly signups"]);
   });
 
-  it("combines all filters", () => {
-    expect(filterViews(views, { q: "funnel", connection: "app_db", tags: ["growth"] }).map((v) => v.name)).toEqual(["Signup funnel"]);
-    expect(filterViews(views, { q: "funnel", connection: "billing", tags: [] })).toEqual([]);
+  it("combines name and tag filters", () => {
+    expect(filterViews(views, { q: "funnel", tags: ["growth"] }).map((v) => v.name)).toEqual(["Signup funnel"]);
+    expect(filterViews(views, { q: "funnel", tags: ["finance"] })).toEqual([]);
   });
 });
 

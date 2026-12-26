@@ -1,11 +1,12 @@
 import { search } from "fast-fuzzy";
-import type { ConnectionCatalog, TableInfo, TableOverride } from "@/lib/types";
-import { estimateDbmlChars, dbmlTableKey } from "@/lib/introspect/dbml";
+import type { SchemaTable, TableOverride } from "@/lib/types";
+import { estimateDBMLChars } from "@/lib/introspect/dbml";
+import { qualifiedName } from "@/lib/utils";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 
 export interface DoctorBatch {
   id: string;
-  tables: TableInfo[];
+  tables: SchemaTable[];
 }
 
 const FK_SUFFIX_RE = /(?:[_-][iI][dD]|(?<=[a-z0-9])I[dD])$/;
@@ -23,17 +24,13 @@ interface CandidateHit {
   best: boolean;
 }
 
-export function allTables(catalog: ConnectionCatalog): TableInfo[] {
-  return catalog.schemas.flatMap((s) => s.tables);
-}
-
-export function batchTables(tables: TableInfo[], size: number, charBudget = Number.POSITIVE_INFINITY): DoctorBatch[] {
+export function batchTables(tables: SchemaTable[], size: number, charBudget = Number.POSITIVE_INFINITY): DoctorBatch[] {
   const step = Math.max(1, size);
-  const groups: TableInfo[][] = [];
-  let current: TableInfo[] = [];
+  const groups: SchemaTable[][] = [];
+  let current: SchemaTable[] = [];
   let chars = 0;
   for (const table of tables) {
-    const tableChars = estimateDbmlChars([table]);
+    const tableChars = estimateDBMLChars([table]);
     if (current.length > 0 && (current.length >= step || chars + tableChars > charBudget)) {
       groups.push(current);
       current = [];
@@ -46,7 +43,7 @@ export function batchTables(tables: TableInfo[], size: number, charBudget = Numb
   return groups.map((group, i) => ({ id: `b${i + 1}`, tables: group }));
 }
 
-export function compactTable(table: TableInfo): TableInfo {
+export function compactTable(table: SchemaTable): SchemaTable {
   const keys = new Set([
     ...table.primaryKey,
     ...table.uniqueConstraints.flat(),
@@ -56,11 +53,11 @@ export function compactTable(table: TableInfo): TableInfo {
   return { ...table, columns, foreignKeys: [], indexes: [], checkConstraints: [] };
 }
 
-export function unlabelledTables(tables: TableInfo[], overrides: TableOverride[], connectionId: string): TableInfo[] {
+export function unlabelledTables(tables: SchemaTable[], overrides: TableOverride[], connectionId: string): SchemaTable[] {
   return tables.filter((t) => !resolveTableOverride(overrides, connectionId, t.schema, t.name)?.label);
 }
 
-export function unresolvedForeignKeyColumns(table: TableInfo, tableNames: ReadonlySet<string> = new Set()): string[] {
+export function unresolvedForeignKeyColumns(table: SchemaTable, tableNames: ReadonlySet<string> = new Set()): string[] {
   const declared = new Set(table.foreignKeys.flatMap((fk) => fk.columns));
   return table.columns
     .filter((c) => !declared.has(c.name) && !BARE_ID_RE.test(c.name) && (hasIdSuffix(c.name) || gluedTableId(c.name, tableNames) !== null))
@@ -96,12 +93,12 @@ function stem(column: string): string {
 }
 
 export class TableIndex {
-  private readonly byKey = new Map<string, TableInfo>();
-  private readonly byName: Map<string, TableInfo[]>;
+  private readonly byKey = new Map<string, SchemaTable>();
+  private readonly byName: Map<string, SchemaTable[]>;
   private readonly lowerNames: ReadonlySet<string>;
 
-  constructor(tables: TableInfo[]) {
-    for (const t of tables) this.byKey.set(dbmlTableKey(t.schema, t.name), t);
+  constructor(tables: SchemaTable[]) {
+    for (const t of tables) this.byKey.set(qualifiedName(t.schema, t.name), t);
     this.byName = Map.groupBy(tables, (t) => t.name);
     this.lowerNames = new Set(tables.map((t) => t.name.toLowerCase()));
   }
@@ -110,29 +107,29 @@ export class TableIndex {
     return this.byKey.size;
   }
 
-  all(): TableInfo[] {
+  all(): SchemaTable[] {
     return [...this.byKey.values()];
   }
 
-  get(schema: string, table: string): TableInfo | undefined {
-    return this.byKey.get(dbmlTableKey(schema, table));
+  get(schema: string | null, table: string): SchemaTable | undefined {
+    return this.byKey.get(qualifiedName(schema, table));
   }
 
-  named(name: string): TableInfo[] {
+  named(name: string): SchemaTable[] {
     return this.byName.get(name) ?? [];
   }
 
-  private fuzzyTargets(batch: TableInfo[], opts: RelationshipScopeOptions): TableInfo[] {
+  private fuzzyTargets(batch: SchemaTable[], opts: RelationshipScopeOptions): SchemaTable[] {
     const names = [...this.byName.keys()];
-    const picked = new Map<string, TableInfo>();
-    for (const t of batch) picked.set(dbmlTableKey(t.schema, t.name), t);
+    const picked = new Map<string, SchemaTable>();
+    for (const t of batch) picked.set(qualifiedName(t.schema, t.name), t);
     let chars = 0;
 
-    function add(target: TableInfo, required: boolean): void {
-      const key = dbmlTableKey(target.schema, target.name);
+    function add(target: SchemaTable, required: boolean): void {
+      const key = qualifiedName(target.schema, target.name);
       if (picked.has(key)) return;
       const compact = compactTable(target);
-      const size = estimateDbmlChars([compact]);
+      const size = estimateDBMLChars([compact]);
       if (!required && chars + size > opts.charBudget) return;
       picked.set(key, compact);
       chars += size;
@@ -150,9 +147,9 @@ export class TableIndex {
     return [...picked.values()];
   }
 
-  relationshipScope(batch: TableInfo[], opts: RelationshipScopeOptions): TableInfo[] {
+  relationshipScope(batch: SchemaTable[], opts: RelationshipScopeOptions): SchemaTable[] {
     const all = this.all();
-    if (estimateDbmlChars(all) <= opts.charBudget) return all;
+    if (estimateDBMLChars(all) <= opts.charBudget) return all;
     return this.fuzzyTargets(batch, opts);
   }
 }

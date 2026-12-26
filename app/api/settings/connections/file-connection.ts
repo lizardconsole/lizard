@@ -1,6 +1,6 @@
 import { CrudError } from "@/lib/errors";
 import { connectionFileExtension } from "@/lib/connection-files";
-import { listConnections } from "@/lib/metadata/store";
+import { isDuckDBHostInUse } from "@/lib/metadata/store";
 import { storageDisk } from "@/lib/storage";
 import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
@@ -20,7 +20,7 @@ export async function assertStoredFile(key: string, expectedExtension?: string |
 }
 
 export async function isStorageKeyInUse(key: string, exceptConnectionId?: string): Promise<boolean> {
-  return (await listConnections()).some((c) => c.engine === "duckdb" && c.host === key && c.id !== exceptConnectionId);
+  return isDuckDBHostInUse(key, exceptConnectionId);
 }
 
 export async function claimStorageKey(key: string, exceptConnectionId?: string): Promise<string> {

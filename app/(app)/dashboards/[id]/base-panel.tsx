@@ -9,7 +9,9 @@ import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitter } from "@/lib/jitter";
 import { BlockRenderer } from "@/components/charts/block-renderer";
-import { type EchartsExportHandle } from "@/components/charts/chart-renderer";
+import { formatNumber, type EchartsExportHandle } from "@/components/charts/chart-renderer";
+import { StatIcon } from "@/components/charts/stat";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Dialog } from "@/components/dialog";
@@ -23,7 +25,8 @@ import {
 import { resultToCsv, downloadBlob } from "@/lib/csv";
 import { copyText } from "@/lib/clipboard";
 import { toPanelExport } from "@/lib/dashboard-export";
-import { missingVariables, usedVariables, variableValues, type VariableValues } from "@/lib/dashboard-variables";
+import { useConnectionNames } from "@/components/connections/hooks";
+import { missingVariables, selectFirstMessage, usedVariables, variableValues, type VariableValues } from "@/lib/dashboard-variables";
 
 export interface DashboardPanelProps {
   panel: Panel;
@@ -56,15 +59,16 @@ export interface PanelQueryState {
 export interface PanelVariables {
   used: DashboardVariable[];
   values: VariableValues;
-  waitingFor: string[];
+  waitingFor: DashboardVariable[];
 }
 
 export function panelVariables(panel: Panel, variables: DashboardVariable[]): PanelVariables {
-  const used = usedVariables(panel.spec.query.sql, variables);
+  const { sql, dialect } = panel.spec.query;
+  const used = usedVariables(sql, variables);
   return {
     used,
     values: variableValues(used),
-    waitingFor: missingVariables(used).map((v) => v.label || v.name),
+    waitingFor: missingVariables(sql, used, dialect),
   };
 }
 
@@ -85,7 +89,7 @@ export function usePanelQuery({ panel, enabled, refreshSeconds, queryKey, queryF
 
 export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds" | "variables" | "prefetch">, PanelQueryState {
   viewportRef: RefObject<HTMLDivElement | null>;
-  waitingFor: string[];
+  waitingFor: DashboardVariable[];
 }
 
 export function BasePanel({
@@ -104,33 +108,35 @@ export function BasePanel({
   isPending,
 }: BasePanelProps) {
   const qc = useQueryClient();
-  const { spec } = panel;
+  const { spec, title } = panel;
+  const nameById = useConnectionNames(panel.connections);
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const [expanded, setExpanded] = useState(false);
 
-  const canExportImage = spec.view.kind === "chart" && spec.view.chartType !== "stat";
+  const statView = spec.view.kind === "chart" && spec.view.chartType === "stat" ? spec.view : null;
+  const canExportImage = spec.view.kind === "chart" && !statView;
   const frame = spec.view.kind === "gallery" ? "p-3" : "panel p-3";
   const refresh = () => qc.invalidateQueries({ queryKey: ["panel", panel.id] });
   const exportCsv = () => {
     if (!data) return;
-    downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${spec.title || "panel"}.csv`);
+    downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${title || "panel"}.csv`);
   };
   const copyPanel = async () => {
     const copied = await copyText(toPanelExport.json(panel));
-    toast(copied ? `Copied "${spec.title}" — paste it into any dashboard` : "Couldn't copy the panel");
+    toast(copied ? `Copied "${title}" — paste it into any dashboard` : "Couldn't copy the panel");
   };
   const exportPng = () => {
     if (!chartRef.current) return;
     const url = chartRef.current.getDataURL({ pixelRatio: 2 });
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${spec.title || "panel"}.png`;
+    a.download = `${title || "panel"}.png`;
     a.click();
   };
 
   return (
     <div ref={viewportRef} className={`${frame} flex flex-col min-w-0 h-full w-full overflow-hidden`}>
-      <div className="flex items-center gap-1.5 mb-2">
+      <div className="@container flex items-center gap-1.5 mb-2">
         {editable && (
           <span
             className="drag-handle shrink-0 cursor-grab active:cursor-grabbing touch-none print:hidden text-muted-foreground-faint"
@@ -139,8 +145,12 @@ export function BasePanel({
             <GripVertical className="size-3.5" />
           </span>
         )}
-        <span className="text-[13px] font-medium truncate" title={spec.query.connections.join(", ")}>
-          {spec.title}
+        {statView && data && <StatIcon view={statView} result={data} format={formatNumber} />}
+        <span
+          className={cn("truncate", statView ? "text-sm font-semibold" : "text-[13px] font-medium")}
+          title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}
+        >
+          {title}
         </span>
         <span className="flex-1" />
         <DropdownMenu>
@@ -199,9 +209,9 @@ export function BasePanel({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="flex-1 min-h-0 min-w-0 overflow-hidden">
+      <div className={cn("flex-1 min-h-0 min-w-0 overflow-hidden", statView && "-mx-3 -mb-3")}>
         {waitingFor.length > 0 ? (
-          <p className="text-[12.5px] px-1 text-muted-foreground">Choose {waitingFor.join(", ")} to load this panel.</p>
+          <p className="text-[12.5px] px-1 text-muted-foreground">{selectFirstMessage(waitingFor)}</p>
         ) : (
           isPending && <Skeleton className="h-full w-full" />
         )}
@@ -209,6 +219,7 @@ export function BasePanel({
         {data && (
           <BlockRenderer
             spec={spec}
+            connections={panel.connections}
             result={data}
             height="100%"
             onCrossFilter={onCrossFilter}
@@ -220,10 +231,17 @@ export function BasePanel({
         )}
       </div>
 
-      <Dialog open={expanded} onOpenChange={setExpanded} title={spec.title} resizable width="min(90vw, 72rem)" height="min(85vh, 46rem)">
+      <Dialog open={expanded} onOpenChange={setExpanded} title={title} resizable width="min(90vw, 72rem)" height="min(85vh, 46rem)">
         <div className="h-full min-w-0 overflow-hidden">
           {data && (
-            <BlockRenderer spec={spec} result={data} height="100%" onCrossFilter={onCrossFilter} onTimeRangeSelect={onTimeRangeSelect} />
+            <BlockRenderer
+              spec={spec}
+              connections={panel.connections}
+              result={data}
+              height="100%"
+              onCrossFilter={onCrossFilter}
+              onTimeRangeSelect={onTimeRangeSelect}
+            />
           )}
         </div>
       </Dialog>

@@ -26,7 +26,7 @@ import { Columns3, Eye, Pencil } from "lucide-react";
 import type { ColumnMeta } from "./use-table-meta";
 import { formatCell } from "./use-table-meta";
 import { ReferenceHoverPreview } from "./reference-hover-preview";
-import { isJsonDocument, JsonHoverPreview } from "./json-hover-preview";
+import { isJSONDocument, JSONHoverPreview } from "./json-hover-preview";
 import { RedactedValue } from "./redacted-value";
 import { Button } from "@/components/ui/button";
 import { Button as AsyncButton } from "@/components/button";
@@ -169,7 +169,7 @@ function DataGridImpl({
               </>
             ) : (
               (() => {
-                const f = formatCell(v, cm.widget, cm.optionLabels);
+                const f = formatCell(v, cm.widget, cm.options);
                 return <span className={f.muted ? "text-muted-foreground" : undefined}>{f.icon ?? f.text}</span>;
               })()
             );
@@ -178,8 +178,10 @@ function DataGridImpl({
                 <ReferenceHoverPreview target={cm.ref} value={v}>
                   {rawContent}
                 </ReferenceHoverPreview>
-              ) : isJsonDocument(v) ? (
-                <JsonHoverPreview value={v}>{rawContent}</JsonHoverPreview>
+              ) : isJSONDocument(v) ? (
+                <JSONHoverPreview value={v} title={cm.label}>
+                  {rawContent}
+                </JSONHoverPreview>
               ) : (
                 rawContent
               );
@@ -424,7 +426,7 @@ function DataGridImpl({
                                 : "truncate"
                             }
                             style={{ width: w, minWidth: w, maxWidth: w }}
-                            title={isJsonDocument(v) ? undefined : String(v ?? "")}
+                            title={isJSONDocument(v) ? undefined : String(v ?? "")}
                             onClick={cell.column.id === "__select" ? (e) => e.stopPropagation() : undefined}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}

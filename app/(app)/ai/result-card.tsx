@@ -12,14 +12,13 @@ import { config } from "@/config/client";
 import { Card, CardContent } from "@/components/ui/card";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
-import { SaveViewDialog } from "../save-view-dialog";
+import { SaveViewDialog } from "../views/save-view-dialog";
 
 const TABLE_DISPLAY_ROWS = 50;
 
-function blockSpecFrom(question: string, plan: AiQueryPlan, suggestion: Suggestion): BlockSpec {
+function blockSpecFrom(plan: AiQueryPlan, suggestion: Suggestion): BlockSpec {
   return {
-    title: question,
-    query: { target: plan.target, connections: plan.connections, sql: plan.sql, dialect: plan.dialect },
+    query: { target: plan.target, sql: plan.sql, dialect: plan.dialect },
     view: suggestion.view,
   };
 }
@@ -63,7 +62,7 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
   const active = suggestions.find((s) => blockViewKey(s.view) === picked) ?? planSuggestion ?? hinted ?? suggestions[0];
 
   if (!active) return null;
-  const spec = blockSpecFrom(question, plan, active);
+  const spec = blockSpecFrom(plan, active);
 
   return (
     <div className="mb-2">
@@ -86,16 +85,18 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
               <Star className="size-3.5" /> Save
             </Button>
           </div>
-          <BlockRenderer spec={spec} result={result} height={340} hideTableFooter />
+          <BlockRenderer spec={spec} connections={plan.connections} result={result} height={340} hideTableFooter />
         </CardContent>
         {exporting && <ExportDialog source={{ kind: "result", result, filename: "ai-result.csv" }} onClose={() => setExporting(false)} />}
-        {saving && <SaveViewDialog spec={spec} defaultName={question.slice(0, 60)} onClose={() => setSaving(false)} />}
+        {saving && (
+          <SaveViewDialog spec={spec} connections={plan.connections} defaultName={question.slice(0, 60)} onClose={() => setSaving(false)} />
+        )}
       </Card>
       <div className="flex gap-3 mt-1.5 px-1 text-[12px] text-muted-foreground-faint">
         <span>
           {result.rowCount.toLocaleString()} rows{result.truncated && " (truncated at cap)"}
         </span>
-        <span>{result.durationMs} ms</span>
+        <span>{result.duration} ms</span>
         {active.view.kind === "table" && result.rowCount > TABLE_DISPLAY_ROWS && <span>showing first {TABLE_DISPLAY_ROWS}</span>}
       </div>
     </div>

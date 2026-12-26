@@ -17,21 +17,20 @@ function multi(over: Partial<MultiselectVariable> = {}): MultiselectVariable {
 
 describe("multi-select variables", () => {
   it("reaches SQL as a quoted list, since the panel can only wrap one value", () => {
-    const sql = substituteVariables("select * from t where status in (${status})", [multi({ values: ["open", "paid"] })]);
+    const sql = substituteVariables("select * from t where status in (${status | quote})", [multi({ values: ["open", "paid"] })]);
     expect(sql).toBe("select * from t where status in ('open', 'paid')");
   });
 
   it("doubles quotes inside a value — these come from data, not from the panel author", () => {
-    const sql = substituteVariables("select * from t where name in (${status})", [multi({ values: ["O'Brien"] })]);
+    const sql = substituteVariables("select * from t where name in (${status | quote})", [multi({ values: ["O'Brien"] })]);
     expect(sql).toBe("select * from t where name in ('O''Brien')");
   });
 
-  it("renders an empty selection as NULL, which is valid and matches nothing", () => {
-    const sql = substituteVariables("select * from t where status in (${status})", [multi()]);
-    expect(sql).toBe("select * from t where status in (NULL)");
+  it("asks for a value when an empty selection is used outside [[ ]]", () => {
+    expect(() => substituteVariables("select * from t where status in (${status})", [multi()])).toThrow(/^Select .* first\.$/);
   });
 
-  it("leaves single-select substitution unquoted, as every existing panel expects", () => {
+  it("inserts a single select unquoted, inside quotes the author writes", () => {
     const sql = substituteVariables("select * from t where status = '${status}'", [select({ value: "open" })]);
     expect(sql).toBe("select * from t where status = 'open'");
   });
@@ -63,18 +62,13 @@ describe("multi-select variables", () => {
   });
 
   it("keeps an optional clause when the variable has a value", () => {
-    const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [multi({ values: ["open"] })]);
+    const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status | quote}) ]]", [multi({ values: ["open"] })]);
     expect(sql).toBe("select * from t where 1 = 1  and status in ('open') ");
   });
 
   it("drops the whole clause when nothing is selected", () => {
     const sql = substituteVariables("select * from t where 1 = 1 [[ and status in (${status}) ]]", [multi()]);
     expect(sql).toBe("select * from t where 1 = 1 ");
-  });
-
-  it("matches nothing when nothing is selected outside a [[ ]] block", () => {
-    const sql = substituteVariables("select * from t where status in (${status})", [multi()]);
-    expect(sql).toBe("select * from t where status in (NULL)");
   });
 
   it("drops a block if any variable in it is empty", () => {
@@ -97,7 +91,7 @@ describe("multi-select variables", () => {
     expect(sql).toBe("select '[[ x ]]' as s -- [[ y ]]\nfrom t ");
   });
 
-  it("still substitutes variables inside string literals", () => {
+  it("substitutes variables inside string literals", () => {
     const sql = substituteVariables("select * from t where name like '%${status}%'", [select({ value: "ada" })]);
     expect(sql).toBe("select * from t where name like '%ada%'");
   });
@@ -107,8 +101,7 @@ describe("multi-select variables", () => {
     expect(sql).toBe("select [1, 2, 3] as l, tags[1], x::int[] from t");
   });
 
-  it("substitutes NULL for a bare empty variable, keeping the SQL valid", () => {
-    const sql = substituteVariables("select * from t where status = ${status}", [select({ value: "" })]);
-    expect(sql).toBe("select * from t where status = NULL");
+  it("asks for a value instead of substituting NULL for a bare empty variable", () => {
+    expect(() => substituteVariables("select * from t where status = ${status}", [select({ value: "" })])).toThrow(/^Select .* first\.$/);
   });
 });

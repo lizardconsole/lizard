@@ -7,19 +7,23 @@ import { Link } from "@/components/link";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { describeColumn, shortType } from "@/lib/introspect/column-details";
-import { vfkSummary } from "@/lib/introspect/virtual-fk";
 import type { ChildrenProps } from "@/lib/types/children-props";
-import type { ColumnInfo, ForeignKeyInfo, SchemaDetail } from "@/lib/types";
+import type { ColumnInfo, RelationEnd, TableInfo } from "@/lib/types";
 import { schemaHref } from "./hooks";
-import type { ColumnMeta, TableMeta } from "./use-table-meta";
+import { useTableDetail, type ColumnMeta, type TableMeta } from "./use-table-meta";
+import { qualifiedName } from "@/lib/utils";
 
 type InfoTab = "overview" | "constraints" | "indexes" | "references";
 
 interface ColumnInfoDialogProps {
   meta: TableMeta;
-  schemaMeta: SchemaDetail | undefined;
   column: ColumnMeta;
   onClose(): void;
+}
+
+interface ColumnInfoBodyProps extends ColumnInfoDialogProps {
+  table: TableInfo;
+  col: ColumnInfo;
 }
 
 interface DetailRowProps extends ChildrenProps {
@@ -69,32 +73,39 @@ function typeDescription(col: ColumnInfo): string {
   return parts.join(" ");
 }
 
-function foreignKeyTarget(fk: ForeignKeyInfo, currentSchema: string): string {
-  const schema = fk.referencedSchema === currentSchema ? "" : `${fk.referencedSchema}.`;
-  return `${schema}${fk.referencedTable}(${fk.referencedColumns.join(", ")})`;
+export function ColumnInfoDialog({ meta, column, onClose }: ColumnInfoDialogProps) {
+  const { detail } = useTableDetail(meta);
+  const col = detail?.columns.find((c) => c.name === column.col.name);
+  if (!detail || !col) return null;
+  return <ColumnInfoBody meta={meta} column={column} table={detail} col={col} onClose={onClose} />;
 }
 
-export function ColumnInfoDialog({ meta, schemaMeta, column, onClose }: ColumnInfoDialogProps) {
+function ColumnInfoBody({ meta, column, table, col, onClose }: ColumnInfoBodyProps) {
   const [tab, setTab] = useState<InfoTab>("overview");
-  const col = column.col;
 
   const details = useMemo(
     () =>
       describeColumn({
-        table: meta.table,
+        table,
+        schema: meta.schema,
         column: col.name,
         connectionId: meta.connectionId,
-        schemaTables: schemaMeta?.tables ?? [],
-        virtualFks: schemaMeta?.virtualFks ?? [],
+        relations: meta.relations,
       }),
-    [meta, schemaMeta, col.name],
+    [meta, table, col.name],
   );
 
   const constraintCount = (details.primaryKey ? 1 : 0) + details.uniqueConstraints.length + details.checks.length + (col.nullable ? 0 : 1);
-  const referenceCount =
-    details.outgoingFks.length + details.incomingFks.length + details.outgoingVirtualFks.length + details.incomingVirtualFks.length;
-  const connectionName = (id: string) => (id === meta.connectionId ? meta.connection : id);
-  const tableHref = (table: string) => schemaHref({ connection: meta.connection, schema: meta.schema, table, tab: "columns" });
+  const referenceCount = details.outgoing.length + details.incoming.length;
+  const endConnection = (end: RelationEnd) => meta.connectionNames.get(end.connectionId) ?? end.connectionId;
+  const endHref = (end: RelationEnd) =>
+    schemaHref({ connection: endConnection(end), schema: end.schema, table: end.table, tab: "columns" });
+  const endLabel = (end: RelationEnd) =>
+    qualifiedName(
+      end.connectionId === meta.connectionId ? null : endConnection(end),
+      end.connectionId === meta.connectionId && end.schema === meta.schema ? null : end.schema,
+      end.table,
+    );
 
   return (
     <Dialog
@@ -109,7 +120,7 @@ export function ColumnInfoDialog({ meta, schemaMeta, column, onClose }: ColumnIn
           </Badge>
         </span>
       }
-      description={`${meta.table.schema}.${meta.table.name}`}
+      description={qualifiedName(meta.schema, meta.table.name)}
       resizable
       width="min(92vw, 40rem)"
       height="min(80vh, 32rem)"
@@ -203,38 +214,26 @@ export function ColumnInfoDialog({ meta, schemaMeta, column, onClose }: ColumnIn
 
         <TabsContent value="references" className="pt-3 space-y-4">
           {referenceCount === 0 && <Empty>This column has no foreign keys pointing to or from it.</Empty>}
-          {details.outgoingFks.map((fk) => (
-            <DetailRow key={fk.constraintName} label="References">
+          {details.outgoing.map((r) => (
+            <DetailRow key={r.id} label={r.virtualId ? "Virtual FK" : "References"}>
               <span className="flex flex-wrap items-center gap-1">
-                <ColumnList columns={fk.columns} current={col.name} />
+                <ColumnList columns={r.from.columns} current={col.name} />
                 <ArrowRight className="size-3 text-muted-foreground" />
-                <Link href={tableHref(fk.referencedTable)} className="code text-[12px] text-primary hover:underline">
-                  {foreignKeyTarget(fk, meta.table.schema)}
+                <Link href={endHref(r.to)} className="code text-[12px] text-primary hover:underline">
+                  {endLabel(r.to)}({r.to.columns.join(", ")})
                 </Link>
               </span>
-              <span className="block code text-[11.5px] text-muted-foreground">{fk.constraintName}</span>
+              {r.name && <span className="block code text-[11.5px] text-muted-foreground">{r.name}</span>}
             </DetailRow>
           ))}
-          {details.incomingFks.map(({ fromTable, fk }) => (
-            <DetailRow key={`${fromTable}.${fk.constraintName}`} label="Referenced by">
+          {details.incoming.map((r) => (
+            <DetailRow key={r.id} label={r.virtualId ? "Virtual FK from" : "Referenced by"}>
               <span className="flex flex-wrap items-center gap-1">
-                <Link href={tableHref(fromTable)} className="code text-[12px] text-primary hover:underline">
-                  {fromTable}({fk.columns.join(", ")})
+                <Link href={endHref(r.from)} className="code text-[12px] text-primary hover:underline">
+                  {endLabel(r.from)}({r.from.columns.join(", ")})
                 </Link>
               </span>
-              <span className="block code text-[11.5px] text-muted-foreground">{fk.constraintName}</span>
-            </DetailRow>
-          ))}
-          {details.outgoingVirtualFks.map((vfk) => (
-            <DetailRow key={vfk.id} label="Virtual FK">
-              <span className="code text-[12px]">{vfkSummary(vfk, connectionName)}</span>
-            </DetailRow>
-          ))}
-          {details.incomingVirtualFks.map(({ fromTable, vfk }) => (
-            <DetailRow key={`${fromTable}.${vfk.id}`} label="Virtual FK from">
-              <Link href={tableHref(fromTable)} className="code text-[12px] text-primary hover:underline">
-                {fromTable}({vfk.pairs.map((pair) => pair.from).join(", ")})
-              </Link>
+              {r.name && <span className="block code text-[11.5px] text-muted-foreground">{r.name}</span>}
             </DetailRow>
           ))}
         </TabsContent>

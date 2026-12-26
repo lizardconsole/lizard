@@ -1,5 +1,5 @@
 import type { QueryDialect, QueryTarget } from "./query";
-import type { TimeRange } from "@/lib/date-presets";
+import type { TimeRange } from "@/lib/date";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
 export const CHART_TYPES = {
@@ -15,6 +15,10 @@ export const CHART_TYPES = {
   heatmap: { label: "Heatmap", needsXField: true, singleValueField: true, aiHint: false },
   gauge: { label: "Gauge", needsXField: false, singleValueField: true, aiHint: false },
   stat: { label: "Stat", needsXField: false, singleValueField: true, aiHint: true },
+  combo: { label: "Combo (bar + line)", needsXField: true, singleValueField: false, aiHint: false },
+  funnel: { label: "Funnel", needsXField: true, singleValueField: true, aiHint: false },
+  treemap: { label: "Treemap", needsXField: true, singleValueField: true, aiHint: false },
+  sankey: { label: "Sankey", needsXField: true, singleValueField: true, aiHint: false },
 } as const satisfies Record<string, { label: string; needsXField: boolean; singleValueField: boolean; aiHint: boolean }>;
 
 export type ChartType = keyof typeof CHART_TYPES;
@@ -39,7 +43,6 @@ export interface ChartThresholds {
 
 export interface QuerySpec {
   target: QueryTarget;
-  connections: string[];
   sql: string;
   dialect: QueryDialect;
 }
@@ -79,7 +82,40 @@ export interface RecordView {
   imageField?: string | undefined;
 }
 
-export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView;
+export const PIVOT_AGGREGATES = ["sum", "count", "avg", "min", "max"] as const;
+
+export type PivotAggregate = (typeof PIVOT_AGGREGATES)[number];
+
+export interface PivotView {
+  kind: "pivot";
+  rowField: string;
+  columnField?: string | undefined;
+  valueField?: string | undefined;
+  aggregate: PivotAggregate;
+}
+
+export interface DocumentView {
+  kind: "document";
+}
+
+export const FLOW_DIRECTIONS = ["LR", "TB"] as const;
+
+export type FlowDirection = (typeof FLOW_DIRECTIONS)[number];
+
+export interface FlowView {
+  kind: "flow";
+  sourceField: string;
+  targetField: string;
+  labelField?: string | undefined;
+  direction: FlowDirection;
+}
+
+export interface HTMLView {
+  kind: "html";
+  field: string;
+}
+
+export type BlockView = ChartView | TableView | KanbanView | GalleryView | RecordView | DocumentView | PivotView | FlowView | HTMLView;
 
 export function blockViewKey(view: BlockView): string {
   return view.kind === "chart" ? view.chartType : view.kind;
@@ -90,6 +126,10 @@ const VIEW_KIND_LABELS: Record<Exclude<BlockView["kind"], "chart">, string> = {
   kanban: "Kanban",
   gallery: "Gallery",
   record: "Details",
+  document: "Document",
+  pivot: "Pivot",
+  flow: "Flow",
+  html: "HTML",
 };
 
 export function blockViewLabel(view: BlockView): string {
@@ -97,7 +137,6 @@ export function blockViewLabel(view: BlockView): string {
 }
 
 export interface BlockSpec {
-  title: string;
   query: QuerySpec;
   view: BlockView;
   linkTo?: ChartLinkTarget | undefined;
@@ -111,26 +150,27 @@ export interface PanelPosition {
   h: number;
 }
 
-export interface Panel extends PanelPosition {
+export interface PanelDraft {
+  title: string;
+  connections: string[];
+  spec: BlockSpec;
+}
+
+export interface PanelWithSpec extends PanelDraft, PanelPosition {}
+
+export interface Panel extends PanelWithSpec {
   id: string;
   dashboardId: string;
-  spec: BlockSpec;
 }
 
 export interface PanelLayoutItem extends PanelPosition {
   id: string;
 }
 
-export interface PanelWithSpec extends PanelPosition {
-  spec: BlockSpec;
-}
-
 export interface DashboardRow {
   id: string;
   title: string;
   y: number;
-  collapsed: boolean;
-  panelIds: string[];
 }
 
 export interface VariableOption {
@@ -149,12 +189,7 @@ interface VariableBase {
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
   | (VariableBase & { type: "number"; value: string })
-  | (VariableBase & {
-      type: "select";
-      source: SelectSource;
-      value: string;
-      allowEmpty?: boolean;
-    })
+  | (VariableBase & { type: "select"; source: SelectSource; value: string })
   | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[] })
   | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
   | (VariableBase &
@@ -215,9 +250,16 @@ export const DASHBOARD_AUDIENCE_PUBLIC = "public";
 
 export const DASHBOARD_AUDIENCE_PRIVATE = "private";
 
+export const DASHBOARD_SORTS = ["newest", "oldest", "name", "name_desc"] as const;
+
+export type DashboardSort = (typeof DASHBOARD_SORTS)[number];
+
+export const DEFAULT_DASHBOARD_SORT: DashboardSort = "newest";
+
 export interface DashboardListFilter {
   owner?: string;
   audience?: string;
+  connection?: string;
 }
 
 export interface DashboardTeamOption {

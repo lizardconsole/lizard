@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { IndexInfo, IndexSuggestion, TableInfo } from "@/lib/types";
+import type { IndexInfo, IndexSuggestion, SchemaTable } from "@/lib/types";
 import {
   buildIndexScript,
   createIndexSql,
@@ -13,7 +13,7 @@ function index(name: string, columns: string[], extra: Partial<IndexInfo> = {}):
   return { name, columns, unique: false, primary: false, method: "btree", partial: false, ...extra };
 }
 
-function table(indexes: IndexInfo[], primaryKey: string[] = ["id"]): TableInfo {
+function table(indexes: IndexInfo[], primaryKey: string[] = ["id"]): SchemaTable {
   return {
     schema: "public",
     name: "orders",
@@ -69,7 +69,7 @@ describe("existingCoveringIndex", () => {
 });
 
 interface TaggedCandidate {
-  table: TableInfo;
+  table: SchemaTable;
   columns: string[];
   refs: string[];
 }
@@ -130,6 +130,15 @@ describe("createIndexSql", () => {
     expect(name).toBe("idx_orders_status_created_at");
     expect(createIndexSql("postgres", "public", "orders", ["status", "created_at"], name)).toBe(
       'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_orders_status_created_at" ON "public"."orders" ("status", "created_at");',
+    );
+  });
+
+  it("targets public for a postgres table listed without a schema", () => {
+    expect(createIndexSql("postgres", null, "orders", ["status"], "idx_orders_status")).toBe(
+      'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_orders_status" ON "public"."orders" ("status");',
+    );
+    expect(dropInvalidIndexSql(null, "idx_orders_status", { concurrent: false })).toBe(
+      'DROP INDEX IF EXISTS "public"."idx_orders_status";',
     );
   });
 

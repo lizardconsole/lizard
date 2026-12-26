@@ -1,6 +1,6 @@
 import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kysely";
 import type { PagedRows } from "@/lib/types/route";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { supportsSchemas } from "@/lib/connection-files";
 import type { User } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
@@ -12,7 +12,7 @@ export interface ConnectionOption {
   id: string;
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
   tags: string[];
   canWrite: boolean;
@@ -23,7 +23,7 @@ export interface ConnectionPickerRow {
   id: string;
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
   tags: string[];
   readOnly: boolean;
@@ -39,13 +39,16 @@ export interface ConnectionOptionQuery {
   q: string | undefined;
   tags: string[];
   limit: number;
+  engine?: DBEngine | undefined;
+  teamId?: string | undefined;
+  namePrefix?: string | undefined;
 }
 
 interface PickerSelection {
   id: string;
   name: string;
   label: string | null;
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
   host: string;
   options: string | null;
@@ -90,6 +93,11 @@ export function toConnectionOption(row: ConnectionPickerRow, actorCanWrite: bool
   };
 }
 
+export function grantedToTeamSql(teamId: string, user: User) {
+  const member = user.isAdmin ? sql`` : sql` AND tc.team_id IN (SELECT tm.team_id FROM team_members tm WHERE tm.user_id = ${user.id})`;
+  return sql`SELECT tc.connection_id FROM team_connections tc WHERE tc.team_id = ${teamId}${member}`;
+}
+
 function connectionOptionConditions(
   eb: ExpressionBuilder<MetadataSchema, "connections">,
   opts: ConnectionOptionQuery,
@@ -103,6 +111,12 @@ function connectionOptionConditions(
       sql<SqlBool>`(connections.name ${like} ${pattern} ESCAPE '\\' OR connections.label ${like} ${pattern} ESCAPE '\\' OR connections.database ${like} ${pattern} ESCAPE '\\')`,
     );
   }
+  const prefix = opts.namePrefix?.trim();
+  if (prefix) {
+    conditions.push(sql<SqlBool>`connections.name ${sql.raw(LIKE)} ${`${likeEscape(prefix)}%`} ESCAPE '\\'`);
+  }
+  if (opts.engine) conditions.push(eb("connections.engine", "=", opts.engine));
+  if (opts.teamId) conditions.push(sql<SqlBool>`connections.id IN (${grantedToTeamSql(opts.teamId, opts.user)})`);
   for (const tag of opts.tags.filter(Boolean)) conditions.push(hasTag(CONNECTION_TAGS, "connections", tag));
   if (!opts.user.isAdmin) conditions.push(permission.granted(eb, opts.user.id, "read"));
   return conditions;

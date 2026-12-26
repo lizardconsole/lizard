@@ -13,6 +13,44 @@ const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
 const BLOCK_OPEN_PLACEHOLDER = "__lizard_block_open__";
 const BLOCK_CLOSE_PLACEHOLDER = "__lizard_block_close__";
+const TEMPLATE_DELIMITERS = [
+  ["${", "}"],
+  ["{%", "%}"],
+] as const;
+
+interface ProtectedTemplate {
+  sql: string;
+  parts: string[];
+}
+
+function templatePlaceholder(index: number): string {
+  return `__lizard_template_${index}__`;
+}
+
+function protectTemplate(sql: string): ProtectedTemplate {
+  const parts: string[] = [];
+  let out = "";
+  let i = 0;
+  while (i < sql.length) {
+    const delimiter = TEMPLATE_DELIMITERS.find(([open]) => sql.startsWith(open, i));
+    const end = delimiter ? sql.indexOf(delimiter[1], i + delimiter[0].length) : -1;
+    if (!delimiter || end === -1) {
+      out += sql[i];
+      i += 1;
+      continue;
+    }
+    const close = end + delimiter[1].length;
+    out += templatePlaceholder(parts.length);
+    parts.push(sql.slice(i, close));
+    i = close;
+  }
+  return { sql: out.replaceAll("[[", BLOCK_OPEN_PLACEHOLDER).replaceAll("]]", BLOCK_CLOSE_PLACEHOLDER), parts };
+}
+
+function restoreTemplate(formatted: string, parts: string[]): string {
+  const restored = parts.reduce((sql, part, index) => sql.replace(templatePlaceholder(index), part), formatted);
+  return restored.replaceAll(BLOCK_OPEN_PLACEHOLDER, "[[").replaceAll(BLOCK_CLOSE_PLACEHOLDER, "]]");
+}
 
 interface FormatButtonProps {
   title: string;
@@ -116,9 +154,9 @@ export function SqlEditor({ value, onChange, containerClassName, style, ...rest 
   const format = () => {
     if (trimmed === "") return;
     try {
-      const protectedSql = value.replaceAll("[[", BLOCK_OPEN_PLACEHOLDER).replaceAll("]]", BLOCK_CLOSE_PLACEHOLDER);
-      const formatted = formatDialect(protectedSql, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] });
-      onChange(formatted.replaceAll(BLOCK_OPEN_PLACEHOLDER, "[[").replaceAll(BLOCK_CLOSE_PLACEHOLDER, "]]"));
+      const { sql, parts } = protectTemplate(value);
+      const formatted = formatDialect(sql, { dialect: SQL_FORMATTER_DIALECTS[rest.dialect ?? "postgres"] });
+      onChange(restoreTemplate(formatted, parts));
     } catch {}
   };
 

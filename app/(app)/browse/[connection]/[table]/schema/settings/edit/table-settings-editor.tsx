@@ -22,7 +22,7 @@ interface TableSettingsEditorProps {
   meta: TableMeta;
   tableOverrides: TableOverride[];
   scope: "schema" | "pattern";
-  saveSchema: string;
+  saveSchema: string | null;
   onSaved(): void;
   onDone(): void;
 }

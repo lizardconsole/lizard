@@ -1,5 +1,5 @@
 import { FILE_TYPES, fileTypeOf, type FileType, type UploadFileExtension } from "@/lib/file-types";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { lakeStorageFormat } from "@/lib/storage-formats";
 import { stringify } from "@/lib/query-string";
 
@@ -31,7 +31,7 @@ function parseLakeLayout(value: string | null): LakeLayout {
 }
 
 export interface SchemaSupport {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   options: string | null;
 }

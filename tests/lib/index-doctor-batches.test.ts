@@ -6,11 +6,13 @@ function panel(id: string, sql: string): Panel {
   return {
     id,
     dashboardId: "d1",
+    title: id,
+    connections: ["main"],
     x: 0,
     y: 0,
     w: 4,
     h: 4,
-    spec: { title: id, query: { target: "single", connections: ["main"], sql, dialect: "postgres" }, view: { kind: "table" } },
+    spec: { query: { target: "single", sql, dialect: "postgres" }, view: { kind: "table" } },
   };
 }
 

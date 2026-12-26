@@ -24,12 +24,12 @@ function PanelCardContent(props: DashboardPanelProps) {
     panel,
     enabled: (inView || prefetch) && waitingFor.length === 0,
     refreshSeconds: inView ? refreshSeconds : null,
-    queryKey: ["sql", query.sql, query.connections, cacheSeconds, values],
+    queryKey: ["sql", query.sql, panel.connections, cacheSeconds, values],
     queryFn: ({ signal }) =>
       loadQuery(
         {
           target: query.target,
-          connections: query.connections,
+          connections: panel.connections,
           sql: substituteVariables(query.sql, used, query.dialect),
           dialect: query.dialect,
           cacheSeconds: cacheSeconds ?? config.DEFAULT_PANEL_CACHE_SECONDS,

@@ -32,11 +32,7 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));
     const panelIdMap = new Map(source.panels.map((panel) => [panel.id, v7()]));
-    const rows = (source.options.rows ?? []).map((row) => ({
-      ...row,
-      id: v7(),
-      panelIds: row.panelIds.flatMap((panelId) => panelIdMap.get(panelId) ?? []),
-    }));
+    const rows = (source.options.rows ?? []).map((row) => ({ ...row, id: v7() }));
     const copy = await addDashboard({
       name: body.name?.trim() || `${source.name} (copy)`,
       ownerId: user.id,
@@ -47,6 +43,8 @@ export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
       options: { ...source.options, rows },
       panels: source.panels.map((panel) => ({
         id: panelIdMap.get(panel.id) ?? v7(),
+        title: panel.title,
+        connections: panel.connections,
         spec: panel.spec,
         x: panel.x,
         y: panel.y,

@@ -14,13 +14,14 @@ import { useExploreViews, useTags } from "@/components/hooks";
 
 export interface SaveViewDialogProps {
   spec: BlockSpec;
+  connections: string[];
   defaultName?: string;
   existing?: ExploreView | null;
   onClose(): void;
   onSaved?(view: ExploreView): void;
 }
 
-export function SaveViewDialog({ spec, defaultName = "", existing, onClose, onSaved }: SaveViewDialogProps) {
+export function SaveViewDialog({ spec, connections, defaultName = "", existing, onClose, onSaved }: SaveViewDialogProps) {
   const id = useId();
   const qc = useQueryClient();
   const { user, isAdmin } = useAuth();
@@ -38,7 +39,7 @@ export function SaveViewDialog({ spec, defaultName = "", existing, onClose, onSa
     setSaving(true);
     setError(null);
     try {
-      const body = { name: trimmed, shared, tags, spec: { ...spec, title: trimmed } };
+      const body = { name: trimmed, shared, tags, connections, spec };
       const view =
         canUpdate && !asNew
           ? await request.patch<ExploreView>(`/api/explore/views/${existing.id}`, body)

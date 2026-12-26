@@ -115,7 +115,6 @@ describe("OnDemandCatalog keeps to the selected connections", () => {
               tables: [
                 {
                   name: "invoices",
-                  schema: "public",
                   kind: "table",
                   comment: null,
                   rowEstimate: 100,

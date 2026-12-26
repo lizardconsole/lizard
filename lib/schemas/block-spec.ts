@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { CHART_TYPES, type ChartType } from "@/lib/types";
+import { CHART_TYPES, FLOW_DIRECTIONS, PIVOT_AGGREGATES, type ChartType } from "@/lib/types";
 import { optional } from "@/lib/zod";
-import { queryDialectSchema } from "./dashboard";
+import { panelPositionSchema, queryDialectSchema } from "./dashboard";
 
 const CHART_TYPE_KEYS = Object.keys(CHART_TYPES) as [ChartType, ...ChartType[]];
 
@@ -21,7 +21,6 @@ const thresholdsSchema = z.object({
 
 export const querySpecSchema = z.object({
   target: z.enum(["single", "federated"]),
-  connections: z.array(z.string()).min(1),
   sql: z.string().min(1),
   dialect: queryDialectSchema,
 });
@@ -57,12 +56,40 @@ export const blockViewSchema = z.discriminatedUnion("kind", [
     subtitleField: optional(z.string()),
     imageField: optional(z.string()),
   }),
+  z.object({
+    kind: z.literal("document"),
+  }),
+  z.object({
+    kind: z.literal("pivot"),
+    rowField: z.string().min(1),
+    columnField: optional(z.string()),
+    valueField: optional(z.string()),
+    aggregate: z.enum(PIVOT_AGGREGATES),
+  }),
+  z.object({
+    kind: z.literal("flow"),
+    sourceField: z.string().min(1),
+    targetField: z.string().min(1),
+    labelField: optional(z.string()),
+    direction: z.enum(FLOW_DIRECTIONS),
+  }),
+  z.object({
+    kind: z.literal("html"),
+    field: z.string().min(1),
+  }),
 ]);
 
 export const blockSpecSchema = z.object({
-  title: z.string(),
   query: querySpecSchema,
   view: blockViewSchema,
   linkTo: optional(linkTargetSchema),
   cacheSeconds: optional(z.number().min(0).max(3600)),
 });
+
+export const panelSchema = z
+  .object({
+    title: z.string(),
+    connections: z.array(z.string()).min(1),
+    spec: blockSpecSchema,
+  })
+  .and(panelPositionSchema);

@@ -1,15 +1,15 @@
-import type { QueryResult, QueryResultColumn, TableInfo } from "@/lib/types";
+import type { CatalogTable, QueryResult, QueryResultColumn } from "@/lib/types";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import { recordHref } from "@/components/browse/hooks";
 
 export interface ResultSourceTable {
-  schema: string | undefined;
+  schema: string | null;
   table: string;
 }
 
 export function resultSourceTable(result: QueryResult): ResultSourceTable | undefined {
   const withSource = result.columns.find((c) => c.sourceTable);
-  return withSource?.sourceTable ? { schema: withSource.sourceSchema, table: withSource.sourceTable } : undefined;
+  return withSource?.sourceTable ? { schema: withSource.sourceSchema ?? null, table: withSource.sourceTable } : undefined;
 }
 
 export type RowDetailHrefFor = (row: Record<string, unknown>) => string | undefined;
@@ -17,7 +17,7 @@ export type RowDetailHrefFor = (row: Record<string, unknown>) => string | undefi
 export function rowDetailHrefBuilder(
   connection: string,
   source: ResultSourceTable,
-  tableInfo: TableInfo,
+  tableInfo: CatalogTable,
   columns: QueryResultColumn[],
 ): RowDetailHrefFor | undefined {
   const key = effectiveKey(tableInfo);

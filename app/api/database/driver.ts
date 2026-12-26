@@ -1,4 +1,4 @@
-import type { ConnectionCatalog, ConnectionConfig, DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 
 export interface MappedError {
   status: number;
@@ -6,11 +6,13 @@ export interface MappedError {
 }
 
 export interface Dialect {
-  readonly engine: DbEngine;
+  readonly engine: DBEngine;
 
-  quoteIdent(name: string): string;
+  ident(name: string): string;
 
-  tableRef(catalog: string, schema: string, table: string): string;
+  quote(text: string): string;
+
+  tableRef(catalog: string, schema: string | null, table: string): string;
 
   placeholder(i: number): string;
 
@@ -36,17 +38,13 @@ export interface Dialect {
 }
 
 export interface Driver {
-  readonly engine: DbEngine;
+  readonly engine: DBEngine;
   readonly dialect: Dialect | null;
-
-  introspect(conn: ConnectionConfig): Promise<ConnectionCatalog>;
-
-  defaultSchema(conn: ConnectionConfig): string;
 }
 
 export class EngineNotSupportedError extends Error {
   readonly status = 501;
-  constructor(engine: DbEngine, what = "engine") {
+  constructor(engine: DBEngine, what = "engine") {
     super(`${what} "${engine}" is not supported yet`);
     this.name = "EngineNotSupportedError";
   }

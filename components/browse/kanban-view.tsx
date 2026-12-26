@@ -20,7 +20,7 @@ import { dataApiUrl } from "./data-api";
 import { Card } from "@/components/ui/card";
 import type { FkLabels } from "@/lib/types";
 import { fkLabelFor } from "@/lib/data/fk-labels";
-import { effectiveKey } from "@/lib/introspect/heuristics";
+import { effectiveKey, optionLabelFor, optionValue } from "@/lib/introspect/heuristics";
 import { type Row, rowPk, displayValue, CardFields } from "./table-views";
 
 interface KanbanColumnProps extends ChildrenProps {
@@ -99,7 +99,7 @@ export function KanbanView({ meta, rows, fkLabels, groupBy, groupCounts, onOpen,
 
   const NULL_KEY = "∅";
   let keys: string[];
-  if (cm?.options) keys = [...cm.options];
+  if (cm?.options) keys = cm.options.map(optionValue);
   else if (isBool) keys = ["true", "false"];
   else {
     keys = [
@@ -115,7 +115,8 @@ export function KanbanView({ meta, rows, fkLabels, groupBy, groupCounts, onOpen,
 
   const labelFor = (key: string) => {
     if (key === NULL_KEY) return "∅ none";
-    if (cm?.optionLabels?.[key]) return cm.optionLabels[key];
+    const optionText = optionLabelFor(cm?.options ?? null, key);
+    if (optionText) return optionText;
     if (!cm?.ref) return key;
     const sample = rows.find((r) => String(r[groupBy]) === key);
     return (sample && fkLabelFor(fkLabels, groupBy, sample)) ?? key;

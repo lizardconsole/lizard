@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date-presets";
+import { DATETIME_UNITS, isCalendarUnit, toTimeRange } from "@/lib/date";
 import { identifier, optional } from "@/lib/zod";
 import { variablesProblem } from "@/lib/dashboard-variables";
 import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
@@ -36,7 +36,7 @@ export type QuerySourceFields = z.infer<typeof querySourceSchema>;
 const selectSourceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("static"),
-    options: z.array(z.object({ label: z.string(), value: z.string() })),
+    options: z.array(z.object({ label: z.string(), value: z.string().min(1, "Every option needs a value") })),
   }),
   z.object({
     kind: z.literal("query"),
@@ -69,7 +69,6 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
     type: z.literal("select"),
     source: selectSourceSchema,
     value: z.string(),
-    allowEmpty: z.boolean().default(false),
   }),
   z.object({
     ...variableBaseFields,
@@ -111,8 +110,6 @@ export const dashboardRowSchema = z.object({
   id: z.string().min(1),
   title: z.string(),
   y: z.number().int().min(0),
-  collapsed: z.boolean(),
-  panelIds: z.array(z.string()),
 });
 
 export const dashboardOptionsSchema = z.object({

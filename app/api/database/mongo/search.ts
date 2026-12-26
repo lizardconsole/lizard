@@ -1,10 +1,11 @@
-import type { ConnectionConfig, TableInfo } from "@/lib/types";
+import type { ConnectionConfig, SchemaTable, TableInfo } from "@/lib/types";
 import type { MatchTarget } from "@/lib/data/search-match";
 import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
 import { primaryKeyColumnsFor } from "@/app/api/data/crud";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeDoc } from "@/lib/mongo";
-import { coerceValue, escapeRegex } from "./filters";
+import { coerceValue } from "./filters";
+import { escapeRegex } from "@/lib/database/query";
 import { requestTimezone } from "@/lib/timezone";
 
 type MongoFilter = Record<string, unknown>;
@@ -23,7 +24,7 @@ export function buildMongoMatchFilter(table: TableInfo, target: MatchTarget, ter
   return ors.length === 1 && ors[0] ? ors[0] : { $or: ors };
 }
 
-export async function buildMongoSearchFilter(conn: ConnectionConfig, table: TableInfo, term: string): Promise<MongoFilter | null> {
+export async function buildMongoSearchFilter(conn: ConnectionConfig, table: SchemaTable, term: string): Promise<MongoFilter | null> {
   const t = term.trim();
   if (!t) return null;
   const target = matchTargetFor(table, t, await primaryKeyColumnsFor(conn, table));

@@ -1,10 +1,10 @@
-import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { findTableIn, incomingFksFor, catalogIndex } from "./catalog-index";
-import { inScope } from "@/app/api/ai/catalog-text";
+import type { Catalog, ConnectionCatalog, SchemaTable } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
+import { findTableIn, incomingFksFor, catalogIndex, inScope, schemaTables } from "./catalog-index";
 
 interface ConnectionTable {
   conn: ConnectionCatalog;
-  table: TableInfo;
+  table: SchemaTable;
 }
 
 interface ScopedTable extends ConnectionTable {
@@ -13,9 +13,9 @@ interface ScopedTable extends ConnectionTable {
 
 export interface MatchedTableScore {
   connection: string;
-  schema: string;
+  schema: string | null;
   table: string;
-  tableInfo: TableInfo;
+  tableInfo: SchemaTable;
   score: number;
   matchedReasons: string[];
 }
@@ -128,11 +128,11 @@ export function tokenizeQuestion(text: string): string[] {
   return Array.from(tokens);
 }
 
-export function tableQualifiedKey(connectionName: string, schema: string, table: string): string {
-  return `${connectionName}.${schema}.${table}`;
+export function tableQualifiedKey(connectionName: string, schema: string | null, table: string): string {
+  return qualifiedName(connectionName, schema, table);
 }
 
-export function scoreTable(table: TableInfo, connection: ConnectionCatalog, tokens: string[]): TableScore {
+export function scoreTable(table: SchemaTable, connection: ConnectionCatalog, tokens: string[]): TableScore {
   if (tokens.length === 0) return { score: 0, reasons: [] };
 
   let score = 0;
@@ -239,14 +239,8 @@ export function findRelevantTableSubgraph(
   const allScopedTables: ScopedTable[] = [];
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    for (const schema of conn.schemas) {
-      for (const table of schema.tables) {
-        allScopedTables.push({
-          conn,
-          table,
-          key: tableQualifiedKey(conn.connectionName, schema.name, table.name),
-        });
-      }
+    for (const table of schemaTables(conn)) {
+      allScopedTables.push({ conn, table, key: tableQualifiedKey(conn.connectionName, table.schema, table.name) });
     }
   }
 

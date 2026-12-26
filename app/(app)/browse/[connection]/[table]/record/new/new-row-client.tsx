@@ -31,9 +31,9 @@ function NewRowView() {
     }
   }, [search]);
 
-  const { data: duplicateFrom, error, isFetching } = useFreshRow(params.connection, meta?.schema, params.table, fromPk, !!meta && !!fromPk);
+  const { data: duplicateFrom, error, isFetching } = useFreshRow(params.connection, schema, params.table, fromPk, !!meta && !!fromPk);
 
-  const backHref = tableHref({ connection: params.connection, schema: meta?.schema, table: params.table });
+  const backHref = tableHref({ connection: params.connection, schema: schema, table: params.table });
   const redirect = useRedirect();
   const cancelHref = useRedirectTarget(backHref);
   const done = () => redirect(backHref);

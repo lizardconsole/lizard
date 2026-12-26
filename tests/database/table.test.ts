@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { Table } from "@/lib/data/table";
 import { postgresDialect } from "@/app/api/database/postgres/dialect";
-import type { ColumnInfo, TableInfo } from "@/lib/types";
+import type { ColumnInfo, SchemaTable } from "@/lib/types";
 
 const col = (name: string, extra: Partial<ColumnInfo> = {}): ColumnInfo =>
   ({
@@ -21,7 +21,7 @@ const col = (name: string, extra: Partial<ColumnInfo> = {}): ColumnInfo =>
     ...extra,
   }) as ColumnInfo;
 
-const rawTable = (columns: ColumnInfo[]): TableInfo =>
+const rawTable = (columns: ColumnInfo[]): SchemaTable =>
   ({
     schema: "public",
     name: "events",
@@ -35,7 +35,7 @@ const rawTable = (columns: ColumnInfo[]): TableInfo =>
     checkConstraints: [],
     indexedColumns: [],
     indexes: [],
-  }) as TableInfo;
+  }) as SchemaTable;
 
 describe("Table/Column — dialect binding", () => {
   it("renders a real column as a quoted identifier", () => {

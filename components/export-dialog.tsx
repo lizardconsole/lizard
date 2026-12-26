@@ -8,6 +8,7 @@ import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import type { QueryResult } from "@/lib/types";
 import { resultToCsv, resultToJson, downloadBlob } from "@/lib/csv";
 import { useSignal } from "@/hooks/signal";
+import { qualifiedName } from "@/lib/utils";
 import { request } from "@/lib/request";
 import { startBrowserDownload } from "@/lib/exports/download";
 import { addExportStream } from "@/lib/exports/active-streams";
@@ -68,7 +69,7 @@ export function ExportDialog({ source, onClose }: ExportDialogProps) {
   const fkColumns = source.kind === "table" ? source.meta.columns.filter((c) => c.ref !== null) : [];
   const filename =
     source.kind === "table"
-      ? `${source.meta.resolvedSchema ? `${source.meta.resolvedSchema}.` : ""}${source.meta.table.name}.${format}`
+      ? `${qualifiedName(source.meta.schema, source.meta.table.name)}.${format}`
       : source.filename.replace(/\.(csv|json)$/i, "") + `.${format}`;
 
   async function submit() {

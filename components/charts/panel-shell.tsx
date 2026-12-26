@@ -20,7 +20,7 @@ export function PanelShell({ header, title, connections, preview, composer, acti
     <div className="flex-1 min-h-0 flex flex-col min-w-0">
       <div className="flex items-center justify-between gap-2 pr-8 mb-1">
         {header}
-        {title}
+        <div className="w-full max-w-72 lg:w-72 lg:pl-5 shrink-0">{title}</div>
       </div>
       <SectionDivider />
 
@@ -29,7 +29,7 @@ export function PanelShell({ header, title, connections, preview, composer, acti
           <div className="flex-1 min-h-0 max-lg:min-h-64 flex flex-col p-3">
             <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
               <SectionLabel>Preview</SectionLabel>
-              {connections.length > 0 && <ConnectionsUsedBadge names={connections} />}
+              {connections.length > 0 && <ConnectionsUsedBadge connections={connections} />}
             </div>
             <div className="flex-1 min-h-0 min-w-0 overflow-hidden flex flex-col">{preview}</div>
           </div>

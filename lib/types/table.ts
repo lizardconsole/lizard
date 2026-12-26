@@ -1,5 +1,6 @@
-import type { DbEngine } from "./connection";
-import type { VirtualFk, TableOverride, ColumnOverride } from "./overrides";
+import type { DBEngine } from "./connection";
+import type { Widget } from "@/lib/data/widgets";
+import type { VirtualFk, VfkConstant, TableOverride, ColumnOverride, ColumnOptionEntry } from "./overrides";
 
 export interface ColumnNumericInfo {
   precision: number | null;
@@ -27,7 +28,7 @@ export interface ColumnInfo {
 export interface ForeignKeyInfo {
   constraintName: string;
   columns: string[];
-  referencedSchema: string;
+  referencedSchema: string | null;
   referencedTable: string;
   referencedColumns: string[];
 }
@@ -40,7 +41,6 @@ export interface CheckConstraintInfo {
 }
 
 export interface TableInfo {
-  schema: string;
   name: string;
   kind: "table" | "view";
   comment: string | null;
@@ -56,6 +56,12 @@ export interface TableInfo {
   indexes: IndexInfo[];
 }
 
+export type TableShape = Omit<TableInfo, "foreignKeys">;
+
+export interface SchemaTable extends TableInfo {
+  schema: string | null;
+}
+
 export interface IndexInfo {
   name: string;
   columns: string[];
@@ -68,14 +74,14 @@ export interface IndexInfo {
 }
 
 export interface SchemaCatalog {
-  name: string;
+  name: string | null;
   tables: TableInfo[];
 }
 
 export interface ConnectionCatalog {
   connectionId: string;
   connectionName: string;
-  engine: DbEngine;
+  engine: DBEngine;
   database: string;
   schemas: SchemaCatalog[];
   fetchedAt: string;
@@ -89,19 +95,62 @@ export interface Catalog {
   virtualFks: VirtualFk[];
 }
 
-export interface ResolvedVirtualFk extends VirtualFk {
-  fromConnectionName: string;
-  fromConnectionEngine: DbEngine;
-  fromHasSchemas: boolean;
-  toConnectionName: string;
-  toConnectionEngine: DbEngine;
-  toHasSchemas: boolean;
+export interface TableScope {
+  connectionId: string;
+  schema: string | null;
+  table: string;
 }
 
-export interface SchemaDetail extends SchemaCatalog {
-  virtualFks: ResolvedVirtualFk[];
-  tableOverrides: TableOverride[];
-  columnOverrides: ColumnOverride[];
+export interface RelationEnd extends TableScope {
+  columns: string[];
+}
+
+export interface Relation {
+  id: string;
+  name: string | null;
+  virtualId: string | null;
+  from: RelationEnd;
+  to: RelationEnd;
+  constants: VfkConstant[];
+}
+
+export interface CatalogColumn extends Pick<ColumnInfo, "name" | "dataType" | "udtName" | "nullable" | "numeric"> {
+  hasDefault: boolean;
+  label: string | null;
+  widget: Widget;
+  hidden: boolean;
+  hiddenInGrid: boolean;
+  showOnCard: boolean;
+  readonly: boolean;
+  redacted: boolean;
+  help: string | null;
+  options: ColumnOptionEntry[] | null;
+  required: boolean;
+}
+
+export interface CatalogTable extends Pick<
+  TableInfo,
+  "name" | "kind" | "comment" | "rowEstimate" | "sizeBytes" | "primaryKey" | "indexedColumns"
+> {
+  columns: CatalogColumn[];
+  label: string | null;
+  hidden: boolean;
+  hasRealKey: boolean;
+  displayColumn: string | null;
+  updatedAtColumn: string | null;
+  searchable: boolean;
+  tags: string[];
+}
+
+export interface CatalogResponse {
+  schema: string | null;
+  tables: CatalogTable[];
+  relations: Relation[];
+}
+
+export interface ConnectionOverrides {
+  tables: TableOverride[];
+  columns: ColumnOverride[];
 }
 
 export interface FkLabelSet {

@@ -1,23 +1,16 @@
-import { ok, fail } from "@/lib/api";
+import { createBody, handler } from "@/lib/handler";
 import { permission } from "@/lib/auth/permission";
 import { addStorage, listStorages, summarizeStorage } from "@/lib/data-storage/store";
 import { storageInputSchema } from "@/lib/schemas/storage";
 
-export async function GET() {
-  try {
-    await permission.admin();
-    return ok((await listStorages()).map(summarizeStorage));
-  } catch (e) {
-    return fail(e);
-  }
-}
+export const GET = handler(async function GET() {
+  await permission.admin();
+  return (await listStorages()).map(summarizeStorage);
+});
 
-export async function POST(req: Request) {
-  try {
-    await permission.admin();
-    const body = storageInputSchema.parse(await req.json());
-    return ok(summarizeStorage(await addStorage(body)));
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getBody = createBody(storageInputSchema);
+
+export const POST = handler(getBody, async function POST(_req, body) {
+  await permission.admin();
+  return summarizeStorage(await addStorage(body));
+});

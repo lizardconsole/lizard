@@ -9,7 +9,7 @@ import { Button } from "@/components/button";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { validateComputedColumn } from "@/components/browse/save-override";
 import { createQuerySchema } from "@/hooks/query-schema";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import type { TableTarget } from "@/components/browse/hooks";
 
 export const useColumnDialogParams = createQuerySchema({
@@ -20,7 +20,7 @@ export const useColumnDialogParams = createQuerySchema({
 
 interface ExpressionFieldProps {
   id: string;
-  engine: DbEngine;
+  engine: DBEngine;
   value: string;
   onChange(value: string): void;
   error: string | null;
@@ -64,7 +64,7 @@ export interface NewColumnDraft {
 }
 
 interface AddColumnDialogProps extends TableTarget {
-  engine: DbEngine;
+  engine: DBEngine;
   existingNames: string[];
   open: boolean;
   onOpenChange(open: boolean): void;
@@ -190,7 +190,7 @@ export interface EditableColumn {
 }
 
 interface EditColumnDialogProps extends TableTarget {
-  engine: DbEngine;
+  engine: DBEngine;
   column: EditableColumn | null;
   existingNames: string[];
   onOpenChange(open: boolean): void;

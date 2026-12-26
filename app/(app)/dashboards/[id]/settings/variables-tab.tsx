@@ -6,7 +6,7 @@ import type { DashboardVariable } from "@/lib/types";
 import { pluralize } from "@/lib/pluralize";
 import { copyText } from "@/lib/clipboard";
 import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
-import { DEFAULT_RANGE, toTimeRange } from "@/lib/date-presets";
+import { DEFAULT_RANGE, toTimeRange } from "@/lib/date";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -131,7 +131,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
   const variables = dash.variables.filter((v) => v.type !== "daterange");
 
   const panelsUsing = (name: string): string[] =>
-    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.spec.title || "Untitled panel");
+    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.title || "Untitled panel");
 
   const remove = async (variable: DashboardVariable) => {
     const ok = await confirmRemove(`Remove ${variable.label || variable.name}?`, {

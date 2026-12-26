@@ -8,13 +8,14 @@ import type { FormState } from "./connection-form-state";
 import { connectionKind, connectionKindInfo } from "@/lib/connection-kinds";
 import { NO_AUTOFILL } from "./no-autofill";
 import { ConnectionUriHelp } from "./connection-uri-help";
+import { ConnectionLabelField } from "./connection-label-field";
 
 export interface UriTabFieldsProps {
   id: string;
   form: FormState;
   setForm: Dispatch<SetStateAction<FormState>>;
   onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
-  onNameChange(e: ChangeEvent<HTMLInputElement>): void;
+  onNameChange(name: string): void;
   uri: string;
   uriMsg: string | null;
   applyUri(raw: string): void;
@@ -36,27 +37,15 @@ export function UriTabFields({
 }: UriTabFieldsProps) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
-        <div>
-          <label className="label" htmlFor={`${id}-uri-label`}>
-            Label (display name, defaults to the identifier)
-          </label>
-          <Input id={`${id}-uri-label`} value={form.label} onChange={onLabelChange} placeholder="Users Service" className="w-full" />
-        </div>
-        <div>
-          <label className="label" htmlFor={`${id}-uri-name`}>
-            Name (identifier, e.g. users_service)
-          </label>
-          <Input
-            id={`${id}-uri-name`}
-            value={form.name}
-            onChange={onNameChange}
-            placeholder="users_service"
-            className="w-full"
-            {...NO_AUTOFILL}
-          />
-        </div>
-      </div>
+      <ConnectionLabelField
+        id={`${id}-uri`}
+        label={form.label}
+        name={form.name}
+        hint="display name, defaults to the name"
+        placeholder="Display name"
+        onLabelChange={onLabelChange}
+        onNameChange={onNameChange}
+      />
       <div>
         <label className="label" htmlFor={`${id}-uri`}>
           Connection URI

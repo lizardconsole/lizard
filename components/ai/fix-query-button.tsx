@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { AiStreamEvent, QuerySpec } from "@/lib/types";
+import type { AiStreamEvent, QueryRequest } from "@/lib/types";
 import { request } from "@/lib/request";
 import { Button as AsyncButton } from "@/components/button";
-import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceLabelFor, type TraceStep } from "@/components/ai/agent-trace";
+import { AgentTrace, INITIAL_TRACE, appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 import { AiSettings, type AiSettingsControl, type AiSettingsValue } from "@/components/ai/ai-settings";
 import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
@@ -34,10 +34,10 @@ export function FixAiSettings({ prefKey, onChange }: FixAiSettingsProps) {
 
 export interface FixQueryButtonProps {
   title: string;
-  query: QuerySpec;
+  query: QueryRequest;
   error: string;
   hasVariables?: boolean;
-  onFixed(fixed: QuerySpec): void;
+  onFixed(fixed: QueryRequest): void;
   onError?(message: string): void;
   settings: AiSettingsValue | undefined;
 }
@@ -59,7 +59,7 @@ export function FixQueryButton({
 }: FixQueryButtonProps) {
   const [fixing, setFixing] = useState(false);
   const [trace, setTrace] = useState<TraceStep[] | undefined>();
-  const [dbml, setDbml] = useState<string>("");
+  const [dbml, setDBML] = useState<string[]>([]);
   const [ownSettings, setOwnSettings] = useState<AiSettingsValue>(DEFAULT_FIX_SETTINGS);
   const settings = externalSettings ?? ownSettings;
   const signal = useSignal();
@@ -67,9 +67,9 @@ export function FixQueryButton({
   async function run() {
     setFixing(true);
     setTrace(INITIAL_TRACE);
-    setDbml("");
+    setDBML([]);
     try {
-      for await (const event of request.sse.post<AiStreamEvent<QuerySpec>>(
+      for await (const event of request.sse.post<AiStreamEvent<QueryRequest>>(
         "/api/ai/dashboard/fix-panel",
         {
           title,
@@ -84,23 +84,14 @@ export function FixQueryButton({
         { signal: signal() },
       )) {
         if (event.type === "dbml") {
-          setDbml((d) => (d ? `${d}\n\n${event.dbml}` : event.dbml));
+          setDBML((d) => [...d, event.dbml]);
           continue;
         }
-        const label = traceLabelFor(event);
-        if (label) {
-          const stepDbml = "dbml" in event && typeof event.dbml === "string" ? event.dbml : undefined;
-          if (stepDbml) setDbml((d) => (d ? `${d}\n\n${stepDbml}` : stepDbml));
-          setTrace((t) =>
-            appendTraceStep(t, {
-              label,
-              type: event.type,
-              name: "name" in event ? event.name : undefined,
-              input: "input" in event ? event.input : undefined,
-              output: "output" in event ? event.output : undefined,
-              dbml: stepDbml,
-            }),
-          );
+        const step = traceStepFor(event);
+        if (step) {
+          const { dbml: stepDBML } = step;
+          if (stepDBML) setDBML((d) => [...d, stepDBML]);
+          setTrace((t) => appendTraceStep(t, step));
         } else if (event.type === "plan") {
           onFixed(event.plan);
         } else if (event.type === "error") {

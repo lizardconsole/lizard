@@ -1,4 +1,4 @@
-import type { DbEngine } from "./connection";
+import type { DBEngine } from "./connection";
 
 export type IndexImpact = "high" | "medium" | "low";
 
@@ -8,7 +8,7 @@ export interface IndexDoctorPanelRef {
 }
 
 export interface IndexSuggestion {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
   name: string;
@@ -19,7 +19,7 @@ export interface IndexSuggestion {
 }
 
 export interface CoveredIndexSuggestion {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
   existingIndex: string;
@@ -28,7 +28,7 @@ export interface CoveredIndexSuggestion {
 export interface IndexDoctorConnection {
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   panels: IndexDoctorPanelRef[];
   unsupportedReason: string | null;
   canApply: boolean;
@@ -50,14 +50,14 @@ export type IndexDoctorEvent =
   | { type: "done" };
 
 export interface IndexToApply {
-  schema: string;
+  schema: string | null;
   table: string;
   columns: string[];
 }
 
 export type IndexApplyEvent =
   | { type: "applying"; name: string }
-  | { type: "applied"; name: string; durationMs: number }
+  | { type: "applied"; name: string; duration: number }
   | { type: "skipped"; name: string; reason: string }
   | { type: "failed"; name: string; message: string }
   | { type: "error"; message: string }

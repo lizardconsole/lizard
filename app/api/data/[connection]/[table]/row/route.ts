@@ -1,29 +1,21 @@
-import type { ConnectionTableParams } from "@/lib/types/route";
 import { z } from "zod";
-import { ok, fail } from "@/lib/api";
-import { handler, createSearchParams, createBody, createParams, type RouteContext } from "@/lib/handler";
+import { handler, createSearchParams, createBody, createParams } from "@/lib/handler";
 import { getRow, updateRow, deleteRow, type UpdateRowOptions } from "@/app/api/data/crud";
 import { permission } from "@/lib/auth/permission";
 
-type Params = RouteContext<ConnectionTableParams>;
-
-export async function GET(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.connection(connection, "read");
-    const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
-    const pk = JSON.parse(url.searchParams.get("pk") ?? "{}");
-    const result = await getRow(connection, schema, table, pk, { signal: req.signal });
-    return ok(result);
-  } catch (e) {
-    return fail(e);
-  }
-}
-
-const querySchema = createSearchParams({ schema: z.string().optional() });
+const querySchema = createSearchParams({ schema: z.string().nullable().default(null) });
 
 const routeParamsSchema = createParams({ connection: z.string(), table: z.string() });
+
+const getRowQuery = createSearchParams({
+  schema: z.string().nullable().default(null),
+  pk: z.string().default("{}"),
+});
+
+export const GET = handler(getRowQuery, routeParamsSchema, async function GET(req, { schema, pk }, { connection, table }) {
+  await permission.connection(connection, "read");
+  return await getRow(connection, schema, table, JSON.parse(pk), { signal: req.signal });
+});
 
 const patchBodySchema = createBody(
   z.object({
@@ -33,7 +25,7 @@ const patchBodySchema = createBody(
   }),
 );
 
-export const PATCH = handler.schema(querySchema, patchBodySchema, routeParamsSchema, async function PATCH(req, qs, body, params) {
+export const PATCH = handler(querySchema, patchBodySchema, routeParamsSchema, async function PATCH(req, qs, body, params) {
   const { schema } = qs;
   const { connection, table } = params;
   const user = await permission.connection(connection, "write");
@@ -45,7 +37,7 @@ export const PATCH = handler.schema(querySchema, patchBodySchema, routeParamsSch
 
 const getDeleteBody = createBody(z.object({ pk: z.record(z.string(), z.unknown()) }));
 
-export const DELETE = handler.schema(querySchema, getDeleteBody, routeParamsSchema, async function DELETE(req, qs, body, params) {
+export const DELETE = handler(querySchema, getDeleteBody, routeParamsSchema, async function DELETE(req, qs, body, params) {
   const { schema } = qs;
   const { connection, table } = params;
   const user = await permission.connection(connection, "write");

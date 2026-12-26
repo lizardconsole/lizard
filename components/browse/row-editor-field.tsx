@@ -24,6 +24,7 @@ import { DataSelect } from "@/components/ui/data-select";
 import { Rating } from "@/components/ui/rating";
 import { getCurrencySymbol, getLocalCurrency, WIDE_WIDGETS, type Widget } from "@/lib/data/widgets";
 import { tzOptions } from "@/lib/data/timezones";
+import { optionLabel, optionValue } from "@/lib/introspect/heuristics";
 
 const INPUT_TYPES: Partial<Record<Widget, string>> = { date: "date", datetime: "datetime-local", email: "email", url: "url" };
 const INPUT_PLACEHOLDERS: Partial<Record<Widget, string>> = { email: "user@example.com", url: "https://" };
@@ -79,7 +80,7 @@ function MarkdownInput({ id, name, value, onChange }: MarkdownInputProps) {
 function FieldInput({ meta, cm, row, value, fieldId, onChange, onJsonChange }: RowEditorFieldProps) {
   const name = cm.col.name;
   const v = typeof value === "string" ? value : "";
-  const column = { connection: meta.connection, schema: meta.resolvedSchema, table: meta.table.name, column: name };
+  const column = { connection: meta.connection, schema: meta.schema, table: meta.table.name, column: name };
 
   if (cm.readonly) {
     return (
@@ -93,10 +94,10 @@ function FieldInput({ meta, cm, row, value, fieldId, onChange, onJsonChange }: R
     return (
       <DataSelect
         items={cm.options}
-        value={v || null}
-        onChange={(o) => onChange(o ?? "")}
-        getValue={(o) => o}
-        getLabel={(o) => cm.optionLabels?.[o] ?? o}
+        value={cm.options.find((o) => optionValue(o) === v) ?? null}
+        onChange={(o) => onChange(o ? optionValue(o) : "")}
+        getValue={optionValue}
+        getLabel={(o) => optionLabel(o) ?? optionValue(o)}
         clearable
         clearLabel={cm.col.nullable ? "∅ null" : "— pick —"}
         className="w-full"

@@ -1,15 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { formatFileOptions, hasHeaderRow, parseFileOptions, supportsSchemas } from "@/lib/connection-files";
-import { singleSchemaName } from "@/lib/types";
+import { sqlSchema } from "@/lib/types";
 
-describe("singleSchemaName", () => {
-  it("is main for file connections, whatever the file was called", () => {
-    expect(singleSchemaName({ engine: "duckdb", database: "51f05583-4950-4b4b-9693-83f3bff95e37.xlsx" })).toBe("main");
+describe("sqlSchema", () => {
+  it("keeps a schema that is given", () => {
+    expect(sqlSchema({ engine: "postgres", database: "shop" }, "billing")).toBe("billing");
+  });
+
+  it("is public for postgres", () => {
+    expect(sqlSchema({ engine: "postgres", database: "shop" }, null)).toBe("public");
+  });
+
+  it("is main for duckdb connections, whatever the file was called", () => {
+    expect(sqlSchema({ engine: "duckdb", database: "51f05583-4950-4b4b-9693-83f3bff95e37.xlsx" }, null)).toBe("main");
   });
 
   it("is the database name for mysql and mongo", () => {
-    expect(singleSchemaName({ engine: "mysql", database: "shop" })).toBe("shop");
-    expect(singleSchemaName({ engine: "mongo", database: "events" })).toBe("events");
+    expect(sqlSchema({ engine: "mysql", database: "shop" }, null)).toBe("shop");
+    expect(sqlSchema({ engine: "mongo", database: "events" }, null)).toBe("events");
   });
 });
 

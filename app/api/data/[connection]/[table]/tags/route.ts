@@ -1,25 +1,20 @@
-import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
-import { ok, fail } from "@/lib/api";
+import { z } from "zod";
+import { createParams, createSearchParams, handler } from "@/lib/handler";
 import { distinctColumnValues } from "@/app/api/data/crud";
 import { permission } from "@/lib/auth/permission";
 import { cachedDistinctValues } from "@/lib/data/distinct-values-cache";
 
-type Params = ParamsProps<ConnectionTableParams>;
+const getRouteParams = createParams({ connection: z.string(), table: z.string() });
 
-export async function GET(req: Request, { params }: Params) {
-  try {
-    const { connection, table } = await params;
-    await permission.connection(connection, "read");
-    const url = new URL(req.url);
-    const schema = url.searchParams.get("schema") ?? undefined;
-    const column = url.searchParams.get("column");
-    if (!column) return fail(new Error("column query param is required"));
-    const q = url.searchParams.get("q") ?? "";
-    const options = await cachedDistinctValues(connection, table, ["column-tags", schema ?? null, column, q], () =>
-      distinctColumnValues(connection, schema, table, column, q, { signal: req.signal }),
-    );
-    return ok(options);
-  } catch (e) {
-    return fail(e);
-  }
-}
+const getQuery = createSearchParams({
+  schema: z.string().nullable().default(null),
+  column: z.string().min(1),
+  q: z.string().default(""),
+});
+
+export const GET = handler(getRouteParams, getQuery, async function GET(req, { connection, table }, { schema, column, q }) {
+  await permission.connection(connection, "read");
+  return cachedDistinctValues(connection, table, ["column-tags", schema, column, q], () =>
+    distinctColumnValues(connection, schema, table, column, q, { signal: req.signal }),
+  );
+});

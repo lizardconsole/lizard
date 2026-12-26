@@ -6,8 +6,12 @@ describe("postgres dialect", () => {
   const pg = getDialect("postgres");
 
   it("quotes identifiers and escapes embedded quotes", () => {
-    expect(pg.quoteIdent("users")).toBe('"users"');
-    expect(pg.quoteIdent('we"ird')).toBe('"we""ird"');
+    expect(pg.ident("users")).toBe('"users"');
+    expect(pg.ident('we"ird')).toBe('"we""ird"');
+  });
+
+  it("quotes string literals and escapes embedded quotes", () => {
+    expect(pg.quote("O'Neil")).toBe("'O''Neil'");
   });
 
   it("uses $n positional placeholders", () => {
@@ -45,8 +49,12 @@ describe("mysql dialect", () => {
   const mysql = getDialect("mysql");
 
   it("quotes identifiers and escapes embedded backticks", () => {
-    expect(mysql.quoteIdent("users")).toBe("`users`");
-    expect(mysql.quoteIdent("we`ird")).toBe("`we``ird`");
+    expect(mysql.ident("users")).toBe("`users`");
+    expect(mysql.ident("we`ird")).toBe("`we``ird`");
+  });
+
+  it("quotes string literals and escapes embedded quotes", () => {
+    expect(mysql.quote("O'Neil")).toBe("'O''Neil'");
   });
 
   it("uses ? positional placeholders", () => {

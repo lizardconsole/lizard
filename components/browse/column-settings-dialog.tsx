@@ -8,17 +8,28 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
-import { useColumnPatch } from "@/components/browse/hooks";
+import { useColumnPatch, useTableOverrides } from "@/components/browse/hooks";
+import { qualifiedName } from "@/lib/utils";
 import { selectOptions } from "@/lib/introspect/heuristics";
 import { shortType } from "@/lib/introspect/column-details";
-import type { ColumnMeta, TableMeta } from "@/components/browse/use-table-meta";
+import { useTableDetail, type ColumnMeta, type TableMeta } from "@/components/browse/use-table-meta";
 import type { ColumnOptionEntry, ColumnOverride } from "@/lib/types";
 
 interface ColumnSettingsDialogProps {
   meta: TableMeta;
   column: ColumnMeta;
-  override: ColumnOverride | undefined;
   onClose(): void;
+}
+
+interface ColumnSettingsFormProps extends ColumnSettingsDialogProps {
+  override: ColumnOverride | undefined;
+}
+
+export function ColumnSettingsDialog({ meta, column, onClose }: ColumnSettingsDialogProps) {
+  const { columns, current } = useTableOverrides(meta);
+  if (!current) return null;
+  const override = columns.find((o) => o.column === column.col.name);
+  return <ColumnSettingsForm meta={meta} column={column} override={override} onClose={onClose} />;
 }
 
 interface SettingsDraft {
@@ -57,13 +68,15 @@ const FLAGS: FlagOption[] = [
   { key: "redacted", label: "redacted" },
 ];
 
-export function ColumnSettingsDialog({ meta, column, override, onClose }: ColumnSettingsDialogProps) {
+function ColumnSettingsForm({ meta, column, override, onClose }: ColumnSettingsFormProps) {
   const labelId = useId();
   const formId = useId();
   const patchColumn = useColumnPatch(meta, override);
   const name = column.col.name;
   const isVirtual = override?.extra.virtual ?? false;
-  const nativeOptions = selectOptions(meta.table, column.col);
+  const { detail } = useTableDetail(meta);
+  const detailColumn = detail?.columns.find((c) => c.name === name);
+  const nativeOptions = detail && detailColumn ? selectOptions(detail, detailColumn) : null;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [draft, setDraft] = useState<SettingsDraft>({
     label: override?.label ?? "",
@@ -107,7 +120,7 @@ export function ColumnSettingsDialog({ meta, column, override, onClose }: Column
             </Badge>
           </span>
         }
-        description={`Column settings for ${meta.table.schema ? `${meta.table.schema}.` : ""}${meta.table.name}`}
+        description={`Column settings for ${qualifiedName(meta.schema, meta.table.name)}`}
         width="min(90vw, 30rem)"
         footer={
           <>

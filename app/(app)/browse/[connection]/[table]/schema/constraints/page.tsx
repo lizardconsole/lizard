@@ -3,7 +3,7 @@
 import { Fragment } from "react";
 import { ChevronRight } from "lucide-react";
 import { Card } from "@/components/ui/card";
-import type { IndexInfo, TableInfo } from "@/lib/types";
+import type { IndexInfo, TableShape } from "@/lib/types";
 import { humanize } from "@/lib/introspect/heuristics";
 import { useSchemaTab } from "../hooks";
 
@@ -30,7 +30,7 @@ function enforcesUniqueness(row: KeyRow): boolean {
   return row.role === "Unique" && !row.index?.partial && !row.index?.invalid;
 }
 
-function keyGroups(table: TableInfo): KeyGroup[] {
+function keyGroups(table: TableShape): KeyGroup[] {
   const rows: KeyRow[] = table.indexes.map((index) => ({
     role: index.primary ? "Primary key" : index.unique ? "Unique" : "Indexes",
     columns: index.columns,
@@ -47,10 +47,9 @@ function keyGroups(table: TableInfo): KeyGroup[] {
 }
 
 export default function ConstraintsTab() {
-  const { meta } = useSchemaTab();
-  if (!meta) return null;
+  const { meta, detail: table } = useSchemaTab();
+  if (!meta || !table) return null;
 
-  const { table } = meta;
   const groups = keyGroups(table);
   const hasPrimaryKey = groups.some((g) => g.role === "Primary key");
   const rowCount = groups.reduce((sum, g) => sum + g.rows.length, 0);
@@ -65,7 +64,7 @@ export default function ConstraintsTab() {
 
         {!hasPrimaryKey && (
           <p className="px-4 pb-2.5 text-[12.5px] text-muted-foreground-faint">
-            No primary key{meta.tableOverride?.primaryKey?.length ? " — using a configured key, see Settings." : "."}
+            No primary key{!meta.hasRealKey && meta.table.primaryKey.length ? " — using a configured key, see Settings." : "."}
           </p>
         )}
 
@@ -187,10 +186,10 @@ function TtlTag({ seconds, field }: TtlTagProps) {
   const title =
     seconds === 0
       ? `Documents are deleted at the time stored in "${field}"`
-      : `Documents are deleted ${humanize.duration(seconds)} after the time in "${field}"`;
+      : `Documents are deleted ${humanize.duration(seconds * 1000)} after the time in "${field}"`;
   return (
     <Modifier title={title} warning>
-      TTL {seconds === 0 ? "at date" : humanize.duration(seconds)}
+      TTL {seconds === 0 ? "at date" : humanize.duration(seconds * 1000)}
     </Modifier>
   );
 }

@@ -5,7 +5,7 @@ import type { AbortOptions, DataStorage } from "@/lib/types";
 import { prepareStorage } from "./helpers";
 import { FileRangeReader, type RangeReader } from "../file/range-reader";
 import { interruptOnAbort, openLocalSession } from "@/lib/federation/duckdb-runtime";
-import { quoteLiteral } from "@/lib/utils";
+import { quote } from "@/lib/database/query";
 import { FILE_CACHE_BUILD_TIMEOUT, STORAGE_TIMEOUT } from "@/config";
 import { describeErrors, tempFilePath, type FileSource } from "../file/helpers";
 
@@ -18,7 +18,7 @@ async function remoteVersion(storage: DataStorage, url: string, { signal }: Abor
   using session = await openLocalSession();
   await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
   const reader = await session.bounded(
-    session.conn.runAndReadAll(`SELECT size, last_modified FROM read_blob(${quoteLiteral(url)})`),
+    session.conn.runAndReadAll(`SELECT size, last_modified FROM read_blob(${quote(url, "duckdb")})`),
     signal,
     "Timed out reading the file",
     STORAGE_TIMEOUT,
@@ -35,7 +35,7 @@ async function download(storage: DataStorage, url: string, { signal }: AbortOpti
   try {
     await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
     await session.bounded(
-      session.conn.run(`COPY (SELECT content FROM read_blob(${quoteLiteral(url)})) TO ${quoteLiteral(target)} (FORMAT blob)`),
+      session.conn.run(`COPY (SELECT content FROM read_blob(${quote(url, "duckdb")})) TO ${quote(target, "duckdb")} (FORMAT blob)`),
       signal,
       "Timed out downloading the file",
       FILE_CACHE_BUILD_TIMEOUT,

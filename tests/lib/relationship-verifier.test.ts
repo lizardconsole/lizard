@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ConnectionConfig, DoctorRelationshipFinding } from "@/lib/types";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 
 vi.mock("@/app/api/database", () => ({ getClient: vi.fn() }));
 vi.mock("@/app/api/database/registry", () => ({ getDialect: vi.fn() }));

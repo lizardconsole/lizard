@@ -5,7 +5,7 @@ import { dataApiUrl } from "./data-api";
 export interface ValidateComputedColumnParams {
   connection: string;
   table: string;
-  schema: string | undefined;
+  schema: string | null;
   expression: string;
 }
 

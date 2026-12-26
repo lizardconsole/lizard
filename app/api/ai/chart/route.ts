@@ -8,9 +8,9 @@ import {
   LLM_MAX_EXPLORATION_STEPS_CEILING,
   LLM_DEFAULT_TEMPERATURE,
 } from "@/config";
-import type { AiChartEvent, DashboardVariable, PlanChartResult } from "@/lib/types";
+import { VIEW_HINTS, type AiChartEvent, type DashboardVariable, type PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
-import { substituteVariables } from "@/lib/dashboard-variables";
+import { MissingVariablesError, substituteVariables } from "@/lib/dashboard-variables";
 import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
@@ -38,6 +38,7 @@ const bodySchema = z
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
+    viewType: z.enum(VIEW_HINTS).optional(),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",
@@ -56,7 +57,7 @@ async function* runChart(
 
   while (attempts <= LLM_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
-    const { spec, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
+    const { panel, responseMessages, finalToolCallId }: PlanChartResult = yield* planChart(body.prompt, body.connections, {
       variables: body.variables,
       autoDetectRelations: body.autoDetectRelations ?? false,
       signal,
@@ -65,17 +66,23 @@ async function* runChart(
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,
       temperature: body.temperature,
+      viewType: body.viewType,
     });
 
     yield { type: "phase", phase: "executing" };
     try {
-      await permission.connections(spec.query.connections);
-      const { target, connections, sql, dialect } = spec.query;
+      const { connections, spec } = panel;
+      await permission.connections(connections);
+      const { target, sql, dialect } = spec.query;
       const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[], dialect);
       const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });
       yield { type: "result", result };
       return;
     } catch (e) {
+      if (e instanceof MissingVariablesError) {
+        yield { type: "error", message: e.message };
+        return;
+      }
       logAiError(e);
       attempts++;
       const errorMsg = e instanceof Error ? e.message : String(e);

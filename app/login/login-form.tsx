@@ -2,17 +2,13 @@
 
 import type { AuthMode } from "@/config/auth";
 import { useId, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import type { AuthUser } from "@/components/auth-context";
 import { useRedirect } from "@/hooks/redirect";
-
-interface SetupStatus {
-  needsSetup: boolean;
-}
 
 interface AuthResponse {
   user: AuthUser;
@@ -44,21 +40,16 @@ function SSOButton({ href, providerName, variant }: SSOButtonProps) {
 
 interface PasswordFormProps {
   initialError: string | null;
+  noAccounts: boolean;
 }
 
-function PasswordForm({ initialError }: PasswordFormProps) {
+function PasswordForm({ initialError, noAccounts }: PasswordFormProps) {
   const qc = useQueryClient();
   const redirect = useRedirect();
-  const { data: setup } = useQuery<SetupStatus>({
-    queryKey: ["needs-setup"],
-    queryFn: () => request("/api/auth/setup"),
-  });
-  const needsSetup = setup?.needsSetup;
 
   const id = useId();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(initialError);
   const [busy, setBusy] = useState(false);
 
@@ -66,8 +57,7 @@ function PasswordForm({ initialError }: PasswordFormProps) {
     setBusy(true);
     setError(null);
     try {
-      const endpoint = needsSetup ? "/api/auth/setup" : "/api/auth/login";
-      const { user } = await request.post<AuthResponse>(endpoint, needsSetup ? { email, password, name } : { email, password });
+      const { user } = await request.post<AuthResponse>("/api/auth/login", { email, password });
       qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
       qc.setQueryData(["me"], { user });
       await redirect("/");
@@ -80,19 +70,16 @@ function PasswordForm({ initialError }: PasswordFormProps) {
 
   return (
     <>
-      <p className="text-[13px] mb-6 text-muted-foreground">
-        {needsSetup ? "Create the first admin account to get started." : "Sign in to your data console."}
-      </p>
+      <p className="text-[13px] mb-6 text-muted-foreground">Sign in to your data console.</p>
+
+      {noAccounts && (
+        <p className="mb-4 rounded-md border bg-muted px-3 py-2 text-[13px] text-muted-foreground">
+          No accounts yet. Set <code>LIZARD_ADMIN_PASSWORD</code> and restart Lizard to create the admin account{" "}
+          <code>LIZARD_ADMIN_EMAIL</code> (default <code>admin@lizard.local</code>).
+        </p>
+      )}
 
       <div className="space-y-3">
-        {needsSetup && (
-          <div>
-            <label className="label" htmlFor={`${id}-name`}>
-              Name (optional)
-            </label>
-            <Input id={`${id}-name`} value={name} onChange={(e) => setName(e.target.value)} />
-          </div>
-        )}
         <div>
           <label className="label" htmlFor={`${id}-email`}>
             Email
@@ -108,7 +95,7 @@ function PasswordForm({ initialError }: PasswordFormProps) {
         </div>
         <div>
           <label className="label" htmlFor={`${id}-password`}>
-            Password{needsSetup && " (min 8 characters)"}
+            Password
           </label>
           <Input
             id={`${id}-password`}
@@ -124,7 +111,7 @@ function PasswordForm({ initialError }: PasswordFormProps) {
 
       <Button className="w-full justify-center mt-5" disabled={busy || !email || !password} onClick={submit}>
         {busy && <Loader2 className="animate-spin" />}
-        {needsSetup ? "Create admin & sign in" : "Sign in"}
+        Sign in
       </Button>
     </>
   );
@@ -155,9 +142,10 @@ export interface LoginFormProps {
   ssoHref: string;
   error: string | null;
   signedOut: boolean;
+  noAccounts: boolean;
 }
 
-export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: LoginFormProps) {
+export function LoginForm({ mode, providerName, ssoHref, error, signedOut, noAccounts }: LoginFormProps) {
   return (
     <div className="h-screen flex items-center justify-center px-4 bg-background">
       <div className="panel p-7 w-95 max-w-full">
@@ -170,7 +158,7 @@ export function LoginForm({ mode, providerName, ssoHref, error, signedOut }: Log
           <SSOOnly providerName={providerName} ssoHref={ssoHref} error={error} signedOut={signedOut} />
         ) : (
           <>
-            <PasswordForm initialError={error} />
+            <PasswordForm initialError={error} noAccounts={noAccounts} />
             {mode === "hybrid" && (
               <>
                 <div className="my-4 flex items-center gap-3 text-[12px] text-muted-foreground-faint">

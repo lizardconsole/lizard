@@ -14,7 +14,7 @@ export function parseCsvLine(line: string): string[] {
 }
 
 export function toCsvLine(values: string[]): string {
-  return Papa.unparse([values]);
+  return Papa.unparse([values], { escapeFormulae: true });
 }
 
 export function resultToJson(result: QueryResult, columns?: string[]): string {

@@ -15,6 +15,7 @@ import { useCurrentLocation, withSearchParam } from "@/hooks/redirect";
 import { DatabaseSelect } from "./database-select";
 import type { FormState, StorageTarget } from "./connection-form-state";
 import { StorageFields } from "./connection-form-storage-fields";
+import { ConnectionLabelField } from "./connection-label-field";
 import { NO_AUTOFILL, NO_PASSWORD_AUTOFILL } from "./no-autofill";
 
 export interface ManualTabFieldsProps {
@@ -23,7 +24,7 @@ export interface ManualTabFieldsProps {
   setForm: Dispatch<SetStateAction<FormState>>;
   set(k: keyof FormState): (e: ChangeEvent<HTMLInputElement>) => void;
   onLabelChange(e: ChangeEvent<HTMLInputElement>): void;
-  onNameChange(e: ChangeEvent<HTMLInputElement>): void;
+  onNameChange(name: string): void;
   onDatabaseChange(database: string): void;
   selectKind(kind: ConnectionKind): void;
   useSeparateReadWrite: boolean;
@@ -58,27 +59,15 @@ export function ManualTabFields({
   return (
     <>
       <div className="flex flex-col gap-3">
-        <div className="grid grid-cols-1 sm:grid-cols-[11fr_9fr] gap-3">
-          <div>
-            <label className="label" htmlFor={`${id}-label`}>
-              Label (display name, defaults to the database)
-            </label>
-            <Input id={`${id}-label`} value={form.label} onChange={onLabelChange} placeholder="Users Service" className="w-full" />
-          </div>
-          <div>
-            <label className="label" htmlFor={`${id}-name`}>
-              Connection Name (identifier, e.g. users_service)
-            </label>
-            <Input
-              id={`${id}-name`}
-              value={form.name}
-              onChange={onNameChange}
-              placeholder="users_service"
-              className="w-full"
-              {...NO_AUTOFILL}
-            />
-          </div>
-        </div>
+        <ConnectionLabelField
+          id={id}
+          label={form.label}
+          name={form.name}
+          hint="display name, defaults to the database"
+          placeholder="Display name"
+          onLabelChange={onLabelChange}
+          onNameChange={onNameChange}
+        />
 
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
           <div className="sm:col-span-3">

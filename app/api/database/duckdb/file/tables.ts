@@ -11,7 +11,8 @@ import { fileTypeOf, type FileType, type MatchedFileType } from "@/lib/file-type
 import { resolveStorageUrl } from "@/lib/data-storage/store";
 import { listColumnOverridesForConnection } from "@/lib/metadata/store";
 import { storageDisk } from "@/lib/storage";
-import { NUL, quoteIdentifier, quoteLiteral } from "@/lib/utils";
+import { NUL } from "@/lib/utils";
+import { ident, quote } from "@/lib/database/query";
 import { isStorageFile, storageFileSource } from "../storage/file-source";
 import { DiskFileSource } from "./disk-file-source";
 import { tempFilePath, type FileSource } from "./helpers";
@@ -36,7 +37,7 @@ function columnLetters(index: number): string {
 }
 
 async function sheetFromRow(session: DuckDBConnection, file: string, sheet: string, headerRow: number): Promise<string> {
-  const sheetArg = `sheet=${quoteLiteral(sheet)}`;
+  const sheetArg = `sheet=${quote(sheet, "duckdb")}`;
   const probe = await session.runAndReadAll(
     `SELECT * FROM read_xlsx(${file}, ${sheetArg}, range='A${headerRow}:${LAST_EXCEL_COLUMN}${headerRow}', header=false, all_varchar=true)`,
   );
@@ -103,7 +104,7 @@ export function singleTableName(conn: ConnectionConfig): string {
 export async function fileTables(conn: ConnectionConfig, type: FileType, source: FileSource): Promise<FileTable[]> {
   const query = type.query;
   if (!query) throw new Error(`${type.label} files can't be read as tables`);
-  const file = quoteLiteral(source.path);
+  const file = quote(source.path, "duckdb");
   const headerRow = type.headerRow ? parseFileOptions(conn.options).headerRow : 0;
   if (!type.sheets) return [{ name: singleTableName(conn), source: query(file, { headerRow }) }];
   const sheets = await sourceSheets(source);
@@ -118,7 +119,7 @@ export async function fileColumnWidgets(conn: ConnectionConfig): Promise<FileCol
   const widgets: FileColumnWidgets = new Map();
   if (!fileTypeOf(conn.host)?.type.sheets) return widgets;
   for (const override of await listColumnOverridesForConnection(conn.id)) {
-    if (override.schema !== FILE_CONNECTION_SCHEMA || override.extra.virtual) continue;
+    if (override.schema !== null || override.extra.virtual) continue;
     if (!override.widget || !widgetCast(override.widget)) continue;
     const columns = widgets.get(override.table) ?? new Map<string, string>();
     columns.set(override.column, override.widget);
@@ -136,7 +137,7 @@ async function applyWidgetCasts(session: DuckDBConnection, table: string, column
   for (const [column, widget] of columns ?? []) {
     const cast = widgetCast(widget);
     if (!cast) continue;
-    const col = quoteIdentifier(column);
+    const col = ident(column, "duckdb");
     try {
       await session.run(`ALTER TABLE ${table} ALTER COLUMN ${col} SET DATA TYPE ${cast.type} USING ${cast.expr(col)}`);
     } catch {}
@@ -151,7 +152,7 @@ export async function materializeFile(
 ): Promise<void> {
   const { type, extension } = fileType(conn);
   if (type.duckdbExtension) await session.run(`INSTALL ${type.duckdbExtension}; LOAD ${type.duckdbExtension};`);
-  const schema = quoteIdentifier(FILE_CONNECTION_SCHEMA);
+  const schema = ident(FILE_CONNECTION_SCHEMA, "duckdb");
   await using source = await fileSource(conn, extension, { signal });
   await source.prepare(session);
   const tables = await fileTables(conn, type, source);
@@ -160,7 +161,7 @@ export async function materializeFile(
   for (const table of tables) {
     signal.throwIfAborted();
     try {
-      const target = `${schema}.${quoteIdentifier(table.name)}`;
+      const target = `${schema}.${ident(table.name, "duckdb")}`;
       const from = table.resolve ? await table.resolve(session) : table.source;
       await session.run(`CREATE TABLE ${target} AS SELECT * FROM ${from}`);
       await applyWidgetCasts(session, target, widgets.get(table.name));

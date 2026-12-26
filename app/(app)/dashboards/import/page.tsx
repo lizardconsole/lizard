@@ -144,7 +144,7 @@ interface ExportPreviewProps {
 }
 
 function ExportPreview({ dashboard }: ExportPreviewProps) {
-  const referenced = useMemo(() => [...new Set(dashboard.panels.flatMap((p) => p.spec.query?.connections ?? []))], [dashboard]);
+  const referenced = useMemo(() => [...new Set(dashboard.panels.flatMap((p) => p.connections))], [dashboard]);
   const { byName, pending } = useConnectionLookup(referenced);
   const missing = pending ? [] : referenced.filter((name) => !byName.has(name));
 
@@ -166,7 +166,7 @@ function ExportPreview({ dashboard }: ExportPreviewProps) {
         {dashboard.panels.map((p, i) => (
           <div key={i} className="panel px-2.5 py-1.5 flex items-center gap-2 text-[12.5px]">
             <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground-faint" />
-            <span className="flex-1 min-w-0 truncate">{p.spec.title || "Untitled panel"}</span>
+            <span className="flex-1 min-w-0 truncate">{p.title || "Untitled panel"}</span>
             <span className="shrink-0 text-muted-foreground">{blockViewLabel(p.spec.view)}</span>
             <span className="tag shrink-0" style={{ fontSize: 10 }}>
               {p.w}×{p.h}

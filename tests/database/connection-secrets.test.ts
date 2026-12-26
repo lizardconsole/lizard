@@ -44,7 +44,7 @@ describe("connection passwords at rest", () => {
 
     expect((await store.getConnection(c.id))?.readPassword).toBe("read-secret");
     expect((await store.getConnection("enc-a"))?.writePassword).toBe("write-secret");
-    expect((await store.listConnections()).find((x) => x.id === c.id)?.readPassword).toBe("read-secret");
+    expect((await store.getConnections([c.id]))[0]?.readPassword).toBe("read-secret");
     await store.deleteConnection(c.id);
   });
 

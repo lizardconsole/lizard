@@ -2,6 +2,7 @@
 
 import { Table, Kanban, GalleryHorizontal, Calendar, ListTree, Braces, type LucideIcon } from "lucide-react";
 import { isSmallTable } from "@/lib/row-estimate";
+import { isKanbanGroupable } from "@/lib/introspect/heuristics";
 import type { SavedView } from "@/lib/types";
 import type { TableMeta, ColumnMeta } from "./use-table-meta";
 
@@ -30,10 +31,7 @@ const SMALL_TABLE_ROW_THRESHOLD = 100_000;
 export function kanbanGroupColumns(meta: TableMeta): ColumnMeta[] {
   const smallTable = isSmallTable(meta.table.rowEstimate, SMALL_TABLE_ROW_THRESHOLD);
   return meta.columns.filter(
-    (c) =>
-      !c.hidden &&
-      (!!c.options || c.widget === "select" || c.col.udtName === "bool" || !!c.ref) &&
-      (smallTable || meta.table.indexedColumns.includes(c.col.name)),
+    (c) => !c.hidden && isKanbanGroupable(c.widget, c.options) && (smallTable || meta.table.indexedColumns.includes(c.col.name)),
   );
 }
 
@@ -45,10 +43,15 @@ export function dateColumns(meta: TableMeta): ColumnMeta[] {
 }
 
 export function selfRefColumn(meta: TableMeta): string | null {
-  const fk = meta.table.foreignKeys.find(
-    (f) => f.columns.length === 1 && f.referencedTable === meta.table.name && f.referencedSchema === meta.schema,
+  const self = meta.relations.find(
+    (r) =>
+      r.from.columns.length === 1 &&
+      r.from.table === meta.table.name &&
+      r.to.table === meta.table.name &&
+      r.from.schema === r.to.schema &&
+      r.from.connectionId === r.to.connectionId,
   );
-  return fk?.columns[0] ?? null;
+  return self?.from.columns[0] ?? null;
 }
 
 export function candidateViews(meta: TableMeta): ViewType[] {

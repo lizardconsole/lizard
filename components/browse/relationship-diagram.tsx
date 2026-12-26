@@ -17,7 +17,7 @@ import {
   type NodeProps,
   type EdgeProps,
 } from "@xyflow/react";
-import type { ColumnInfo } from "@/lib/types";
+import type { CatalogColumn } from "@/lib/types";
 import { relevantColumnNames, type GraphNode, type GraphEdge, type RelationshipGraph } from "@/lib/relationship-graph";
 import { layoutGraph, NODE_WIDTH } from "@/lib/relationship-layout";
 
@@ -40,7 +40,7 @@ interface EdgeDomIds {
 
 function columnInfo(node: GraphNode, edges: GraphEdge[], expanded: boolean) {
   if (!node.columns) {
-    return { visible: [] as ColumnInfo[], canToggle: false, hiddenCount: 0, relevantAll: [] as ColumnInfo[] };
+    return { visible: [] as CatalogColumn[], canToggle: false, hiddenCount: 0, relevantAll: [] as CatalogColumn[] };
   }
   const relevant = relevantColumnNames(node.id, edges, node.primaryKey ?? []);
   const relevantCols = node.columns.filter((c) => relevant.has(c.name));
@@ -68,8 +68,8 @@ function nodeHeight(node: GraphNode, edges: GraphEdge[], expanded: boolean): num
 type TableNodeData = {
   node: GraphNode;
   isFocus: boolean;
-  visible: ColumnInfo[];
-  relevantAll: ColumnInfo[];
+  visible: CatalogColumn[];
+  relevantAll: CatalogColumn[];
   outgoing: Set<string>;
   incoming: Set<string>;
   canToggle: boolean;
@@ -231,7 +231,17 @@ export function RelationshipDiagram({ graph, focusId, height, onNodeClick }: Rel
 
   const positions = useMemo(() => {
     const nodesById = new Map(graph.nodes.map((n) => [n.id, n]));
-    return layoutGraph(graph, (id) => nodeHeight(nodesById.get(id)!, graph.edges, expandedIds.has(id)));
+    return layoutGraph(
+      graph.nodes.map((n) => n.id),
+      graph.edges,
+      {
+        nodeWidth: NODE_WIDTH,
+        nodeHeight: (id) => nodeHeight(nodesById.get(id)!, graph.edges, expandedIds.has(id)),
+        direction: "LR",
+        nodesep: 40,
+        ranksep: 100,
+      },
+    );
   }, [graph, expandedIds]);
 
   const rfNodes: Node<TableNodeData>[] = useMemo(

@@ -6,7 +6,7 @@ import { DuckDBInstance } from "@duckdb/node-api";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ColumnOverride, ConnectionConfig } from "@/lib/types";
 import { formatFileOptions } from "@/lib/connection-files";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 
 const metadata = vi.hoisted(() => ({
   overrides: [] as ColumnOverride[],
@@ -58,7 +58,7 @@ function fileConnection(id: string, key: string, database: string, options: stri
   };
 }
 
-function widgetOverride(connectionId: string, schema: string, table: string, column: string, widget: string): ColumnOverride {
+function widgetOverride(connectionId: string, schema: string | null, table: string, column: string, widget: string): ColumnOverride {
   return {
     id: `${table}.${column}`,
     connectionId,
@@ -207,7 +207,7 @@ describe("duckdb file connections", () => {
     const xlsx = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     const sql = `SELECT s.name FROM file_xlsx."Sheet 1" s JOIN file_csv.people p ON p.name = s.name ORDER BY s.name`;
-    const res = await runFederated([xlsx, csv], sql, sql, { signal: NEVER_ABORTED });
+    const res = await runFederated([xlsx, csv], sql, { signal: NEVER_ABORTED });
     expect(res.rows).toEqual([{ name: "Ann" }, { name: "Bob" }]);
   });
 
@@ -215,7 +215,7 @@ describe("duckdb file connections", () => {
     const { runFederated } = await import("@/lib/federation/duckdb");
     const csv = fileConnection("csv", "csv/people.csv", "people.csv");
     for (const sql of ["SELECT count(*) AS n FROM people", "SELECT count(*) AS n FROM file_csv.people"]) {
-      const res = await runFederated([csv], sql, sql, { signal: NEVER_ABORTED });
+      const res = await runFederated([csv], sql, { signal: NEVER_ABORTED });
       expect(res.rows).toEqual([{ n: "2" }]);
     }
   });
@@ -223,8 +223,8 @@ describe("duckdb file connections", () => {
   it("casts xlsx columns that have a typed widget, converting excel serial dates", async () => {
     const conn = fileConnection("xlsx", "xlsx/book.xlsx", "Book.xlsx");
     await changeOverrides("xlsx", [
-      widgetOverride("xlsx", "main", "Sheet 1", "id", "number"),
-      widgetOverride("xlsx", "main", "Sheet 1", "joined", "date"),
+      widgetOverride("xlsx", null, "Sheet 1", "id", "number"),
+      widgetOverride("xlsx", null, "Sheet 1", "joined", "date"),
     ]);
     const res = await query(conn, `SELECT id, joined FROM "Sheet 1" ORDER BY id`);
     expect(res.rows).toEqual([

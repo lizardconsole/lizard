@@ -65,7 +65,6 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
   const tableMap = new Map<string, TableInfo>();
   for (const t of tablesRes as Row[]) {
     tableMap.set(t.name as string, {
-      schema: db,
       name: t.name as string,
       kind: t.kind === "view" ? "view" : "table",
       comment: (t.comment as string) ?? null,
@@ -148,11 +147,11 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
       table.primaryKey = acc.cols;
     } else if (acc.type === "UNIQUE") {
       table.uniqueConstraints.push(acc.cols);
-    } else if (acc.type === "FOREIGN KEY" && acc.refTable) {
+    } else if (acc.type === "FOREIGN KEY" && acc.refTable && (!acc.refSchema || acc.refSchema === db)) {
       const fk: ForeignKeyInfo = {
         constraintName: acc.table,
         columns: acc.cols,
-        referencedSchema: acc.refSchema ?? db,
+        referencedSchema: null,
         referencedTable: acc.refTable,
         referencedColumns: acc.refCols,
       };
@@ -192,7 +191,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
     connectionName: conn.name,
     engine: conn.engine,
     database: db,
-    schemas: [{ name: db, tables }],
+    schemas: [{ name: null, tables }],
     fetchedAt: new Date().toISOString(),
   };
 }

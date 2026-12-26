@@ -52,7 +52,7 @@ export function buildViewShape(state: ViewQueryState, allColumns: QueryResultCol
 
   function condition(f: FilterCondition): string | null {
     if (!typeOf.has(f.column) || !isComplete(f)) return null;
-    const col = dialect.quoteIdent(f.column);
+    const col = dialect.ident(f.column);
     const timestamp = isTimestampType(typeOf.get(f.column));
     const dateOnly = timestamp && isDateOnly(f.value);
     switch (f.op) {
@@ -112,14 +112,14 @@ export function buildViewShape(state: ViewQueryState, allColumns: QueryResultCol
   }
   const term = state.search.trim();
   if (term && columns.length > 0) {
-    where.push(`(${columns.map((c) => like(dialect.quoteIdent(c.name), `%${esc(term)}%`)).join(" OR ")})`);
+    where.push(`(${columns.map((c) => like(dialect.ident(c.name), `%${esc(term)}%`)).join(" OR ")})`);
   }
   const sort = state.sort && typeOf.has(state.sort.column) ? state.sort : null;
 
   return {
     shape: {
       ...(where.length > 0 && { where: where.join(" AND ") }),
-      ...(sort && { orderBy: `${dialect.quoteIdent(sort.column)} ${sort.dir === "desc" ? "DESC" : "ASC"}` }),
+      ...(sort && { orderBy: `${dialect.ident(sort.column)} ${sort.dir === "desc" ? "DESC" : "ASC"}` }),
     },
     params,
   };

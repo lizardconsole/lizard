@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
 import { DuckDBInstance } from "@duckdb/node-api";
 import type { ConnectionInput, TableInfo } from "@/lib/types";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { lakeLayoutOption } from "@/lib/connection-files";
 import { storageUrlLabel } from "@/lib/data-storage/location-rules";
 import { testMetadataUrl } from "../support/metadata-url";
@@ -258,10 +258,10 @@ describe("Delta Lake connections", () => {
 
     const joined =
       "SELECT c.name, count(*) AS n FROM shop_lake.main.orders o JOIN shop_lake.main.customers c ON o.id = c.id GROUP BY c.name";
-    const federated = await runFederated([conn], joined, joined, { signal });
+    const federated = await runFederated([conn], joined, { signal });
     expect(federated.rows.map((r) => [r.name, Number(r.n)])).toEqual([["Ada", 1]]);
     const escape = `SELECT * FROM read_csv('${outside}')`;
-    await expect(runFederated([conn], escape, escape, { signal })).rejects.toThrow("Permission");
+    await expect(runFederated([conn], escape, { signal })).rejects.toThrow("Permission");
     await store.deleteConnection(conn.id);
   });
 
@@ -461,7 +461,7 @@ describe("Delta Lake connections", () => {
     const conn = await store.addConnection(deltaConnection("keyed_lake", "delta://delta_local/keyed"));
     await store.setTableOverride({
       connectionId: conn.id,
-      schema: "main",
+      schema: null,
       table: "events",
       hidden: false,
       displayColumn: null,
@@ -474,7 +474,7 @@ describe("Delta Lake connections", () => {
       tags: [],
     });
     const { PATCH, DELETE } = await import("@/app/api/data/[connection]/[table]/key/route");
-    const url = "http://x/api/data/keyed_lake/events/key?schema=main";
+    const url = "http://x/api/data/keyed_lake/events/key";
     const params = { params: Promise.resolve({ connection: "keyed_lake", table: "events" }) };
     const patch = (columns: string[]) => PATCH(new Request(url, { method: "PATCH", body: JSON.stringify({ columns }) }), params);
     const saved = async () => (await store.listTableOverridesForConnection(conn.id)).find((o) => o.table === "events");
@@ -488,7 +488,7 @@ describe("Delta Lake connections", () => {
     expect((await saved())?.primaryKey).toBeNull();
 
     const accepted = await PATCH(
-      new Request("http://x/api/data/keyed_lake/labels/key?schema=main", { method: "PATCH", body: JSON.stringify({ columns: ["id"] }) }),
+      new Request("http://x/api/data/keyed_lake/labels/key", { method: "PATCH", body: JSON.stringify({ columns: ["id"] }) }),
       { params: Promise.resolve({ connection: "keyed_lake", table: "labels" }) },
     );
     expect(accepted.status).toBe(200);

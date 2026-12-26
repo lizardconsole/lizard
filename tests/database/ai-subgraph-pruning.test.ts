@@ -6,7 +6,6 @@ import { systemMessages } from "@/app/api/ai/prompts";
 
 function makeTable(name: string, cols: string[] = ["id"], fks: { schema: string; table: string; col: string }[] = []): TableInfo {
   return {
-    schema: "public",
     name,
     kind: "table",
     comment: null,
@@ -105,8 +104,8 @@ describe("AI Subgraph Pruning & Relevance", () => {
     const auditLogsTable = mockConnection.schemas[0]!.tables.find((t) => t.name === "audit_logs")!;
     const tokens = ["orders", "currency", "revenue"];
 
-    const orderScore = scoreTable(ordersTable, mockConnection, tokens);
-    const auditScore = scoreTable(auditLogsTable, mockConnection, tokens);
+    const orderScore = scoreTable({ ...ordersTable, schema: "public" }, mockConnection, tokens);
+    const auditScore = scoreTable({ ...auditLogsTable, schema: "public" }, mockConnection, tokens);
 
     expect(orderScore.score).toBeGreaterThanOrEqual(100);
     expect(auditScore.score).toBe(0);

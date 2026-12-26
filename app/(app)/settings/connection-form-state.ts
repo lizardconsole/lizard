@@ -8,7 +8,7 @@ import { useAction } from "@/hooks/action";
 import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { parseConnectionUri } from "@/lib/parse-uri";
-import { DEFAULT_PORTS, type DbEngine } from "@/lib/types";
+import { DEFAULT_PORTS, type DBEngine } from "@/lib/types";
 import { CONNECTION_KIND_IDS, CONNECTION_URI_HINT, connectionKind, connectionKindInfo, type ConnectionKind } from "@/lib/connection-kinds";
 import { useTags } from "@/components/hooks";
 import { invalidateConnections } from "@/components/connections/hooks";
@@ -31,7 +31,7 @@ export interface ConnectionRow {
   id: string;
   name: string;
   label: string;
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;
@@ -49,7 +49,7 @@ export interface ConnectionRow {
 }
 
 export interface FormState {
-  engine: DbEngine;
+  engine: DBEngine;
   name: string;
   label: string;
   host: string;
@@ -138,7 +138,7 @@ function blankForKind(kind: ConnectionKind | undefined): FormState {
 }
 
 function connectionSlug(label: string): string {
-  return slugify(label).slice(0, 40) || "connection";
+  return slugify(label).slice(0, 40);
 }
 
 function toCurrentFile(initial: ConnectionRow): CurrentConnectionFile {
@@ -222,9 +222,9 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
   const set = (k: keyof FormState) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
 
-  function onNameChange(e: React.ChangeEvent<HTMLInputElement>) {
+  function onNameChange(name: string) {
     setNameTouched(true);
-    setForm((f) => ({ ...f, name: e.target.value }));
+    setForm((f) => ({ ...f, name }));
   }
 
   function onLabelChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -244,7 +244,7 @@ export function useConnectionForm({ mode, initial, onSaved }: UseConnectionFormO
     });
   }
 
-  const setEngine = (engine: DbEngine) => {
+  const setEngine = (engine: DBEngine) => {
     setTestResult(null);
     setForm((f) => {
       const portIsDefault = Object.values(DEFAULT_PORTS).some((p) => String(p) === f.port) || f.port === "";

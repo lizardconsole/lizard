@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react";
 import { ChevronDown, Plus, X } from "lucide-react";
-import type { DbEngine } from "@/lib/types";
+import type { DBEngine } from "@/lib/types";
 import { useDebounced } from "@/hooks/timer";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,18 +17,10 @@ import { cn } from "@/lib/utils";
 const TRIGGER_CLASS =
   "inline-flex h-full items-center gap-1 rounded-full text-xs font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
-function useConnectionOptions(open: boolean, exclude: string[]) {
-  const [search, setSearch] = useState("");
-  const debounced = useDebounced(search, 250);
-  const { data: found = [], loading } = useConnectionSearch(debounced, open);
-  const items = found.map((c) => c.name).filter((name) => !exclude.includes(name));
-  return { found, items, search, setSearch, loading };
-}
-
 function useRememberConnection() {
   const qc = useQueryClient();
   return (connection: ConnectionOption | undefined) => {
-    if (connection) qc.setQueryData(connectionByNameKey(connection.name), connection);
+    if (connection) qc.setQueryData(connectionByNameKey(connection.id), connection);
   };
 }
 
@@ -39,21 +31,27 @@ interface ConnectionMenuProps {
   searchPlaceholder: string;
   triggerClassName: string;
   children: ReactNode;
-  onSelect(name: string): void;
+  onSelect(id: string): void;
 }
 
 function ConnectionMenu({ value, exclude, title, searchPlaceholder, triggerClassName, children, onSelect }: ConnectionMenuProps) {
   const [open, setOpen] = useState(false);
-  const { found, items, search, setSearch, loading } = useConnectionOptions(open, exclude);
+  const [search, setSearch] = useState("");
+  const debounced = useDebounced(search, 250);
+  const { data: found = [], loading } = useConnectionSearch(debounced, open);
   const remember = useRememberConnection();
+  const byId = new Map(found.map((c) => [c.id, c]));
+  const ids = found.map((c) => c.id).filter((id) => id !== value && !exclude.includes(id));
+  const labelOf = (id: string) => byId.get(id)?.label ?? id;
 
   return (
     <Combobox<string>
-      items={value ? [value, ...items.filter((n) => n !== value)] : items}
+      items={value ? [value, ...ids] : ids}
       value={value}
+      itemToStringLabel={labelOf}
       onValueChange={(next) => {
         if (next && next !== value) {
-          remember(found.find((c) => c.name === next));
+          remember(byId.get(next));
           onSelect(next);
         }
         setSearch("");
@@ -76,9 +74,9 @@ function ConnectionMenu({ value, exclude, title, searchPlaceholder, triggerClass
         />
         <ComboboxEmpty className="py-2 text-xs">{loading ? "Searching…" : "No matching connections"}</ComboboxEmpty>
         <ComboboxList>
-          {(name: string) => (
-            <ComboboxItem key={name} value={name}>
-              <span className="min-w-0 flex-1 truncate">{name}</span>
+          {(id: string) => (
+            <ComboboxItem key={id} value={id}>
+              <span className="min-w-0 flex-1 truncate">{labelOf(id)}</span>
             </ComboboxItem>
           )}
         </ComboboxList>
@@ -88,16 +86,17 @@ function ConnectionMenu({ value, exclude, title, searchPlaceholder, triggerClass
 }
 
 interface ConnectionChipProps {
-  name: string;
-  engine: DbEngine | undefined;
+  id: string;
+  label: string;
+  engine: DBEngine | undefined;
   missing: boolean;
   others: string[];
   removable: boolean;
-  onSelect(name: string): void;
+  onSelect(id: string): void;
   onRemove(): void;
 }
 
-function ConnectionChip({ name, engine, missing, others, removable, onSelect, onRemove }: ConnectionChipProps) {
+function ConnectionChip({ id, label, engine, missing, others, removable, onSelect, onRemove }: ConnectionChipProps) {
   return (
     <span
       className={cn(
@@ -106,7 +105,7 @@ function ConnectionChip({ name, engine, missing, others, removable, onSelect, on
       )}
     >
       <ConnectionMenu
-        value={name}
+        value={id}
         exclude={others}
         title={missing ? "Connection not found or not accessible — click to switch" : "Switch connection"}
         searchPlaceholder="Switch to…"
@@ -118,13 +117,13 @@ function ConnectionChip({ name, engine, missing, others, removable, onSelect, on
         ) : (
           <span className="size-3 shrink-0 rounded-full bg-current opacity-20" />
         )}
-        {name}
+        {label}
         <ChevronDown className="size-3 text-primary/60" />
       </ConnectionMenu>
       {removable && (
         <button
           type="button"
-          aria-label={`Remove ${name}`}
+          aria-label={`Remove ${label}`}
           onClick={onRemove}
           className="mr-1 inline-flex size-4 items-center justify-center rounded-full opacity-60 hover:bg-primary/15 hover:opacity-100"
         >
@@ -162,20 +161,21 @@ export function ConnectionsPicker({
     if (!needsDefault || defaulted.current || !first[0]) return;
     defaulted.current = true;
     remember(first[0]);
-    onChange([first[0].name]);
+    onChange([first[0].id]);
   }, [needsDefault, first]);
 
   return (
     <div className={cn("flex flex-wrap items-center gap-1.5", className)}>
-      {value.map((name, i) => (
+      {value.map((id, i) => (
         <ConnectionChip
-          key={name}
-          name={name}
-          engine={byName.get(name)?.engine}
-          missing={!pending && !byName.has(name)}
-          others={value.filter((n) => n !== name)}
+          key={id}
+          id={id}
+          label={byName.get(id)?.label ?? id}
+          engine={byName.get(id)?.engine}
+          missing={!pending && !byName.has(id)}
+          others={value.filter((other) => other !== id)}
           removable={value.length > 1}
-          onSelect={(next) => onChange(value.map((n, j) => (j === i ? next : n)))}
+          onSelect={(next) => onChange(value.map((other, j) => (j === i ? next : other)))}
           onRemove={() => onChange(value.filter((_, j) => j !== i))}
         />
       ))}
@@ -187,7 +187,7 @@ export function ConnectionsPicker({
             title="Add a connection"
             searchPlaceholder="Search connections…"
             triggerClassName="px-2 text-muted-foreground hover:text-foreground"
-            onSelect={(name) => onChange([...value, name])}
+            onSelect={(id) => onChange([...value, id])}
           >
             <Plus className="size-3" />
             {value.length ? "Add" : placeholder}

@@ -145,7 +145,7 @@ describe("validate-computed-column's underlying probe", () => {
   it("accepts a valid expression against the real table", async () => {
     const { conn, table } = await resolveTable("orders_service", "public", "orders");
     const dialect = getDialect(conn.engine);
-    const fqtn = `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`;
+    const fqtn = `${dialect.ident("public")}.${dialect.ident(table.name)}`;
     const client = await getClient(conn, "read", "UTC", noAbort);
     try {
       await expect(
@@ -163,7 +163,7 @@ describe("validate-computed-column's underlying probe", () => {
   it("surfaces the database's own error for an invalid expression", async () => {
     const { conn, table } = await resolveTable("orders_service", "public", "orders");
     const dialect = getDialect(conn.engine);
-    const fqtn = `${dialect.quoteIdent(table.schema)}.${dialect.quoteIdent(table.name)}`;
+    const fqtn = `${dialect.ident("public")}.${dialect.ident(table.name)}`;
     const client = await getClient(conn, "read", "UTC", noAbort);
     try {
       await expect(

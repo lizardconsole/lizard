@@ -15,9 +15,7 @@ const result: QueryResult = {
   rows: [{ n: 1 }],
   rowCount: 1,
   truncated: false,
-  durationMs: 5,
-  connections: ["c"],
-  sql: "SELECT 1",
+  duration: 5,
 };
 
 afterEach(() => {

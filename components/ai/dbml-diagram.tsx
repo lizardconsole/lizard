@@ -25,9 +25,9 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { request } from "@/lib/request";
-import { layoutDbmlGraph, DBML_NODE_WIDTH, type DbmlDiagramGraph, type DbmlTable } from "@/lib/dbml-diagram-graph";
+import { layoutDBMLGraph, DBML_NODE_WIDTH, type DBMLDiagramGraph, type DBMLTable } from "@/lib/dbml-diagram-graph";
 
-const EMPTY_GRAPH: DbmlDiagramGraph = { tables: [], relationships: [], stats: { tableCount: 0, fieldCount: 0, relationshipCount: 0 } };
+const EMPTY_GRAPH: DBMLDiagramGraph = { tables: [], relationships: [], stats: { tableCount: 0, fieldCount: 0, relationshipCount: 0 } };
 
 function getTypeColor(typeStr: string): string {
   const t = typeStr.toLowerCase();
@@ -58,7 +58,7 @@ function getTypeColor(typeStr: string): string {
 }
 
 interface TableNodeData {
-  table: DbmlTable;
+  table: DBMLTable;
   searchQuery: string;
   expanded: boolean;
   highlightedFieldId: string | null;
@@ -68,7 +68,7 @@ interface TableNodeData {
   [key: string]: unknown;
 }
 
-function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
+function DBMLTableNode({ data }: NodeProps<Node<TableNodeData>>) {
   const { table, searchQuery, expanded, highlightedFieldId, onToggleExpand, onFieldHover } = data;
   const q = searchQuery.toLowerCase().trim();
 
@@ -96,9 +96,11 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
       >
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70 bg-muted text-muted-foreground">
-              {table.schema}
-            </span>
+            {table.displaySchema && (
+              <span className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase tracking-wider font-semibold opacity-70 bg-muted text-muted-foreground">
+                {table.displaySchema}
+              </span>
+            )}
             <span className="font-bold text-[13px] text-foreground truncate" title={table.name}>
               {table.name}
             </span>
@@ -217,7 +219,7 @@ function DbmlTableNode({ data }: NodeProps<Node<TableNodeData>>) {
   );
 }
 
-interface DbmlCustomEdgeData {
+interface DBMLCustomEdgeData {
   fromDomId?: string;
   toDomId?: string;
   fromCardinality?: string;
@@ -226,8 +228,8 @@ interface DbmlCustomEdgeData {
   label?: string;
 }
 
-function DbmlCustomEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, data }: EdgeProps) {
-  const edgeData = data as DbmlCustomEdgeData | undefined;
+function DBMLCustomEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targetPosition, style, markerEnd, data }: EdgeProps) {
+  const edgeData = data as DBMLCustomEdgeData | undefined;
   const [edgePath, labelX, labelY] = getBezierPath({
     sourceX,
     sourceY,
@@ -281,8 +283,8 @@ function DbmlCustomEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition
   );
 }
 
-const NODE_TYPES = { dbmlTable: DbmlTableNode };
-const EDGE_TYPES = { dbmlEdge: DbmlCustomEdge };
+const NODE_TYPES = { dbmlTable: DBMLTableNode };
+const EDGE_TYPES = { dbmlEdge: DBMLCustomEdge };
 
 function FitViewButton() {
   const { fitView } = useReactFlow();
@@ -300,13 +302,14 @@ function FitViewButton() {
   );
 }
 
-export interface DbmlDiagramProps {
-  dbml: string;
+export interface DBMLDiagramProps {
+  dbml: string[];
   className?: string | undefined;
   height?: number | string | undefined;
 }
 
-export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps) {
+export function DBMLDiagram({ dbml, className, height = 560 }: DBMLDiagramProps) {
+  const text = dbml.join("\n\n");
   const [searchQuery, setSearchQuery] = useState("");
   const [direction, setDirection] = useState<"LR" | "TB">("LR");
   const [expandedMap, setExpandedMap] = useState<Map<string, boolean>>(new Map());
@@ -320,8 +323,8 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
     isError,
   } = useQuery({
     queryKey: ["dbml-graph", dbml],
-    queryFn: ({ signal }) => request.post<DbmlDiagramGraph>("/api/ai/dbml-graph", { dbml }, { signal }),
-    enabled: dbml.trim().length > 0,
+    queryFn: ({ signal }) => request.post<DBMLDiagramGraph>("/api/ai/dbml-graph", { dbml }, { signal }),
+    enabled: text.trim().length > 0,
     staleTime: Infinity,
     placeholderData: keepPreviousData,
   });
@@ -344,15 +347,15 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
     });
   }, [graph.tables]);
 
-  const copyDbml = useCallback(() => {
-    navigator.clipboard.writeText(dbml);
+  const copyDBML = useCallback(() => {
+    navigator.clipboard.writeText(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-  }, [dbml]);
+  }, [text]);
 
   // Layout calculations
   const positions = useMemo(() => {
-    return layoutDbmlGraph(graph, direction, expandedMap);
+    return layoutDBMLGraph(graph, direction, expandedMap);
   }, [graph, direction, expandedMap]);
 
   // Nodes for ReactFlow
@@ -419,7 +422,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
     });
   }, [graph.relationships, highlightedFieldId]);
 
-  if (!dbml.trim() || graph.tables.length === 0) {
+  if (!text.trim() || graph.tables.length === 0) {
     return (
       <div
         className={cn("flex flex-col items-center justify-center rounded-xl border p-8 text-center bg-card/50", className)}
@@ -427,7 +430,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
       >
         <Database className="size-10 text-muted-foreground/40 mb-3" />
         <p className="text-sm font-semibold text-foreground">
-          {!dbml.trim()
+          {!text.trim()
             ? "No schema tables to display"
             : isError
               ? "Couldn't render the schema diagram"
@@ -512,7 +515,7 @@ export function DbmlDiagram({ dbml, className, height = 560 }: DbmlDiagramProps)
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
-            onClick={copyDbml}
+            onClick={copyDBML}
             title="Copy schema text to clipboard"
           >
             {copied ? <Check className="size-3.5 text-emerald-500" /> : <Copy className="size-3.5" />}

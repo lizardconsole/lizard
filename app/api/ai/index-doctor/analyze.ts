@@ -10,7 +10,7 @@ import type {
   IndexImpact,
   IndexSuggestion,
   Panel,
-  TableInfo,
+  SchemaTable,
 } from "@/lib/types";
 import {
   LLM_INDEX_DOCTOR_BATCH_CHAR_BUDGET,
@@ -22,11 +22,13 @@ import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
-import { dbmlTableKey, tablesToDbml } from "@/lib/introspect/dbml";
+import { schemaTables } from "@/lib/introspect/catalog-index";
+import { optional } from "@/lib/zod";
+import { tablesToDBML } from "@/lib/introspect/dbml";
 import { createIndexSql, existingCoveringIndex, foldRedundantCandidates, indexName } from "@/lib/ai/index-coverage";
 import { batchQueryGroups, groupPanelQueries, type QueryGroup } from "@/lib/ai/index-doctor-batches";
 import { logAiUsage } from "@/lib/logger";
-import { NUL } from "@/lib/utils";
+import { qualifiedName } from "@/lib/utils";
 import { getConnection } from "@/lib/metadata/store";
 import type { User } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
@@ -43,7 +45,7 @@ const reportSchema = z.object({
   suggestions: z
     .array(
       z.object({
-        schema: z.string().catch(""),
+        schema: optional(z.string()),
         table: z.string(),
         columns: z.array(z.string()).min(1),
         impact: z.enum(["high", "medium", "low"]).catch("medium"),
@@ -58,7 +60,7 @@ type ReportedIndex = z.output<typeof reportSchema>["suggestions"][number];
 
 interface ConnectionWork {
   conn: ConnectionConfig;
-  tables: TableInfo[];
+  tables: SchemaTable[];
   groups: Map<string, QueryGroup>;
   batches: QueryGroup[][];
   reported: ReportedIndex[];
@@ -73,7 +75,7 @@ interface BatchJob {
 }
 
 interface Candidate {
-  table: TableInfo;
+  table: SchemaTable;
   columns: string[];
   impact: IndexImpact;
   reason: string;
@@ -86,14 +88,14 @@ interface ConnectionResult {
 }
 
 function panelRef(panel: Panel): IndexDoctorPanelRef {
-  return { id: panel.id, title: panel.spec.title };
+  return { id: panel.id, title: panel.title };
 }
 
 function panelsByConnection(panels: Panel[]): Map<string, Panel[]> {
   const grouped = new Map<string, Panel[]>();
   for (const panel of panels) {
-    for (const name of new Set(panel.spec.query.connections)) {
-      grouped.set(name, [...(grouped.get(name) ?? []), panel]);
+    for (const id of new Set(panel.connections)) {
+      grouped.set(id, [...(grouped.get(id) ?? []), panel]);
     }
   }
   return grouped;
@@ -103,27 +105,30 @@ function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function referencesTable(sql: string, table: TableInfo): boolean {
+function referencesTable(sql: string, table: SchemaTable): boolean {
   return new RegExp(`(^|[^\\w$])${escapeRegExp(table.name)}($|[^\\w$])`, "i").test(sql);
 }
 
-function referencedTables(tables: TableInfo[], groups: QueryGroup[]): TableInfo[] {
+function referencedTables(tables: SchemaTable[], groups: QueryGroup[]): SchemaTable[] {
   const sql = groups.map((g) => g.sql).join("\n");
   return tables.filter((t) => referencesTable(sql, t));
 }
 
-function rowNotes(tables: TableInfo[]): Map<string, string> {
+function rowNotes(tables: SchemaTable[]): Map<string, string> {
   return new Map(
-    tables.map((t) => [dbmlTableKey(t.schema, t.name), t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)"]),
+    tables.map((t) => [
+      qualifiedName(t.schema, t.name),
+      t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)",
+    ]),
   );
 }
 
-function findTable(tables: TableInfo[], schema: string, name: string): TableInfo | undefined {
+function findTable(tables: SchemaTable[], schema: string | null, name: string): SchemaTable | undefined {
   const byName = tables.filter((t) => t.name === name || t.name.toLowerCase() === name.toLowerCase());
   return byName.find((t) => t.schema === schema) ?? byName[0];
 }
 
-function resolveColumns(table: TableInfo, columns: string[]): string[] | null {
+function resolveColumns(table: SchemaTable, columns: string[]): string[] | null {
   const resolved = columns.map(
     (name) =>
       table.columns.find((c) => c.name === name)?.name ?? table.columns.find((c) => c.name.toLowerCase() === name.toLowerCase())?.name,
@@ -153,11 +158,11 @@ function candidatePanels(candidate: Candidate, groups: Map<string, QueryGroup>):
 function verify({ conn, tables, groups, reported }: ConnectionWork): ConnectionResult {
   const merged = new Map<string, Candidate>();
   for (const r of reported) {
-    const table = findTable(tables, r.schema, r.table);
+    const table = findTable(tables, r.schema ?? null, r.table);
     const columns = table && resolveColumns(table, r.columns);
     if (!table || !columns) continue;
     const candidate: Candidate = { table, columns, impact: r.impact, reason: r.reason, queryIds: new Set(r.queryIds) };
-    const key = [table.schema, table.name, ...columns].join(NUL);
+    const key = qualifiedName(table.schema, table.name, ...columns);
     const existing = merged.get(key);
     merged.set(key, existing ? combineCandidates(existing, candidate) : candidate);
   }
@@ -195,7 +200,7 @@ async function analyzeBatch({ work, batch }: BatchJob, signal: AbortSignal): Pro
     abortSignal: signal,
     temperature: LLM_DEFAULT_TEMPERATURE,
     system: INDEX_DOCTOR_SYSTEM,
-    prompt: indexDoctorPrompt(work.conn, tablesToDbml(tables, rowNotes(tables)), batch),
+    prompt: indexDoctorPrompt(work.conn, tablesToDBML(tables, rowNotes(tables)), batch),
     tools: {
       [REPORT_TOOL]: tool({
         description: "Report the indexes that would speed up these queries, or an empty list.",
@@ -225,7 +230,7 @@ async function prepareConnection(conn: ConnectionConfig, panels: Panel[]): Promi
   const groups = groupPanelQueries(panels);
   return {
     conn,
-    tables: catalog.schemas.flatMap((s) => s.tables),
+    tables: schemaTables(catalog),
     groups: new Map(groups.map((g) => [g.id, g])),
     batches: batchQueryGroups(groups, { maxQueries: LLM_INDEX_DOCTOR_BATCH_SIZE, maxChars: LLM_INDEX_DOCTOR_BATCH_CHAR_BUDGET }),
     reported: [],
@@ -252,9 +257,10 @@ function unsupportedReason(conn: ConnectionConfig | null): string | null {
 export async function* analyzeDashboardIndexes(dashboard: Dashboard, user: User, signal: AbortSignal): AsyncGenerator<IndexDoctorEvent> {
   const plan: IndexDoctorConnection[] = [];
   const supported: [ConnectionConfig, Panel[]][] = [];
-  for (const [name, panels] of panelsByConnection(dashboard.panels)) {
-    const conn = await getConnection(name);
+  for (const [id, panels] of panelsByConnection(dashboard.panels)) {
+    const conn = await getConnection(id);
     const reason = unsupportedReason(conn);
+    const name = conn?.name ?? id;
     plan.push({
       name,
       label: conn?.label ?? name,

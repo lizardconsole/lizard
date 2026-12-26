@@ -105,38 +105,24 @@ export async function assertDashboardManageAccess(user: User, dashboard: Dashboa
   throw new AuthError(`Only managers of the dashboard's teams, its owner or an admin can ${action}`, 403);
 }
 
-interface PanelQuery {
+interface PanelLike {
   connections: string[];
 }
 
-interface PanelSpecLike {
-  query: PanelQuery;
-}
-
-interface PanelLike {
-  spec: PanelSpecLike;
-}
-
-async function canReadPanel(user: User, panels: PanelLike[]): Promise<(panel: PanelLike) => boolean> {
+async function canReadPanel(user: User): Promise<(panel: PanelLike) => boolean> {
   const readable = await readableConnectionIds(user);
   if (readable === "all") return () => true;
-  const names = [...new Set(panels.flatMap((p) => p.spec.query.connections))];
-  const idByName = new Map(await Promise.all(names.map(async (name) => [name, (await getConnection(name))?.id] as const)));
-  return (panel) =>
-    panel.spec.query.connections.every((name) => {
-      const id = idByName.get(name);
-      return !!id && readable.has(id);
-    });
+  return (panel) => panel.connections.length > 0 && panel.connections.every((id) => readable.has(id));
 }
 
 export async function assertCanReadPanels(user: User, panels: PanelLike[]): Promise<void> {
-  if (!panels.every(await canReadPanel(user, panels))) {
+  if (!panels.every(await canReadPanel(user))) {
     throw new AuthError("This dashboard has panels on connections you can't read", 403);
   }
 }
 
 export async function filterReadablePanels(user: User, dashboard: Dashboard): Promise<Dashboard> {
-  return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user, dashboard.panels)) };
+  return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user)) };
 }
 
 export async function assertCanReadVariableConnections(user: User, variables: DashboardVariable[]): Promise<void> {
@@ -153,12 +139,12 @@ export async function assertCanReadVariableConnections(user: User, variables: Da
 }
 
 export async function lockedPanelIds<T extends PanelLike & { id: string }>(user: User, panels: T[]): Promise<string[]> {
-  const readable = await canReadPanel(user, panels);
+  const readable = await canReadPanel(user);
   return panels.filter((p) => !readable(p)).map((p) => p.id);
 }
 
 export async function filterReadable<T extends PanelLike>(user: User, items: T[]): Promise<T[]> {
-  return items.filter(await canReadPanel(user, items));
+  return items.filter(await canReadPanel(user));
 }
 
 export { getUserById };

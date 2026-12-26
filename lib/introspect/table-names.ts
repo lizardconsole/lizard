@@ -1,12 +1,11 @@
 import type { ConnectionConfig } from "@/lib/types";
 import { getPool } from "@/app/api/database/postgres/pool";
-import { listSchemaNames, onCatalogInvalidate } from "@/lib/introspect/catalog";
+import { cachedPostgresSchemaNames, getConnectionCatalog, onCatalogInvalidate } from "@/lib/introspect/catalog";
 import { cacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
-import { NEVER_ABORTED } from "@/lib/timeout";
 
 export interface TableNameEntry {
-  schema: string;
+  schema: string | null;
   name: string;
   kind: "table" | "view";
 }
@@ -20,7 +19,7 @@ interface TableNameRow {
 const TABLE_NAMES_TTL_MS = 60_000;
 
 function tableNamesCache() {
-  return cacheNamespace("table-names");
+  return cacheNamespace("table-names-v3");
 }
 
 createGlobal("table-names.catalog-invalidate", () =>
@@ -54,13 +53,12 @@ async function introspectNames(conn: ConnectionConfig): Promise<TableNameEntry[]
 }
 
 async function fileNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
-  const { introspectFile } = await import("@/app/api/database/duckdb/introspect");
-  const catalog = await introspectFile(conn, { signal: NEVER_ABORTED });
+  const catalog = await getConnectionCatalog(conn);
   return catalog.schemas.flatMap((schema) => schema.tables.map((t) => ({ schema: schema.name, name: t.name, kind: t.kind })));
 }
 
 async function postgresNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
-  const schemaNames = await listSchemaNames(conn);
+  const schemaNames = await cachedPostgresSchemaNames(conn);
   if (schemaNames.length === 0) return [];
   const pool = getPool(conn, "read");
   const res = await pool.query<TableNameRow>(
@@ -93,7 +91,7 @@ async function mysqlNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
     [conn.database],
   );
   return (rows as NameKindRow[]).map((r) => ({
-    schema: conn.database,
+    schema: null,
     name: r.name,
     kind: r.kind,
   }));
@@ -106,7 +104,7 @@ async function mongoNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
   return colls
     .filter((c) => !String(c.name).startsWith("system."))
     .map((c) => ({
-      schema: conn.database,
+      schema: null,
       name: c.name as string,
       kind: (c.type === "view" ? "view" : "table") as "table" | "view",
     }));

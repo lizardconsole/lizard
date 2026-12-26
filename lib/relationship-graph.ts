@@ -1,5 +1,5 @@
-import type { ColumnInfo, SchemaDetail } from "@/lib/types";
-import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
+import type { CatalogColumn, RelationEnd, CatalogResponse } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
 
 interface ColumnPairs {
   from: string[];
@@ -9,11 +9,11 @@ interface ColumnPairs {
 export interface GraphNode {
   id: string;
   table: string;
-  schema: string;
+  schema: string | null;
   external: boolean;
   rowEstimate?: number;
   kind?: "table" | "view";
-  columns?: ColumnInfo[];
+  columns?: CatalogColumn[];
   primaryKey?: string[];
 }
 
@@ -32,15 +32,16 @@ export interface RelationshipGraph {
   edges: GraphEdge[];
 }
 
-function nodeId(schema: string, table: string): string {
-  return `${schema}.${table}`;
+function nodeId(schema: string | null, table: string): string {
+  return qualifiedName(schema, table);
 }
 
-function externalNodeId(connection: string, schema: string, table: string): string {
-  return `external:${connection}/${schema}/${table}`;
+function externalNodeId(connection: string, schema: string | null, table: string): string {
+  return `external:${[connection, schema, table].filter(Boolean).join("/")}`;
 }
 
-export function buildSchemaGraph(connectionId: string, schema: string, detail: SchemaDetail): RelationshipGraph {
+export function buildSchemaGraph(connectionId: string, detail: CatalogResponse): RelationshipGraph {
+  const { schema } = detail;
   const nodes = new Map<string, GraphNode>();
   const edges = new Map<string, GraphEdge>();
 
@@ -57,54 +58,33 @@ export function buildSchemaGraph(connectionId: string, schema: string, detail: S
     });
   }
 
-  for (const table of detail.tables) {
-    const sourceId = nodeId(schema, table.name);
+  function endNode(end: RelationEnd): string {
+    const local = end.connectionId === connectionId && end.schema === schema;
+    const id = local ? nodeId(schema, end.table) : externalNodeId(end.connectionId, end.schema, end.table);
+    if (!nodes.has(id)) nodes.set(id, { id, table: end.table, schema: end.schema, external: !local });
+    return id;
+  }
 
-    for (const fk of table.foreignKeys) {
-      const external = fk.referencedSchema !== schema;
-      const targetId = external
-        ? externalNodeId(connectionId, fk.referencedSchema, fk.referencedTable)
-        : nodeId(schema, fk.referencedTable);
-      if (external && !nodes.has(targetId)) {
-        nodes.set(targetId, { id: targetId, table: fk.referencedTable, schema: fk.referencedSchema, external: true });
-      }
-      const id = `real:${table.name}:${fk.constraintName}`;
-      edges.set(id, {
-        id,
-        source: sourceId,
-        target: targetId,
-        kind: "real",
-        selfRef: sourceId === targetId,
-        columns: { from: fk.columns, to: fk.referencedColumns },
-      });
-    }
-
-    for (const v of detail.virtualFks) {
-      if (!vfkMatchesSource(v, connectionId, schema, table.name)) continue;
-      const toSchema = resolveToSchema(v, schema);
-      const external = v.toConnection !== connectionId || toSchema !== schema;
-      const targetId = external ? externalNodeId(v.toConnection, toSchema, v.toTable) : nodeId(schema, v.toTable);
-      if (external && !nodes.has(targetId)) {
-        nodes.set(targetId, { id: targetId, table: v.toTable, schema: toSchema, external: true });
-      }
-      edges.set(v.id, {
-        id: v.id,
-        source: sourceId,
-        target: targetId,
-        kind: "virtual",
-        selfRef: sourceId === targetId,
-        label: v.label,
-        columns: { from: v.pairs.map((p) => p.from), to: v.pairs.map((p) => p.to) },
-      });
-    }
+  for (const r of detail.relations) {
+    const source = endNode(r.from);
+    const target = endNode(r.to);
+    edges.set(r.id, {
+      id: r.id,
+      source,
+      target,
+      kind: r.virtualId ? "virtual" : "real",
+      selfRef: source === target,
+      label: r.virtualId ? r.name : null,
+      columns: { from: r.from.columns, to: r.to.columns },
+    });
   }
 
   return { nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-export function buildNeighborGraph(connectionId: string, schema: string, detail: SchemaDetail, tableName: string): RelationshipGraph {
-  const full = buildSchemaGraph(connectionId, schema, detail);
-  const focusId = nodeId(schema, tableName);
+export function buildNeighborGraph(connectionId: string, detail: CatalogResponse, tableName: string): RelationshipGraph {
+  const full = buildSchemaGraph(connectionId, detail);
+  const focusId = nodeId(detail.schema, tableName);
   const edges = full.edges.filter((e) => e.source === focusId || e.target === focusId);
   const nodeIds = new Set<string>([focusId]);
   for (const e of edges) {

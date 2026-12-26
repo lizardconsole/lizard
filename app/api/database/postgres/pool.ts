@@ -1,5 +1,5 @@
 import { Pool, types, type PoolClient } from "pg";
-import type { ConnectionConfig, DbEngine, AbortOptions } from "@/lib/types";
+import type { ConnectionConfig, DBEngine, AbortOptions } from "@/lib/types";
 import { onConnectionChange, getConnection } from "@/lib/metadata/store";
 import { logAcquire, logPoolError, type QueryLogContext } from "@/lib/logger";
 import {
@@ -8,7 +8,10 @@ import {
   POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT,
   POSTGRES_CONNECT_TIMEOUT,
   DATABASE_ACQUIRE_TIMEOUT,
-  POOL_IDLE_TTL,
+  POOL_EXTRA_CONNECTION_IDLE_TTL,
+  POOL_MIN_SIZE,
+  POOL_READ_MAX_SIZE,
+  POOL_WRITE_MAX_SIZE,
 } from "@/config";
 import {
   roleCredentials,
@@ -19,13 +22,13 @@ import {
   CLIENT_TIMEZONE,
   type TimezoneStamped,
   bindAbort,
-  once,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
 import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
+import { disposable } from "@/lib/utils";
 
 export type { DBClient } from "../pool/pools-helper";
 
@@ -33,11 +36,9 @@ types.setTypeParser(1114, (v) => v);
 types.setTypeParser(1184, (v) => v);
 types.setTypeParser(1082, (v) => v);
 
-const pools = new PoolRegistry({
-  idleMs: POOL_IDLE_TTL,
+const pools = new PoolRegistry(createPostgresPool, {
+  name: "postgres",
   key: (conn: ConnectionConfig, role: Role) => [conn.id, role],
-  create: createPostgresPool,
-  dispose: (pool) => void pool.end().catch(() => {}),
 });
 
 interface PoolHandle {
@@ -62,7 +63,7 @@ interface InFlightQuery {
   active: boolean;
 }
 
-function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
+function createPostgresPool(conn: ConnectionConfig, role: Role): Pool & AsyncDisposable {
   const { user, password } = roleCredentials(conn, role);
   const pool = new Pool({
     host: conn.host,
@@ -71,13 +72,15 @@ function createPostgresPool(conn: ConnectionConfig, role: Role): Pool {
     user,
     password,
     ssl: conn.ssl ? { rejectUnauthorized: false } : undefined,
-    max: role === "read" ? 12 : 5,
-    idleTimeoutMillis: 30_000,
+    max: role === "read" ? POOL_READ_MAX_SIZE : POOL_WRITE_MAX_SIZE,
+    min: POOL_MIN_SIZE,
+    idleTimeoutMillis: POOL_EXTRA_CONNECTION_IDLE_TTL,
+    keepAlive: true,
     connectionTimeoutMillis: POSTGRES_CONNECT_TIMEOUT,
     options: `-c statement_timeout=${role === "read" ? POSTGRES_READ_STATEMENT_TIMEOUT : POSTGRES_WRITE_STATEMENT_TIMEOUT} -c idle_in_transaction_session_timeout=${POSTGRES_IDLE_IN_TRANSACTION_TIMEOUT}`,
   });
   pool.on("error", (err) => logPoolError({ connection: conn.name, engine: conn.engine, role }, err));
-  return pool;
+  return disposable(pool, () => pool.end());
 }
 
 export function getPool(conn: ConnectionConfig, role: Role): Pool {
@@ -141,7 +144,12 @@ export async function getPostgresClient(conn: ConnectionConfig, role: Role, time
     throw e;
   }
 
-  const dispose = once();
+  let disposed = false;
+  function dispose(release: () => void): void {
+    if (disposed) return;
+    disposed = true;
+    release();
+  }
   let pendingCancel: Promise<void> | null = null;
   let inFlight: InFlightQuery | null = null;
 
@@ -224,7 +232,7 @@ export function connectionUri(conn: ConnectionConfig, role: Role): string {
 }
 
 interface ProbeConfig {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;
@@ -375,7 +383,7 @@ export async function testConnection(conn: ConnectionConfig, signal?: AbortSigna
 }
 
 export interface DiscoverDatabasesConfig {
-  engine: DbEngine;
+  engine: DBEngine;
   host: string;
   port: number;
   database: string;

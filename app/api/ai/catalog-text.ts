@@ -1,10 +1,7 @@
-import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
-import { catalogIndex, findTableIn } from "@/lib/introspect/catalog-index";
-import { listConnections } from "@/lib/metadata/store";
-
-export function inScope(name: string, scope?: string[]): boolean {
-  return !scope || scope.length === 0 || scope.includes(name);
-}
+import type { Catalog, ConnectionCatalog, SchemaTable } from "@/lib/types";
+import { catalogIndex, findTableIn, inScope, schemaTables } from "@/lib/introspect/catalog-index";
+import { getConnections } from "@/lib/metadata/store";
+import { isPresent } from "@/lib/utils";
 
 export function assertScopeIntrospectable(catalog: Catalog, scope?: string[]): void {
   const inScopeConnections = catalog.connections.filter(
@@ -26,17 +23,17 @@ export function filterCatalogSchemas(catalog: Catalog, scope: string[], schemas?
   return {
     ...catalog,
     connections: catalog.connections.map((c) =>
-      c.connectionName === connectionName ? { ...c, schemas: c.schemas.filter((s) => schemas.includes(s.name)) } : c,
+      c.connectionName === connectionName ? { ...c, schemas: c.schemas.filter((s) => s.name !== null && schemas.includes(s.name)) } : c,
     ),
   };
 }
 
 export interface FoundTable {
   conn: ConnectionCatalog;
-  table: TableInfo;
+  table: SchemaTable;
 }
 
-export function findTable(catalog: Catalog, connection: string, schema: string, table: string): FoundTable | null {
+export function findTable(catalog: Catalog, connection: string, schema: string | null, table: string): FoundTable | null {
   const conn = catalogIndex(catalog).byName.get(connection);
   if (!conn) return null;
   const t = findTableIn(conn, schema, table);
@@ -50,15 +47,14 @@ export function catalogConnectionNameResolver(catalog: Catalog): (id: string) =>
 
 export async function connectionNameResolver(catalog: Catalog): Promise<(id: string) => string> {
   const { nameById } = catalogIndex(catalog);
-  const allById = new Map((await listConnections()).map((c) => [c.id, c.name]));
-  return (id) => nameById.get(id) ?? allById.get(id) ?? id;
+  const outside = [...new Set(catalog.virtualFks.flatMap((v) => [v.fromConnection, v.toConnection]))].filter((id) => !nameById.has(id));
+  const outsideById = new Map((await getConnections(outside)).filter(isPresent).map((c) => [c.id, c.name]));
+  return (id) => nameById.get(id) ?? outsideById.get(id) ?? id;
 }
 
 export function* scopedTables(catalog: Catalog, scope?: string[]): Generator<FoundTable> {
   for (const conn of catalog.connections) {
     if (!inScope(conn.connectionName, scope) || conn.error) continue;
-    for (const schema of conn.schemas) {
-      for (const table of schema.tables) yield { conn, table };
-    }
+    for (const table of schemaTables(conn)) yield { conn, table };
   }
 }

@@ -8,6 +8,7 @@ import { request } from "@/lib/request";
 import type { DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import {
   autocompleteSuggestSql,
+  valueLookupSql,
   DEFAULT_AUTOCOMPLETE_LIMIT,
   missingVariables,
   optionLookupSql,
@@ -110,7 +111,7 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
   return (
     <Input
       type={type}
-      className={cn("field-sizing-content min-w-24 max-w-64 px-2 rounded-md", CONTROL_BASE, className)}
+      className={cn("field-sizing-content min-w-24 max-w-64 px-2.5", CONTROL_BASE, className)}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -122,7 +123,6 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
 export interface VariableValueControlProps {
   variable: DashboardVariable;
   onChange(patch: Partial<DashboardVariable>): void;
-  onAutofill?(patch: Partial<DashboardVariable>): void;
   className?: string;
   dashboardId?: string | null | undefined;
   variables?: DashboardVariable[];
@@ -131,7 +131,6 @@ export interface VariableValueControlProps {
 export function VariableValueControl({
   variable,
   onChange,
-  onAutofill = onChange,
   className = "",
   dashboardId = null,
   variables = [],
@@ -166,7 +165,6 @@ export function VariableValueControl({
       parents={optionParents(variable, variables)}
       dashboardId={dashboardId}
       onChange={onChange}
-      onAutofill={onAutofill}
       className={className}
     />
   );
@@ -196,27 +194,31 @@ function OptionListControl({ variable, options, onChange, className, loading = f
   return (
     <SearchableSelect
       items={options}
-      value={options.find((o) => o.value === variable.value) ?? null}
+      value={knownOption(options, variable.value)}
       onChange={(o) => onChange({ value: o?.value ?? "" })}
       className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
       loading={loading}
       {...(placeholder && { placeholder })}
-      showClear={!!variable.allowEmpty}
+      showClear
     />
   );
 }
 
+function knownOption(options: VariableOption[], value: string): VariableOption | null {
+  if (!value) return null;
+  return options.find((o) => o.value === value) ?? { value, label: value };
+}
+
 function selectionSummary(chosen: VariableOption[], loading: boolean | undefined): string {
-  if (loading) return "loading…";
   const [first] = chosen;
-  if (!first) return "Any";
+  if (!first) return loading ? "loading…" : "Any";
   if (chosen.length === 1) return first.label;
   return `${first.label} +${chosen.length - 1}`;
 }
 
-function optionsPlaceholder(parents: DashboardVariable[], failed: boolean): string {
-  const [missing] = missingVariables(parents);
-  if (missing) return `choose ${missing.label || missing.name} first`;
+function optionsPlaceholder(missing: DashboardVariable[], failed: boolean): string {
+  const [first] = missing;
+  if (first) return `select ${first.label || first.name} first`;
   return failed ? "query failed" : "— select —";
 }
 
@@ -243,7 +245,7 @@ function MultiValueSelect({ options, selected: committed, onChange: commit, load
       setDraft(null);
     }
   };
-  const chosen = options.filter((o) => selected.includes(o.value));
+  const chosen = selected.flatMap((value) => knownOption(options, value) ?? []);
   const summary = selectionSummary(chosen, loading);
 
   function toggle(value: string) {
@@ -306,6 +308,8 @@ interface AutocompleteSearch {
 }
 
 function autocompleteDraftSql(variable: AutocompleteVariable, parents: DashboardVariable[], { q, value }: AutocompleteSearch): string {
+  const lookup = value === undefined ? null : valueLookupSql(variable.sql, value, variable.dialect, parents);
+  if (lookup) return lookup;
   if (value === undefined || !variable.valueField || variable.dialect === "mongo") {
     return autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents);
   }
@@ -357,7 +361,8 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
     variable.target,
     variableValues(parents),
   ];
-  const runnable = variable.connections.length > 0 && !!variable.sql.trim() && missingVariables(parents).length === 0;
+  const runnable =
+    variable.connections.length > 0 && !!variable.sql.trim() && missingVariables(variable.sql, parents, variable.dialect).length === 0;
   const { data: options = [], isFetching } = useQuery<VariableOption[]>({
     queryKey: [...queryKeyBase, debouncedSearch],
     queryFn: ({ signal }) => fetchAutocompleteOptions(variable, parents, dashboardId, { q: debouncedSearch }, signal),
@@ -418,11 +423,11 @@ interface QueryBackedSelectProps {
   parents: DashboardVariable[];
   dashboardId: string | null;
   onChange(patch: Partial<DashboardVariable>): void;
-  onAutofill(patch: Partial<DashboardVariable>): void;
   className: string;
 }
 
-function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, onAutofill, className }: QueryBackedSelectProps) {
+function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
+  const missing = missingVariables(source.sql, parents, source.dialect);
   const {
     data: options = [],
     isLoading,
@@ -454,15 +459,9 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, o
               { signal },
             )
             .then((r) => optionsFromResult(r, source.valueField, source.labelField)),
-    enabled: source.connections.length > 0 && !!source.sql.trim() && missingVariables(parents).length === 0,
+    enabled: source.connections.length > 0 && !!source.sql.trim() && missing.length === 0,
     staleTime: 5 * 60_000,
   });
-
-  const emptyRequiredSelect = variable.type === "select" && !variable.allowEmpty && !variable.value;
-  useEffect(() => {
-    const firstOption = options[0];
-    if (emptyRequiredSelect && firstOption) onAutofill({ value: firstOption.value });
-  }, [options.map((o) => o.value).join(" "), emptyRequiredSelect]);
 
   return (
     <OptionListControl
@@ -471,7 +470,7 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, o
       onChange={onChange}
       className={className}
       loading={isLoading}
-      placeholder={optionsPlaceholder(parents, !!error)}
+      placeholder={optionsPlaceholder(missing, !!error)}
     />
   );
 }

@@ -48,19 +48,6 @@ export function createParams<Shape extends z.ZodRawShape>(shape: Shape): ParamsP
   );
 }
 
-export function handler<Ctx = RouteContext>(
-  fn: (req: Request, ctx: Ctx) => Promise<unknown>,
-): (req: Request, ctx: Ctx) => Promise<NextResponse> {
-  return async (req, ctx) => {
-    try {
-      const result = await fn(req, ctx);
-      return result instanceof NextResponse ? result : NextResponse.json(result);
-    } catch (e) {
-      return fail(e);
-    }
-  };
-}
-
 type AnyParser = RequestParser<unknown> | ParamsParser<unknown>;
 
 type UnwrapParser<P> =
@@ -68,17 +55,20 @@ type UnwrapParser<P> =
 
 type UnwrapParsers<Parsers extends AnyParser[]> = { [K in keyof Parsers]: UnwrapParser<Parsers[K]> };
 
-export namespace handler {
-  export function schema<Parsers extends AnyParser[]>(
-    ...parsersAndFn: [...parsers: Parsers, fn: (req: Request, ...data: UnwrapParsers<Parsers>) => Promise<unknown>]
-  ): (req: Request, ctx: RouteContext) => Promise<NextResponse> {
-    const fn = parsersAndFn.at(-1) as (req: Request, ...data: unknown[]) => Promise<unknown>;
-    const parsers = parsersAndFn.slice(0, -1) as AnyParser[];
-    return handler(async (req: Request, ctx: RouteContext) => {
+export function handler<Parsers extends AnyParser[]>(
+  ...parsersAndFn: [...parsers: Parsers, fn: (req: Request, ...data: UnwrapParsers<Parsers>) => Promise<unknown>]
+): (req: Request, ctx: RouteContext) => Promise<Response> {
+  const fn = parsersAndFn.at(-1) as (req: Request, ...data: unknown[]) => Promise<unknown>;
+  const parsers = parsersAndFn.slice(0, -1) as AnyParser[];
+  return async (req, ctx) => {
+    try {
       const data = await Promise.all(parsers.map((parser) => (isParamsParser(parser) ? parser(ctx) : parser(req))));
-      return fn(req, ...data);
-    });
-  }
+      const result = await fn(req, ...data);
+      return result instanceof Response ? result : NextResponse.json(result);
+    } catch (e) {
+      return fail(e);
+    }
+  };
 }
 
 export function abort(data: unknown, status: number): never {
@@ -105,7 +95,13 @@ export namespace abort {
   export function conflict(data: unknown = "Conflict"): never {
     return abort(errorBody(data), 409);
   }
+  export function unprocessable(data: unknown = "Unprocessable"): never {
+    return abort(errorBody(data), 422);
+  }
   export function closed(message?: string): never {
     return abort(errorBody(message ?? "Operation cancelled by client"), 499);
+  }
+  export function assert<T>(value: T, data: unknown = "Not found"): asserts value is NonNullable<T> {
+    if (value === null || value === undefined) notFound(data);
   }
 }

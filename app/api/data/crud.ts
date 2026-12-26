@@ -1,6 +1,6 @@
 import type { PagedRows } from "@/lib/types/route";
 import type { RowCountResponse } from "@/lib/types/route";
-import { type ConnectionConfig, type DbEngine, type FkLabels, type TableInfo, type RowListResponse } from "@/lib/types";
+import type { ConnectionConfig, FkLabels, SchemaTable, TableInfo, RowListResponse } from "@/lib/types";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
@@ -10,7 +10,7 @@ import { EXPORT_BATCH_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
 import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
-import { NEVER_ABORTED } from "@/lib/timeout";
+import { NEVER_ABORTED } from "@/lib/promise";
 import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
 import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
@@ -20,13 +20,14 @@ import { publishRowEvent } from "@/lib/live-broadcast";
 import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
+import { findSchemaIn } from "@/lib/introspect/catalog-index";
 import { guessDisplayColumn } from "@/lib/introspect/heuristics";
 import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
 import { Table, Column } from "@/lib/data/table";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { nextDay } from "@/lib/date";
-import { getPath } from "@/lib/utils";
+import { getPath, qualifiedName } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
 import { parseCsvLine } from "@/lib/csv";
 import { logger } from "@/lib/logger";
@@ -37,10 +38,6 @@ interface ValueRow {
 
 interface UnknownValueRow {
   value: unknown;
-}
-
-export function quoteIdent(name: string): string {
-  return `"${name.replaceAll('"', '""')}"`;
 }
 
 export type Filter = FilterCondition;
@@ -59,7 +56,7 @@ export interface UpdateRowOptions extends WriteOptions {
 
 export interface ListParams {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   page: number;
   pageSize: number;
@@ -76,7 +73,7 @@ export type RowShape = "rows" | "documents";
 
 async function searchClauseFor(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   term: string,
   values: unknown[],
   dialect: Dialect,
@@ -86,31 +83,21 @@ async function searchClauseFor(
   return buildMatchClause(target, term, values, dialect);
 }
 
-async function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string, tableName: string): Promise<Table> {
+async function createTable(conn: ConnectionConfig, raw: TableInfo, schema: string | null, tableName: string): Promise<Table> {
   const overrides = await getColumnOverrides(conn.id, schema, tableName);
-  return new Table(promoteColumns(raw, overrides), getDriver(conn.engine).dialect);
+  return new Table({ ...promoteColumns(raw, overrides), schema }, getDriver(conn.engine).dialect);
 }
 
-function stripHistoryDbPrefix(engine: DbEngine, schema: string): string {
-  return engine === "postgres" ? schema.slice(schema.indexOf(".") + 1) : schema;
-}
-
-function historySchema(conn: ConnectionConfig, table: Table): string {
-  return conn.engine === "postgres" ? `${conn.database}.${table.schema}` : table.schema;
-}
-
-export async function resolveTable(connectionName: string, schema: string | undefined, table: string) {
+export async function resolveTable(connectionName: string, schema: string | null, table: string) {
   const conn = await getConnection(connectionName);
   if (!conn) throw new CrudError(`Unknown connection: ${connectionName}`, 404);
   if (conn.disabled) throw new CrudError(`Connection "${connectionName}" is disabled`, 403);
   const catalog = await getConnectionCatalog(conn);
   if (catalog.error) throw new CrudError(`Connection error: ${catalog.error}`, 502);
-  const requestedSchema = schema ? stripHistoryDbPrefix(conn.engine, schema) : schema;
-  const targetSchema = requestedSchema || getDriver(conn.engine).defaultSchema(conn);
-  const sch = catalog.schemas.find((s) => s.name === targetSchema);
+  const sch = findSchemaIn(catalog, schema);
   const tbl = sch?.tables.find((t) => t.name === table);
-  if (!tbl) throw new CrudError(`Unknown table: ${targetSchema}.${table}`, 404);
-  return { conn, table: await createTable(conn, tbl, targetSchema, table) };
+  if (!sch || !tbl) throw new CrudError(`Unknown table: ${qualifiedName(schema, table)}`, 404);
+  return { conn, table: await createTable(conn, tbl, sch.name, table) };
 }
 
 function assertColumn(table: TableInfo, column: string): void {
@@ -119,7 +106,7 @@ function assertColumn(table: TableInfo, column: string): void {
   }
 }
 
-export async function displayColumnFor(conn: ConnectionConfig, table: TableInfo): Promise<string | null> {
+export async function displayColumnFor(conn: ConnectionConfig, table: SchemaTable): Promise<string | null> {
   const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
     return override.displayColumn;
@@ -127,7 +114,7 @@ export async function displayColumnFor(conn: ConnectionConfig, table: TableInfo)
   return guessDisplayColumn(table);
 }
 
-export async function primaryKeyColumnsFor(conn: ConnectionConfig, table: TableInfo): Promise<string[]> {
+export async function primaryKeyColumnsFor(conn: ConnectionConfig, table: SchemaTable): Promise<string[]> {
   if (table.primaryKey.length > 0) return table.primaryKey;
   const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   return override?.primaryKey ?? [];
@@ -146,7 +133,7 @@ interface DefaultSort {
   dir: "asc" | "desc";
 }
 
-async function defaultSortFor(conn: ConnectionConfig, table: TableInfo): Promise<DefaultSort | null> {
+async function defaultSortFor(conn: ConnectionConfig, table: SchemaTable): Promise<DefaultSort | null> {
   const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
   if (override?.defaultSort && table.columns.some((c) => c.name === override.defaultSort)) {
     return { column: override.defaultSort, dir: override.defaultSortDir ?? "asc" };
@@ -183,7 +170,7 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
   const client = await getClient(conn, "read", timezone, { signal });
 
   try {
-    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, table.name);
     const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
@@ -262,7 +249,7 @@ export interface GroupedDateRange {
 
 export interface GroupedListParams {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   groupBy: string;
   groupKind: "value" | "day";
@@ -313,7 +300,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
   try {
     assertColumn(table, params.groupBy);
-    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, table.name);
     const jsonDocCols = jsonDocumentColumns(table, jsonCols);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
@@ -469,7 +456,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
 export interface ExportSpec {
   connection: string;
-  schema: string | undefined;
+  schema: string | null;
   table: string;
   format: "csv" | "json";
   rowLimit?: number;
@@ -497,7 +484,7 @@ export async function runExport(
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
 
   try {
-    const { tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, table.name);
+    const { tag: tagCols } = await widgetOverrideColumns(conn, table.schema, table.name);
     const { clause: filterClause, values: filterValues } = buildFilterClause(
       table,
       spec.filters ?? [],
@@ -578,11 +565,11 @@ export async function runExport(
 
 export async function listLinkedRows(
   connection: string,
-  junctionSchema: string | undefined,
+  junctionSchema: string | null,
   junctionTable: string,
   selfFkColumn: string,
   otherFkColumn: string,
-  otherSchema: string | undefined,
+  otherSchema: string | null,
   otherTableName: string,
   selfValue: unknown,
   { signal }: QueryOptions,
@@ -595,10 +582,10 @@ export async function listLinkedRows(
   assertColumn(junction, otherFkColumn);
 
   const catalog = await getConnectionCatalog(conn);
-  const resolvedOtherSchema = otherSchema || getDriver(conn.engine).defaultSchema(conn);
-  const rawOtherTable = catalog.schemas.find((s) => s.name === resolvedOtherSchema)?.tables.find((t) => t.name === otherTableName);
-  if (!rawOtherTable) throw new CrudError("Unknown target table", 404);
-  const otherTable = await createTable(conn, rawOtherTable, resolvedOtherSchema, otherTableName);
+  const otherSchemaCatalog = findSchemaIn(catalog, otherSchema);
+  const rawOtherTable = otherSchemaCatalog?.tables.find((t) => t.name === otherTableName);
+  if (!otherSchemaCatalog || !rawOtherTable) throw new CrudError("Unknown target table", 404);
+  const otherTable = await createTable(conn, rawOtherTable, otherSchemaCatalog.name, otherTableName);
   const otherPk = effectiveKey(otherTable)[0];
   if (!otherPk) throw new CrudError("Target table has no primary key or unique constraint", 400);
   const display = (await displayColumnFor(conn, otherTable)) ?? otherPk;
@@ -607,7 +594,7 @@ export async function listLinkedRows(
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
   try {
     const fqJunction = dialect.tableRef(conn.name, junction.schema, junctionTable);
-    const fqOther = dialect.tableRef(conn.name, resolvedOtherSchema, otherTableName);
+    const fqOther = dialect.tableRef(conn.name, otherSchemaCatalog.name, otherTableName);
 
     const selectDisplay = otherTable.column(display).toText("o");
     const selectOtherPk = otherTable.column(otherPk).toText("o");
@@ -655,13 +642,13 @@ interface LabelConstant {
 interface LabelJob {
   displayColumn: string;
   targetConn: ConnectionConfig;
-  schema: string;
+  schema: string | null;
   table: string;
   pairs: FkColumnPair[];
   constants: LabelConstant[];
 }
 
-async function labelJobsFor(conn: ConnectionConfig, table: TableInfo): Promise<LabelJob[]> {
+async function labelJobsFor(conn: ConnectionConfig, table: SchemaTable): Promise<LabelJob[]> {
   const jobs: LabelJob[] = [];
 
   for (const fk of table.foreignKeys) {
@@ -695,7 +682,7 @@ async function labelJobsFor(conn: ConnectionConfig, table: TableInfo): Promise<L
   return jobs;
 }
 
-async function labelInputColumns(conn: ConnectionConfig, table: TableInfo): Promise<string[]> {
+async function labelInputColumns(conn: ConnectionConfig, table: SchemaTable): Promise<string[]> {
   return (await labelJobsFor(conn, table)).flatMap((job) => [
     ...job.pairs.map((p) => p.from),
     ...job.constants.filter((c) => c.side === "source").map((c) => c.toColumn),
@@ -704,7 +691,7 @@ async function labelInputColumns(conn: ConnectionConfig, table: TableInfo): Prom
 
 export async function fetchFkLabels(
   conn: ConnectionConfig,
-  table: TableInfo,
+  table: SchemaTable,
   rows: Record<string, unknown>[],
   { signal }: QueryOptions,
 ): Promise<FkLabels> {
@@ -756,9 +743,12 @@ export async function fetchFkLabels(
         if (tuples.length === 0) return;
 
         const targetCatalog = await getConnectionCatalog(job.targetConn);
-        const rawTargetTable = targetCatalog.schemas.find((s) => s.name === job.schema)?.tables.find((t) => t.name === job.table);
+        const rawTargetTable = findSchemaIn(targetCatalog, job.schema)?.tables.find((t) => t.name === job.table);
         if (!rawTargetTable) return;
-        const targetTable = promoteColumns(rawTargetTable, await getColumnOverrides(job.targetConn.id, job.schema, job.table));
+        const targetTable = {
+          ...promoteColumns(rawTargetTable, await getColumnOverrides(job.targetConn.id, job.schema, job.table)),
+          schema: job.schema,
+        };
         for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
         for (const c of job.constants) {
           if (c.side === "source") {
@@ -873,7 +863,7 @@ function lookupWhere(table: Table, key: Record<string, unknown>, values: unknown
 
 export async function getRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   pk: Record<string, unknown>,
   { signal }: QueryOptions,
@@ -895,7 +885,7 @@ export async function getRow(
     if (res.rows.length === 0) throw new CrudError("Row not found", 404);
     const row = res.rows[0];
     if (!row) return { row: undefined, fkLabels: {} };
-    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+    const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, tableName);
     normalizeTagColumns([row], tagCols);
     normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     const fkLabels = await fetchFkLabels(conn, table, [row], { signal });
@@ -912,7 +902,7 @@ interface IdLabelOption {
 
 export async function referenceOptions(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   refColumn: string,
   search: string,
@@ -963,7 +953,7 @@ export interface ColumnSuggestionsOptions extends QueryOptions {
 
 export async function columnSuggestions(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   column: string,
   search: string,
@@ -1038,8 +1028,8 @@ interface WidgetOverrideColumns {
   tag: Set<string>;
 }
 
-async function widgetOverrideColumns(connectionId: string, schema: string, tableName: string): Promise<WidgetOverrideColumns> {
-  const overrides = await getColumnOverrides(connectionId, schema, tableName);
+async function widgetOverrideColumns(conn: ConnectionConfig, schema: string | null, tableName: string): Promise<WidgetOverrideColumns> {
+  const overrides = await getColumnOverrides(conn.id, schema, tableName);
   const json = new Set<string>();
   const tag = new Set<string>();
   for (const o of overrides) {
@@ -1099,7 +1089,7 @@ function pkFromRow(table: Table, row: Record<string, unknown>): Record<string, u
 
 export async function createRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   data: Record<string, unknown>,
   { signal, actor }: WriteOptions,
@@ -1115,7 +1105,7 @@ export async function createRow(
   const dialect = getDialect(conn.engine);
   const cols = writableColumns(table, data);
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
-  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const placeholders = cols.map((_, i) => dialect.placeholder(i + 1));
@@ -1133,7 +1123,7 @@ export async function createRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "create",
-      sql: `INSERT INTO ${table.schema}.${tableName}`,
+      sql: `INSERT INTO ${qualifiedName(table.schema, tableName)}`,
       connections: [conn.id],
       rowCount: 1,
     });
@@ -1159,7 +1149,7 @@ export async function createRow(
     }
     await history.save({
       connectionId: conn.id,
-      schema: historySchema(conn, table),
+      schema: table.schema,
       table: tableName,
       pk: pkFromRow(table, row),
       action: "create",
@@ -1192,7 +1182,7 @@ function assertImportColumns(table: TableInfo, targetColumns: string[]): void {
 
 export async function importRows(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   records: AsyncIterable<ImportRecord>,
   targetColumns: string[],
@@ -1213,7 +1203,7 @@ export async function importRows(
   const columnSql = targetColumns.map((c) => table.column(c)).join(", ");
   const batchSize = Math.max(1, Math.min(IMPORT_BATCH_SIZE, Math.floor(MAX_BIND_PARAMS / targetColumns.length)));
 
-  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const client = await getClient(conn, "write", await requestTimezone(), { signal });
   const tally = new ImportTally();
@@ -1282,7 +1272,7 @@ export async function importRows(
       logAudit({
         ...(actor !== undefined && { actor }),
         action: "import",
-        sql: `INSERT INTO ${table.schema}.${tableName} (bulk, ${tally.inserted} rows)`,
+        sql: `INSERT INTO ${qualifiedName(table.schema, tableName)} (bulk, ${tally.inserted} rows)`,
         connections: [conn.id],
         rowCount: tally.inserted,
       });
@@ -1293,7 +1283,7 @@ export async function importRows(
 
 export async function updateRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   pk: Record<string, unknown>,
   data: Record<string, unknown>,
@@ -1311,7 +1301,7 @@ export async function updateRow(
   const key = effectiveKey(table);
   const cols = writableColumns(table, data).filter((c) => !key.includes(c));
   if (cols.length === 0) throw new CrudError("No writable columns in payload");
-  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn.id, table.schema, tableName);
+  const { json: jsonCols, tag: tagCols } = await widgetOverrideColumns(conn, table.schema, tableName);
   const stringifyCols = new Set([...jsonCols, ...tagCols]);
   const values: unknown[] = cols.map((c) => coerceValue(table, c, data[c], stringifyCols));
   const sets = cols.map((c, i) => `${table.column(c)} = ${dialect.placeholder(i + 1)}`);
@@ -1368,13 +1358,13 @@ export async function updateRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "update",
-      sql: `UPDATE ${table.schema}.${tableName}`,
+      sql: `UPDATE ${qualifiedName(table.schema, tableName)}`,
       connections: [conn.id],
       rowCount: 1,
     });
     await history.save({
       connectionId: conn.id,
-      schema: historySchema(conn, table),
+      schema: table.schema,
       table: tableName,
       pk,
       action: "update",
@@ -1400,7 +1390,7 @@ export async function updateRow(
 
 export async function deleteRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   pk: Record<string, unknown>,
   { signal, actor }: WriteOptions,
@@ -1435,13 +1425,13 @@ export async function deleteRow(
     logAudit({
       ...(actor !== undefined && { actor }),
       action: "delete",
-      sql: `DELETE FROM ${table.schema}.${tableName}`,
+      sql: `DELETE FROM ${qualifiedName(table.schema, tableName)}`,
       connections: [conn.id],
       rowCount: res.rowCount,
     });
     await history.save({
       connectionId: conn.id,
-      schema: historySchema(conn, table),
+      schema: table.schema,
       table: tableName,
       pk,
       action: "delete",
@@ -1466,7 +1456,7 @@ export async function deleteRow(
 
 async function rowExists(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   pk: Record<string, unknown>,
   signal: AbortSignal,
@@ -1493,31 +1483,31 @@ export async function restoreRowRevision(revisionId: string, { signal, actor }: 
 
 export async function listHistoryForTable(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   limit: number | undefined,
   { signal }: QueryOptions,
 ): Promise<HistoryRow[]> {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  const query: HistoryListQuery = { connectionId: conn.id, schema: historySchema(conn, table), table: tableName };
+  const query: HistoryListQuery = { connectionId: conn.id, schema: table.schema, table: tableName };
   if (limit !== undefined) query.limit = limit;
   return history.list(query, signal);
 }
 
 export async function listHistoryForRow(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   pk: Record<string, unknown>,
   { signal }: QueryOptions,
 ): Promise<HistoryRow[]> {
   const { conn, table } = await resolveTable(connection, schema, tableName);
-  return history.revisions({ connectionId: conn.id, schema: historySchema(conn, table), table: tableName, pk }, signal);
+  return history.revisions({ connectionId: conn.id, schema: table.schema, table: tableName, pk }, signal);
 }
 
 export async function distinctColumnValues(
   connection: string,
-  schema: string | undefined,
+  schema: string | null,
   tableName: string,
   columnName: string,
   search: string,

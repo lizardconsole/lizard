@@ -5,6 +5,7 @@ import {
   missingVariables,
   optionLookupSql,
   optionParents,
+  valueLookupSql,
   substituteVariables,
   usedVariables,
   variablesProblem,
@@ -12,6 +13,56 @@ import {
   withVariableValues,
 } from "@/lib/dashboard-variables";
 import type { DashboardVariable } from "@/lib/types";
+
+describe("substituteVariables templates", () => {
+  const vars: DashboardVariable[] = [
+    { name: "q", label: "Search", type: "text", value: "O'Neil" },
+    { name: "region", label: "Region", type: "multiselect", source: { kind: "static", options: [] }, values: ["eu", "us"] },
+    { name: "unset", label: "Unset", type: "text", value: "" },
+    { name: "datetime", label: "Date range", type: "daterange", from: "2026-01-01", to: "2026-01-31", includeTime: true },
+  ];
+
+  it("inserts values as they are, so they can be identifiers too", () => {
+    const table: DashboardVariable = { name: "table", label: "Table", type: "text", value: "orders" };
+    expect(substituteVariables("SELECT * FROM ${table} WHERE name = '${q}'", [...vars, table])).toBe(
+      "SELECT * FROM orders WHERE name = 'O'Neil'",
+    );
+    expect(substituteVariables("WHERE r IN (${region})", vars)).toBe("WHERE r IN (eu,us)");
+  });
+
+  it("pipes values through Liquid filters", () => {
+    expect(substituteVariables("SELECT ${q | downcase | quote}", vars)).toBe("SELECT 'o''neil'");
+    expect(substituteVariables("SELECT '${unset | default: 'all'}'", vars)).toBe("SELECT 'all'");
+  });
+
+  it("quotes literals and lists with quote, leaving numbers bare", () => {
+    expect(substituteVariables("WHERE r IN (${region | quote})", vars)).toBe("WHERE r IN ('eu', 'us')");
+    expect(substituteVariables("WHERE n = ${q | quote}", vars)).toBe("WHERE n = 'O''Neil'");
+    expect(substituteVariables("WHERE n = ${q | quote}", vars, "mysql")).toBe("WHERE n = 'O''Neil'");
+  });
+
+  it("quotes identifiers with ident", () => {
+    expect(substituteVariables("SELECT ${q | ident}", vars)).toBe(`SELECT "O'Neil"`);
+    expect(substituteVariables("SELECT ${q | ident}", vars, "mysql")).toBe("SELECT `O'Neil`");
+  });
+
+  it("reads date range bounds with .from and .to", () => {
+    expect(substituteVariables("'${datetime.from}' AND '${datetime.to}'", vars)).toBe("'2026-01-01 00:00:00' AND '2026-01-31 23:59:59'");
+  });
+
+  it("treats [[ ]] and {% if %} the same, including piped variables", () => {
+    expect(substituteVariables("SELECT 1 [[ WHERE a = '${unset | upcase}' ]]", vars)).toBe("SELECT 1 ");
+    expect(substituteVariables("SELECT 1 [[ WHERE a = ${q | upcase | quote} ]]", vars)).toBe("SELECT 1  WHERE a = 'O''NEIL' ");
+    expect(substituteVariables("SELECT 1 {% if unset %} WHERE x {% endif %}", vars)).toBe("SELECT 1 ");
+  });
+
+  it("refuses to read files, reach prototypes or use unknown variables and filters", () => {
+    expect(() => substituteVariables("{% include '/etc/passwd' %}", vars)).toThrow();
+    expect(() => substituteVariables("${q.constructor}", vars)).toThrow();
+    expect(() => substituteVariables("${nope}", vars)).toThrow(/nope/);
+    expect(() => substituteVariables("${q | nofilter}", vars)).toThrow(/nofilter/);
+  });
+});
 
 describe("substituteVariables for native MongoDB", () => {
   const statuses: DashboardVariable = {
@@ -22,19 +73,19 @@ describe("substituteVariables for native MongoDB", () => {
     values: ["paid", 'say "hi"'],
   };
 
-  it("escapes text values for JavaScript strings instead of SQL", () => {
+  it("quotes text values as JavaScript strings instead of SQL", () => {
     const vars: DashboardVariable[] = [{ name: "name", label: "Name", type: "text", value: `O'Brien "\\x"` }];
-    expect(substituteVariables('db.u.find({ name: "${name}" })', vars, "mongo")).toBe('db.u.find({ name: "O\\\'Brien \\"\\\\x\\"" })');
+    expect(substituteVariables("db.u.find({ name: ${name | quote} })", vars, "mongo")).toBe('db.u.find({ name: "O\'Brien \\"\\\\x\\"" })');
   });
 
-  it("renders multi-select values as a JSON list", () => {
-    expect(substituteVariables("db.o.find({ status: { $in: [${statuses}] } })", [statuses], "mongo")).toBe(
+  it("renders multi-select values as a JSON list with quote", () => {
+    expect(substituteVariables("db.o.find({ status: { $in: [${statuses | quote}] } })", [statuses], "mongo")).toBe(
       'db.o.find({ status: { $in: ["paid", "say \\"hi\\""] } })',
     );
   });
 
   it("drops an optional block when its variable is empty or All, and keeps it otherwise", () => {
-    const script = "db.o.find({ paid: true, [[ status: { $in: [${statuses}] } ]] })";
+    const script = "db.o.find({ paid: true, [[ status: { $in: [${statuses | quote}] } ]] })";
     expect(substituteVariables(script, [statuses], "mongo")).toBe('db.o.find({ paid: true,  status: { $in: ["paid", "say \\"hi\\""] }  })');
     expect(substituteVariables(script, [{ ...statuses, values: [] }], "mongo")).toBe("db.o.find({ paid: true,  })");
   });
@@ -45,9 +96,11 @@ describe("substituteVariables for native MongoDB", () => {
     expect(autocompleteSuggestSql(script, "ada", "mongo")).toBe('db.c.find({  name: { $regex: "ada", $options: "i" }  })');
   });
 
-  it("does not end a block at ]] inside a backslash-escaped string", () => {
+  it("handles strings with backslash-escaped quotes through {% if %}", () => {
     const vars: DashboardVariable[] = [{ name: "t", label: "T", type: "text", value: "x" }];
-    expect(substituteVariables('db.o.find({ [[ a: "\\"]]", b: "${t}" ]] })', vars, "mongo")).toBe('db.o.find({  a: "\\"]]", b: "x"  })');
+    expect(substituteVariables('db.o.find({ {% if t %} a: "\\"]]", b: "${t}" {% endif %} })', vars, "mongo")).toBe(
+      'db.o.find({  a: "\\"]]", b: "x"  })',
+    );
   });
 
   it("leaves nested arrays without variables untouched", () => {
@@ -100,9 +153,9 @@ describe("variable values sent by viewers", () => {
     expect(applied).toEqual(definitions);
   });
 
-  it("escapes date-range values like any other string", () => {
+  it("quotes date-range values like any other string", () => {
     const sql = substituteVariables(
-      "SELECT * FROM t WHERE at >= '${period.from}'",
+      "SELECT * FROM t WHERE at >= ${period.from | quote}",
       withVariableValues(definitions, { period: { from: "x' OR '1'='1", to: "now" } }),
     );
     expect(sql).toBe("SELECT * FROM t WHERE at >= 'x'' OR ''1''=''1'");
@@ -129,7 +182,6 @@ describe("required, dependent and number variables", () => {
       dialect: "postgres",
     },
     value: "Paris",
-    allowEmpty: true,
   };
   const limit: DashboardVariable = { name: "limit", label: "Limit", type: "number", value: "10" };
 
@@ -140,12 +192,22 @@ describe("required, dependent and number variables", () => {
       type: "select",
       source: { kind: "query", target: "single", connections: ["shop"], sql, dialect: "postgres" },
       value: "",
-      allowEmpty: true,
     };
   }
 
   it("accepts a valid chain of dependent variables", () => {
     expect(variablesProblem([country, city, limit])).toBeNull();
+  });
+
+  it("rejects a static option with no value", () => {
+    const status: DashboardVariable = {
+      name: "status",
+      label: "Status",
+      type: "select",
+      source: { kind: "static", options: [{ label: "None", value: "" }] },
+      value: "",
+    };
+    expect(variablesProblem([status])).toMatch(/option with no value/);
   });
 
   it("rejects duplicate and built-in names", () => {
@@ -169,10 +231,22 @@ describe("required, dependent and number variables", () => {
     expect(usedVariables("SELECT 1 LIMIT ${limit}", [country, city, limit]).map((v) => v.name)).toEqual(["limit"]);
   });
 
-  it("treats only single selects as required, unless empty is allowed", () => {
-    expect(missingVariables([country, city]).map((v) => v.name)).toEqual(["country"]);
-    expect(missingVariables([{ ...limit, value: "" }])).toEqual([]);
-    expect(missingVariables([{ name: "c", label: "C", type: "multiselect", source: country.source, values: [] }])).toEqual([]);
+  it("requires a variable only where a query uses it outside [[ ]] or {% if %}", () => {
+    const empty = { ...limit, value: "" };
+    expect(missingVariables("SELECT 1 LIMIT ${limit}", [empty]).map((v) => v.name)).toEqual(["limit"]);
+    expect(missingVariables("SELECT 1 [[ LIMIT ${limit} ]]", [empty])).toEqual([]);
+    expect(missingVariables("SELECT 1 {% if limit %} LIMIT ${limit} {% endif %}", [empty])).toEqual([]);
+    expect(missingVariables("SELECT 1 LIMIT ${limit | default: 10}", [limit])).toEqual([]);
+  });
+
+  it("lists every missing variable, even after an unknown one", () => {
+    const empty = [
+      { ...country, value: "" },
+      { ...limit, value: "" },
+    ];
+    const sql = "SELECT ${q} FROM t WHERE c = ${country} LIMIT ${limit}";
+    expect(missingVariables(sql, empty).map((v) => v.name)).toEqual(["country", "limit"]);
+    expect(() => substituteVariables(sql, empty)).toThrow("first");
   });
 
   it("links option queries to the variables they reference", () => {
@@ -180,9 +254,10 @@ describe("required, dependent and number variables", () => {
     expect([...dependentVariableNames("country", [country, city, limit])]).toEqual(["city"]);
   });
 
-  it("puts numbers into SQL unquoted, and NULL when not a number", () => {
+  it("puts numbers into SQL unquoted, and treats a non-number as not set", () => {
     expect(substituteVariables("LIMIT ${limit}", [limit])).toBe("LIMIT 10");
-    expect(substituteVariables("LIMIT ${limit}", [{ ...limit, value: "1; drop" }])).toBe("LIMIT NULL");
+    expect(() => substituteVariables("LIMIT ${limit}", [{ ...limit, value: "1; drop" }])).toThrow("Select Limit first.");
+    expect(substituteVariables("x [[ LIMIT ${limit} ]]", [{ ...limit, value: "1; drop" }])).toBe("x ");
     expect(substituteVariables("x [[ LIMIT ${limit} ]]", [{ ...limit, value: "" }])).toBe("x ");
   });
 
@@ -193,6 +268,13 @@ describe("required, dependent and number variables", () => {
     expect(optionLookupSql("SELECT id FROM t", "id", "1", "mysql")).toBe(
       "SELECT * FROM (SELECT id FROM t) AS option_lookup WHERE CAST(`id` AS CHAR) = '1'",
     );
+  });
+
+  it("looks up the selected value through ${value} with the search clause dropped", () => {
+    const sql = "SELECT id FROM courses [[WHERE title LIKE ${q | quote}]] [[WHERE id = ${value | quote}]] LIMIT 50";
+    expect(valueLookupSql(sql, "785", "mysql", [])).toBe("SELECT id FROM courses  WHERE id = '785' LIMIT 50");
+    expect(autocompleteSuggestSql(sql, "In", "mysql")).toBe("SELECT id FROM courses WHERE title LIKE 'In'  LIMIT 50");
+    expect(valueLookupSql("SELECT id FROM courses LIMIT 50", "785", "mysql", [])).toBeNull();
   });
 
   it("fills parent values into autocomplete SQL after the search term", () => {

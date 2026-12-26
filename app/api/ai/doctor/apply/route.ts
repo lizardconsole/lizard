@@ -14,9 +14,10 @@ import {
   transaction,
 } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
+import { qualifiedName } from "@/lib/utils";
 
 const tableSchema = z.object({
-  schema: z.string().min(1),
+  schema: z.string().nullable().default(null),
   table: z.string().min(1),
   label: z.string().min(1).max(300),
   tags: z.array(z.string().min(1).max(100)).max(Math.max(16, LLM_DOCTOR_MAX_TAGS_PER_TABLE)).default([]),
@@ -24,9 +25,9 @@ const tableSchema = z.object({
 });
 
 const relationshipSchema = z.object({
-  fromSchema: z.string().min(1),
+  fromSchema: z.string().nullable().default(null),
   fromTable: z.string().min(1),
-  toSchema: z.string().min(1),
+  toSchema: z.string().nullable().default(null),
   toTable: z.string().min(1),
   pairs: z
     .array(z.object({ from: z.string().min(1), to: z.string().min(1) }))
@@ -50,17 +51,17 @@ function mergeTags(existing: string[], incoming: string[]): string[] {
 
 interface VirtualFkIdentity {
   fromConnection: string;
-  fromSchema: string;
+  fromSchema: string | null;
   fromTable: string;
   toConnection: string;
-  toSchema: string;
+  toSchema: string | null;
   toTable: string;
   pairs: ColumnPair[];
 }
 
 function virtualFkKey(fk: VirtualFkIdentity): string {
   const pairs = fk.pairs.map((p) => `${p.from}>${p.to}`).join(",");
-  return `${fk.fromConnection}:${fk.fromSchema}.${fk.fromTable}|${fk.toConnection}:${fk.toSchema}.${fk.toTable}|${pairs}`;
+  return `${fk.fromConnection}:${qualifiedName(fk.fromSchema, fk.fromTable)}|${fk.toConnection}:${qualifiedName(fk.toSchema, fk.toTable)}|${pairs}`;
 }
 
 export const POST = handler(async function POST(req) {

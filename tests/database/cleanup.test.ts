@@ -8,6 +8,7 @@ process.env.LIZARD_METADATA_URL = await testMetadataUrl("cleanup");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
+const prefs = await import("@/lib/metadata/prefs");
 
 describe("metadata cleanup and reset", () => {
   beforeAll(async () => await store.initMetadataDb());
@@ -15,8 +16,10 @@ describe("metadata cleanup and reset", () => {
   it("calculates cleanup stats and cleans user preferences in global scope", async () => {
     const user = await createAdmin({ email: "cleanuser@corp.com", password: "pw12345678" });
 
-    await store.setUserPref(user.id, "theme", "dark");
-    await store.setUserPref(user.id, "editor.fontSize", 14);
+    await prefs.setUserPrefs(user.id, [
+      { key: "theme", value: "dark" },
+      { key: "editor.fontSize", value: 14 },
+    ]);
 
     const statsBefore = await store.getConnectionCleanupStats(undefined, user.id);
     expect(statsBefore.userPrefsCount).toBeGreaterThanOrEqual(2);
@@ -29,7 +32,7 @@ describe("metadata cleanup and reset", () => {
     });
 
     expect(result.cleaned.userPrefs).toBeGreaterThanOrEqual(2);
-    expect(await store.getUserPref(user.id, "theme")).toBeNull();
+    expect(await prefs.getUserPrefs(user.id, ["theme"])).toEqual([undefined]);
 
     const statsAfter = await store.getConnectionCleanupStats(undefined, user.id);
     expect(statsAfter.userPrefsCount).toBe(0);
@@ -91,9 +94,10 @@ describe("metadata cleanup and reset", () => {
     });
 
     // Add user connection prefs
-    await store.setUserConnPref(user.id, c1.id, "lastTable", "users");
-    await store.setUserTablePref(user.id, c1.id, "public", "users", "sort", { sort: "email", sortDir: "asc" });
-    await store.setUserColumnPref(user.id, c1.id, "public", "users", "email", true);
+    await prefs.setUserConnPrefs(user.id, c1.id, [{ key: "lastTable", value: "users" }]);
+    const usersTable = { connectionId: c1.id, schema: "public", table: "users" };
+    await prefs.setUserTablePrefs(user.id, usersTable, [{ key: "sort", value: { sort: "email", sortDir: "asc" } }]);
+    await prefs.setUserColumnPrefs(user.id, usersTable, [{ column: "email", hidden: true }]);
 
     // Add saved view and comment
     await store.addSavedView({

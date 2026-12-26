@@ -187,12 +187,12 @@ export namespace permission {
     return new Set(rows.map((r) => r.connection_id));
   }
 
-  export async function connections(names: string[]): Promise<User> {
+  export async function connections(idsOrNames: string[]): Promise<User> {
     const user = await permission();
-    for (const name of names) {
-      const conn = await getConnection(name);
-      if (!conn) throw new AuthError(`Unknown connection: ${name}`, 404);
-      if (!(await can.read(user, conn.id))) throw new AuthError(`You do not have read access to "${name}"`, 403);
+    for (const key of idsOrNames) {
+      const conn = await getConnection(key);
+      if (!conn) throw new AuthError(`Unknown connection: ${key}`, 404);
+      if (!(await can.read(user, conn.id))) throw new AuthError(`You do not have read access to "${conn.name}"`, 403);
     }
     return user;
   }

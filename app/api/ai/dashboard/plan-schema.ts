@@ -2,7 +2,7 @@ import { z } from "zod";
 import { querySourceFieldsSchema, queryDialectSchema, variableNameSchema } from "@/lib/schemas/dashboard";
 import { CHART_TYPE_HINTS, type ChartTypeHint } from "@/lib/types";
 import { datetimePlanSchema, envelopeDatetimeSchema, normalizeDefaultRange } from "./datetime-default";
-import type { DatetimeRange } from "@/lib/date-presets";
+import type { DatetimeRange } from "@/lib/date";
 import { RESERVED_VARIABLE_NAMES } from "@/lib/dashboard-variables";
 
 const querySourceSchema = z.object({ ...querySourceFieldsSchema, dialect: queryDialectSchema });

@@ -39,7 +39,5 @@ export interface QueryResult {
   rows: Record<string, unknown>[];
   rowCount: number;
   truncated: boolean;
-  durationMs: number;
-  connections: string[];
-  sql: string;
+  duration: number;
 }

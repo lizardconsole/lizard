@@ -1,4 +1,4 @@
-import type { DbEngine, NetworkEngine } from "@/lib/types";
+import type { DBEngine, NetworkEngine } from "@/lib/types";
 import { STORAGE_FORMAT_IDS, STORAGE_FORMATS, storageConnectionFormat, type StorageFormatId } from "@/lib/storage-formats";
 
 const NETWORK_KIND_IDS = ["postgres", "mysql", "mongo"] as const satisfies readonly NetworkEngine[];
@@ -9,7 +9,7 @@ export type ConnectionKind = (typeof NETWORK_KIND_IDS)[number] | StorageFormatId
 
 export interface ConnectionKindInfo {
   kind: ConnectionKind;
-  engine: DbEngine;
+  engine: DBEngine;
   label: string;
   scheme: string;
   example: string;
@@ -38,7 +38,7 @@ export function connectionKindInfo(kind: ConnectionKind): ConnectionKindInfo {
   return CONNECTION_KINDS.find((info) => info.kind === kind)!;
 }
 
-export function connectionKind(engine: DbEngine, host: string): ConnectionKind {
+export function connectionKind(engine: DBEngine, host: string): ConnectionKind {
   if (engine !== "duckdb") return engine;
   return storageConnectionFormat(host) ?? "duckdb";
 }

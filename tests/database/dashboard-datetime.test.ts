@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { substituteVariables, withDatetimeInSearchParams } from "@/lib/dashboard-variables";
-import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date-presets";
+import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date";
 import type { DashboardVariable } from "@/lib/types";
 
 type DateRangeVariable = Extract<DashboardVariable, { type: "daterange" }>;
@@ -58,8 +58,8 @@ describe("date-range substitution", () => {
     expect(sql).toBe("2026-08-02 09:15 2026-08-04 23:59:59");
   });
 
-  it("still leaves unknown tokens untouched", () => {
-    expect(substituteVariables("${nope.from}", [range("2026-08-02", "2026-08-04")])).toBe("${nope.from}");
+  it("rejects unknown variables by name", () => {
+    expect(() => substituteVariables("${nope.from}", [range("2026-08-02", "2026-08-04")])).toThrow(/nope/);
   });
 });
 
