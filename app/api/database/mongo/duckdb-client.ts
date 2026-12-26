@@ -4,12 +4,17 @@ import { guardSql, MAX_ROWS } from "@/lib/guard/guard";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { timeout } from "@/lib/promise";
 import { ident } from "@/lib/database/query";
-import { DUCKDB_TARGET, assertAllowedOnServer, openServerSession, readAll } from "@/lib/federation/duckdb-runtime";
+import {
+  DUCKDB_TARGET,
+  assertAllowedOnServer,
+  interruptOnAbort,
+  openServerSession,
+  readAll,
+  type Interruptible,
+} from "@/lib/federation/duckdb-runtime";
 import { attachConnections } from "@/lib/federation/duckdb";
 import { acquireMongoDuckDBInstance } from "./duckdb-pool";
-import { bindAbort, QueryCancelledError, type DBClient } from "../pool/pools-helper";
-
-type InterruptQuery = () => void;
+import { QueryCancelledError, type DBClient } from "../pool/pools-helper";
 
 export class MongoDuckdbClient implements DBClient {
   constructor(private readonly conn: ConnectionConfig) {}
@@ -24,7 +29,7 @@ export class MongoDuckdbClient implements DBClient {
       await server.bounded(attachConnections(server.conn, [this.conn], true, opts), opts.signal, `Timed out attaching ${label}`);
       await server.bounded(assertAllowedOnServer(server.conn, wrappedSql, [this.conn.name]), opts.signal, `Timed out checking the query`);
       return await server.bounded(
-        this.run(server.conn, server.interrupt, wrappedSql, params, opts.signal, true),
+        this.run(server.conn, server, wrappedSql, params, opts.signal, true),
         opts.signal,
         `Query on ${label} timed out`,
       );
@@ -36,7 +41,7 @@ export class MongoDuckdbClient implements DBClient {
     });
     const session = await lease.instance.connect();
     try {
-      return await this.run(session, () => session.interrupt(), wrappedSql, params, opts.signal, false);
+      return await this.run(session, session, wrappedSql, params, opts.signal, false);
     } finally {
       session.disconnectSync();
     }
@@ -44,7 +49,7 @@ export class MongoDuckdbClient implements DBClient {
 
   private async run(
     session: DuckDBConnection,
-    interrupt: InterruptQuery,
+    target: Interruptible,
     wrappedSql: string,
     params: unknown[] | undefined,
     outer: AbortSignal,
@@ -52,26 +57,18 @@ export class MongoDuckdbClient implements DBClient {
   ) {
     const schema = sqlSchema(this.conn, null);
     const signal = AbortSignal.any([outer, AbortSignal.timeout(FEDERATED_QUERY_TIMEOUT)]);
-    const detach = bindAbort(signal, () => {
-      try {
-        interrupt();
-      } catch {}
-    });
-    try {
-      await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(schema, "duckdb")}`);
-      if (signal.aborted) throw new QueryCancelledError();
-      const reader = await readAll(session, wrappedSql, params, remote);
-      const columnNames = reader.columnNames();
-      const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];
-      const rows = rawRows.length > MAX_ROWS ? rawRows.slice(0, MAX_ROWS) : rawRows;
-      return {
-        rows,
-        rowCount: rows.length,
-        fields: columnNames.map((name) => ({ name })),
-      };
-    } finally {
-      detach();
-    }
+    using _interrupt = interruptOnAbort(target, signal);
+    await session.run(`USE ${ident(this.conn.name, "duckdb")}.${ident(schema, "duckdb")}`);
+    if (signal.aborted) throw new QueryCancelledError();
+    const reader = await readAll(session, wrappedSql, params, remote);
+    const columnNames = reader.columnNames();
+    const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];
+    const rows = rawRows.length > MAX_ROWS ? rawRows.slice(0, MAX_ROWS) : rawRows;
+    return {
+      rows,
+      rowCount: rows.length,
+      fields: columnNames.map((name) => ({ name })),
+    };
   }
 
   release() {}

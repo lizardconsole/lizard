@@ -31,11 +31,11 @@ const getBody = createBody(
   }),
 );
 
-const getRouteParams = createParams({ id: z.string() });
+const getRouteParams = createParams({ dashboard: z.string() });
 
-export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { id }) {
+export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { dashboard }) {
   const user = await permission();
-  const dash = await getDashboard(id);
+  const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
   await assertDashboardEditAccess(user, dash);
 
@@ -58,7 +58,7 @@ export const PUT = handler(getBody, getRouteParams, async function PUT(_req, bod
   await assertCanReadVariableConnections(user, changedVars);
   await permission.connections([...new Set(newSpecs.flatMap((p) => p.connections))]);
 
-  await saveDashboardContent(id, body, user.id);
+  await saveDashboardContent(dashboard, body, user.id);
   logAudit({ actor: user.id, action: "dashboard_edited", sql: body.name ?? dash.name });
   return { saved: true };
 });

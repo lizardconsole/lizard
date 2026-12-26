@@ -18,16 +18,16 @@ const getBody = createBody(
   }),
 );
 
-const getRouteParams = createParams({ id: z.string() });
+const getRouteParams = createParams({ dashboard: z.string() });
 
 async function* panelResults(failed: BatchResultItem[], batch: AsyncGenerator<BatchResultItem>): AsyncGenerator<BatchResultItem> {
   yield* failed;
   yield* batch;
 }
 
-export const POST = handler(getBody, getRouteParams, async function POST(req, body, { id }) {
+export const POST = handler(getBody, getRouteParams, async function POST(req, body, { dashboard }) {
   const user = await permission();
-  const dash = await getDashboard(id);
+  const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
   await assertDashboardAccess(user, dash);
   const definitions: DashboardVariable[] = [...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)];

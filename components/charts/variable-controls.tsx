@@ -25,7 +25,8 @@ import { useDebounced } from "@/hooks/timer";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
-import { LazyMultiSelect, LazySelect } from "@/components/lazy-select";
+import { knownOption, LazyMultiSelect, LazySelect } from "@/components/lazy-select";
+import { loadVariableOptions } from "@/app/(app)/dashboards/[id]/query-batch-loader";
 import { cn } from "@/lib/utils";
 
 interface SearchableSelectProps<T> {
@@ -164,7 +165,7 @@ export function VariableValueControl({
     return (
       <SearchableSelect
         items={options}
-        value={knownOption(options, variable.value)}
+        value={variable.value ? knownOption(options, variable.value) : null}
         onChange={(o) => onChange({ value: o?.value ?? "" })}
         className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
         showClear
@@ -181,11 +182,6 @@ export function VariableValueControl({
       className={className}
     />
   );
-}
-
-function knownOption(options: VariableOption[], value: string): VariableOption | null {
-  if (!value) return null;
-  return options.find((o) => o.value === value) ?? { value, label: value };
 }
 
 function optionsPlaceholder(missing: DashboardVariable[], fallback: string): string {
@@ -290,9 +286,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
   });
 
   const known = [...options, ...initial];
-  const selected: VariableOption | null = variable.value
-    ? (known.find((o) => o.value === variable.value) ?? { label: variable.value, value: variable.value })
-    : null;
+  const selected: VariableOption | null = variable.value ? knownOption(known, variable.value) : null;
 
   return (
     <Combobox<VariableOption>
@@ -343,6 +337,36 @@ interface QueryBackedSelectProps {
 
 const VARIABLE_OPTIONS_STALE_TIME = 5 * 60_000;
 
+interface QueryOptionsRun {
+  source: SelectSource & { kind: "query" };
+  variable: SelectVariable | MultiselectVariable;
+  parents: DashboardVariable[];
+  dashboardId: string | null;
+}
+
+function hasSelection(variable: SelectVariable | MultiselectVariable): boolean {
+  if (variable.type === "multiselect") return variable.values.length > 0;
+  return variable.value !== "";
+}
+
+async function loadQueryOptions({ source, variable, parents, dashboardId }: QueryOptionsRun, signal: AbortSignal): Promise<VariableOption[]> {
+  if (dashboardId && hasSelection(variable)) return loadVariableOptions({ dashboardId, name: variable.name, parents }, { signal });
+  if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, parents }, signal);
+  const result = await request.post<QueryResult>(
+    "/api/query",
+    {
+      target: source.target,
+      connections: source.connections,
+      sql: substituteVariables(source.sql, parents, source.dialect),
+      dialect: source.dialect,
+      maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
+      cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+    },
+    { signal },
+  );
+  return optionsFromResult(result, source.valueField, source.labelField);
+}
+
 function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
   const missing = missingVariables(source.sql, parents, source.dialect);
   const runnable = source.connections.length > 0 && !!source.sql.trim() && missing.length === 0;
@@ -355,23 +379,7 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, c
     source.target,
     variableValues(parents),
   ];
-  const load = ({ signal }: AbortOptions) =>
-    dashboardId
-      ? fetchVariableOptions({ dashboardId, name: variable.name, parents }, signal)
-      : request
-          .post<QueryResult>(
-            "/api/query",
-            {
-              target: source.target,
-              connections: source.connections,
-              sql: substituteVariables(source.sql, parents, source.dialect),
-              dialect: source.dialect,
-              maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
-              cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-            },
-            { signal },
-          )
-          .then((r) => optionsFromResult(r, source.valueField, source.labelField));
+  const load = ({ signal }: AbortOptions) => loadQueryOptions({ source, variable, parents, dashboardId }, signal);
 
   if (variable.type === "multiselect") {
     return (

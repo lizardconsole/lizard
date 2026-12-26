@@ -65,7 +65,7 @@ function useLazyOptions({ queryKey, load, eager, disabled, staleTime }: LazyOpti
   return { options: data ?? [], loading: isFetching && !data, failed: !!error, request: () => setRequested(true) };
 }
 
-function knownOption(options: LazySelectOption[], value: string): LazySelectOption {
+export function knownOption(options: LazySelectOption[], value: string): LazySelectOption {
   return options.find((o) => o.value === value) ?? { value, label: value };
 }
 

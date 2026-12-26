@@ -28,14 +28,13 @@ export function useInView<T extends Element>({ margin = "100px", disabled = fals
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        const visible = entries.some((e) => e.isIntersecting);
-        if (once) {
-          if (!visible) return;
-          setInView(true);
-          observer.disconnect();
+        if (!once) {
+          setInView(entries.at(-1)?.isIntersecting ?? false);
           return;
         }
-        setInView(visible);
+        if (!entries.some((e) => e.isIntersecting)) return;
+        setInView(true);
+        observer.disconnect();
       },
       { rootMargin: margin },
     );
