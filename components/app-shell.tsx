@@ -41,7 +41,12 @@ export function AppShell({ children }: ChildrenProps) {
             {children}
             {!fullBleed && (
               <footer className="mt-auto flex justify-center gap-3 pt-8 text-[11.5px] text-muted-foreground-faint print:hidden">
-                <a href={WEBSITE_URL} target="website" rel="noreferrer" className="hover:text-foreground hover:underline underline-offset-2">
+                <a
+                  href={WEBSITE_URL}
+                  target="website"
+                  rel="noreferrer"
+                  className="hover:text-foreground hover:underline underline-offset-2"
+                >
                   lizardconsole.github.io
                 </a>
                 <span aria-hidden>·</span>
