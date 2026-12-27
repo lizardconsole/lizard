@@ -30,7 +30,7 @@ function SavedPanelContent({ dashboardId, variables, ...props }: SavedPanelProps
     enabled: inView,
     visible: inView,
     refreshSeconds: inView ? refreshSeconds : null,
-    queryKey: ["saved", dashboardId, values],
+    queryKey: ["saved", dashboardId, panel.spec.view, values],
     queryFn: ({ signal }) => loadSavedPanel({ dashboardId, panelId: panel.id, variables }, { signal }),
   });
   return <BasePanel {...props} {...state} viewportRef={viewportRef} />;

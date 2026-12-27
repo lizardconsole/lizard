@@ -4,7 +4,7 @@ import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, TriangleAlert, X } from "lucide-react";
 import type { DashboardVariable, Panel } from "@/lib/types";
 import { pluralize } from "@/lib/pluralize";
-import { copyText } from "@/lib/clipboard";
+import { useCopy } from "@/hooks/copy";
 import { DATETIME_VARIABLE_NAME, referencedVariableNames } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toTimeRange } from "@/lib/date";
 import { Button } from "@/components/button";
@@ -56,6 +56,7 @@ function panelsByVariable(panels: Panel[]): Map<string, string[]> {
 
 const VariableRow = memo(function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   const token = `\${${variable.name}}`;
+  const [, copy] = useCopy();
   return (
     <Card className="gap-1 p-3">
       <div className="flex items-center gap-2 flex-wrap">
@@ -64,7 +65,7 @@ const VariableRow = memo(function VariableRow({ variable, usedBy, onEdit, onRemo
           type="button"
           className="text-[11px] code text-muted-foreground-faint hover:text-foreground"
           title="Copy token"
-          onClick={() => copyText(token)}
+          onClick={() => copy(token)}
         >
           {token}
         </button>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Braces, Check, ChevronsDownUp, ChevronsUpDown, Copy, Eye, ListTree } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { copyText } from "@/lib/clipboard";
+import { useCopy } from "@/hooks/copy";
 import { effectiveKey } from "@/lib/introspect/heuristics";
 import type { TableMeta } from "./use-table-meta";
 import { JSONCode } from "./json-code";
@@ -15,7 +15,6 @@ import { parseCsvLine } from "@/lib/csv";
 import { keyValue, maskPaths, toRelaxed } from "./bson-value";
 
 const REDACTED_MASK = "••••••••";
-const COPIED_MS = 1500;
 
 type Row = Record<string, unknown>;
 
@@ -123,7 +122,8 @@ function DocumentCard({ doc, redacted, ejson, href }: DocumentCardProps) {
   const [mode, setMode] = useState<"tree" | "json">("tree");
   const [expandAll, setExpandAll] = useState(false);
   const [treeVersion, setTreeVersion] = useState(0);
-  const [copied, setCopied] = useState(false);
+  const [copyState, copy] = useCopy();
+  const copied = copyState === copy.state.Copied;
   const json = useMemo(
     () => JSON.stringify(maskPaths(ejson ? toRelaxed(doc) : doc, redacted, maskForCopy, ejson), null, 2),
     [doc, redacted, ejson],
@@ -133,12 +133,6 @@ function DocumentCard({ doc, redacted, ejson, href }: DocumentCardProps) {
     setExpandAll(!expandAll);
     setTreeVersion((v) => v + 1);
     setMode("tree");
-  }
-
-  async function copy() {
-    if (!(await copyText(json))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), COPIED_MS);
   }
 
   return (
@@ -162,7 +156,7 @@ function DocumentCard({ doc, redacted, ejson, href }: DocumentCardProps) {
         >
           {mode === "tree" ? <Braces className="size-3.5" /> : <ListTree className="size-3.5" />}
         </Button>
-        <Button variant="ghost" size="icon-xs" aria-label="Copy document" title="Copy document" onClick={copy}>
+        <Button variant="ghost" size="icon-xs" aria-label="Copy document" title="Copy document" onClick={() => copy(json)}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
         </Button>
         {href && (

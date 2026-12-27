@@ -84,7 +84,6 @@ export const BlockRenderer = memo(function BlockRenderer({
           height={height}
           groupBy={spec.view.groupBy}
           titleField={spec.view.titleField}
-          keyField={spec.view.keyField}
           {...rowClick}
         />
       );

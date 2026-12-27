@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import type { ChartLinkTarget, ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { isPresent, toNumber } from "@/lib/utils";
-import { aggregateEdges, type AggregatedEdge } from "@/lib/charts/edges";
+import { sankeyData, type SankeyData } from "@/lib/charts/sankey";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
@@ -293,78 +293,81 @@ function buildTreemapOption(view: ChartView, result: QueryResult, t: ChartTheme)
   };
 }
 
-interface SankeyLink {
-  source: string;
-  target: string;
-  value: number;
+function formatShare(value: number, total: number): string {
+  if (total <= 0) return "0%";
+  const percent = (value / total) * 100;
+  if (percent > 0 && percent < 0.1) return "<0.1%";
+  return `${percent.toFixed(percent < 10 ? 1 : 0)}%`;
 }
 
-function reaches(adjacency: Map<string, Set<string>>, from: string, to: string): boolean {
-  const seen = new Set<string>();
-  const stack = [from];
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (node === to) return true;
-    if (seen.has(node)) continue;
-    seen.add(node);
-    stack.push(...(adjacency.get(node) ?? []));
-  }
-  return false;
+const SANKEY_NAME_MAX_LENGTH = 28;
+
+function shortName(name: string): string {
+  if (name.length <= SANKEY_NAME_MAX_LENGTH) return name;
+  return `${name.slice(0, SANKEY_NAME_MAX_LENGTH - 1).trimEnd()}…`;
 }
 
-interface SankeyData {
-  links: SankeyLink[];
-  dropped: number;
+interface SankeyTooltipData {
+  heading: string;
+  detail: string;
 }
 
-function edgeTotal(edge: AggregatedEdge, summed: boolean): number {
-  if (!summed) return edge.rows;
-  return edge.values.reduce<number>((sum, v) => sum + Math.max(0, Number(v) || 0), 0);
+interface SankeyTooltipParams {
+  data: SankeyTooltipData;
 }
 
-function sankeyData(view: ChartView, result: QueryResult): SankeyData {
-  const { edges, selfLoops } = aggregateEdges(result.rows, {
-    source: view.xField ?? "",
-    target: view.seriesField ?? "",
-    value: view.yFields[0],
-  });
-  const summed = !!view.yFields[0];
-  const adjacency = new Map<string, Set<string>>();
-  const links: SankeyLink[] = [];
-  let dropped = selfLoops;
-  for (const edge of edges) {
-    if (reaches(adjacency, edge.target, edge.source)) {
-      dropped += edge.rows;
-      continue;
-    }
-    const targets = adjacency.get(edge.source) ?? new Set<string>();
-    targets.add(edge.target);
-    adjacency.set(edge.source, targets);
-    links.push({ source: edge.source, target: edge.target, value: edgeTotal(edge, summed) });
-  }
-  return { links, dropped };
+function sankeyTooltip({ data }: SankeyTooltipParams): HTMLElement {
+  const root = document.createElement("div");
+  const heading = document.createElement("div");
+  const detail = document.createElement("div");
+  heading.textContent = data.heading;
+  detail.textContent = data.detail;
+  detail.style.fontWeight = "600";
+  root.append(heading, detail);
+  return root;
 }
 
-function buildSankeyOption({ links }: SankeyData, t: ChartTheme) {
-  const names = new Set(links.flatMap((l) => [l.source, l.target]));
+export function buildSankeyOption({ nodes, links, total }: SankeyData, t: ChartTheme) {
+  const valueByName = new Map(nodes.map((n) => [n.name, n.value]));
   return {
     ...baseOption(t),
-    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const },
+    tooltip: { ...baseOption(t).tooltip, trigger: "item" as const, formatter: sankeyTooltip },
     series: [
       {
         type: "sankey",
         top: 8,
         bottom: 8,
         left: 8,
-        right: 96,
+        right: 8,
+        nodeWidth: 14,
         nodeGap: 10,
         emphasis: { focus: "adjacency" as const },
-        label: { color: t.textDim, fontSize: 11 },
-        lineStyle: { color: "gradient" as const, opacity: 0.35, curveness: 0.5 },
+        label: {
+          color: t.tooltipText,
+          fontSize: 12,
+          textBorderColor: t.surface,
+          textBorderWidth: 2,
+        },
+        labelLayout: { hideOverlap: true },
+        lineStyle: { color: "source" as const, opacity: 0.22, curveness: 0.5 },
         itemStyle: { borderWidth: 0 },
         color: t.palette,
-        data: [...names].map((name) => ({ name })),
-        links,
+        data: nodes.map(({ name, value, isSink }) => {
+          const detail = `${formatNumber(value)} · ${formatShare(value, total)}`;
+          return {
+            name,
+            heading: name,
+            detail,
+            label: { position: isSink ? ("left" as const) : ("right" as const), formatter: () => `${shortName(name)}  ${detail}` },
+          };
+        }),
+        links: links.map(({ source, target, value }) => ({
+          source,
+          target,
+          value,
+          heading: `${source} → ${target}`,
+          detail: `${formatNumber(value)} · ${formatShare(value, valueByName.get(source) ?? 0)} of ${source}`,
+        })),
       },
     ],
   };
@@ -618,7 +621,7 @@ export function ChartRenderer({ view, linkTo, result, height = "100%", onCrossFi
   );
   if (!sankey?.dropped) return chart;
   return (
-    <div className="relative">
+    <div className="relative" style={{ height }}>
       {chart}
       <p className="absolute bottom-0 left-2 text-[11px] text-muted-foreground-faint">
         {sankey.dropped.toLocaleString()} {sankey.dropped === 1 ? "row" : "rows"} left out: self-loops or cycles can’t be drawn in a Sankey

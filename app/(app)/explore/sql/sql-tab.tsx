@@ -7,6 +7,7 @@ import { Star, Download, Settings2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { KanbanFields } from "@/components/charts/spec-controls";
 import type { ResultViewProps } from "@/components/charts/result-card-views";
+import { DocumentResultView } from "@/components/charts/document-result-view";
 import { MasonryResultView } from "@/components/views/masonry";
 import type { Suggestion } from "@/lib/charts/suggest";
 import { useKanbanColumns } from "./hooks";
@@ -68,7 +69,7 @@ function exploreViews(kanbanColumns: string[], kanbanView: KanbanView | null): B
   return views;
 }
 
-const FIXED_HEIGHT_VIEWS = new Set<BlockView["kind"]>(["chart", "flow"]);
+const FIXED_HEIGHT_VIEWS = new Set<BlockView["kind"]>(["chart", "flow", "kanban"]);
 
 interface ExploreResultViewProps {
   view: BlockView;
@@ -82,6 +83,7 @@ function ExploreResultView({ view, connections, result, onRowClick }: ExploreRes
   if (onRowClick) rowClick.onRowClick = onRowClick;
   if (view.kind === "table") return <ResultGrid result={result} {...rowClick} />;
   if (view.kind === "gallery") return <MasonryResultView result={result} {...rowClick} />;
+  if (view.kind === "document") return <DocumentResultView result={result} />;
   const block = <BlockRenderer spec={{ view }} connections={connections} result={result} />;
   if (!FIXED_HEIGHT_VIEWS.has(view.kind)) return block;
   return <div className="h-[65vh] min-h-85">{block}</div>;

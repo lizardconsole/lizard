@@ -19,10 +19,10 @@ import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 
 interface DashboardVersionSummary {
   id: number;
+  name: string;
   createdAt: string;
   createdByName: string | null;
   panelCount: number;
-  snapshot: DashboardExport;
 }
 
 interface HistoryTabProps {
@@ -99,13 +99,14 @@ export function HistoryTab({ dash }: HistoryTabProps) {
         onOpenChange={(o) => !o && setCopying(null)}
         title="New dashboard from this version"
         description="Copies every panel and variable from this version. The copy belongs to you."
-        defaultName={copying ? `${copying.snapshot.name} (${copying.createdAt})` : ""}
+        defaultName={copying ? `${copying.name} (${copying.createdAt})` : ""}
         defaultTags={dash.tags}
         defaultShared={dash.shared}
         submitLabel="Create"
         onSubmit={async ({ name, tags, shared, teams }) => {
           if (!copying) return;
-          const newId = await createDashboardFromExport(copying.snapshot, { name, tags, shared, teams });
+          const snapshot = await request<DashboardExport>(`/api/dashboards/${dash.id}/versions/${copying.id}`);
+          const newId = await createDashboardFromExport(snapshot, { name, tags, shared, teams });
           useDashboards.invalidate(qc);
           router.push(`/dashboards/${newId}`);
         }}

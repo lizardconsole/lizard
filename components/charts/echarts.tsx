@@ -13,6 +13,7 @@ import {
   SankeyChart,
 } from "echarts/charts";
 import { GridComponent, TooltipComponent, LegendComponent, VisualMapComponent, BrushComponent, ToolboxComponent } from "echarts/components";
+import { LabelLayout } from "echarts/features";
 import { CanvasRenderer, SVGRenderer } from "echarts/renderers";
 import ReactEChartsCore from "echarts-for-react/lib/core";
 import type { EChartsReactProps } from "echarts-for-react/lib/types";
@@ -33,6 +34,7 @@ echarts.use([
   VisualMapComponent,
   BrushComponent,
   ToolboxComponent,
+  LabelLayout,
   CanvasRenderer,
   SVGRenderer,
 ]);

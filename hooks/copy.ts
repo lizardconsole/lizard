@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { toast } from "sonner";
+import { errorMessage } from "@/lib/errors";
 import { copyText } from "@/lib/clipboard";
 import { useTimeout } from "@/hooks/timer";
 
@@ -22,7 +24,13 @@ export function useCopy({ resetMs = 1500 }: UseCopyOptions = {}) {
 
   async function copy(text: string) {
     setState(CopyState.Copying);
-    setState((await copyText(text)) ? CopyState.Copied : CopyState.Failed);
+    try {
+      await copyText(text);
+      setState(CopyState.Copied);
+    } catch (e) {
+      setState(CopyState.Failed);
+      toast.error(errorMessage(e));
+    }
   }
   copy.state = CopyState;
 

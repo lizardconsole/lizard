@@ -204,6 +204,14 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
   - Rows start expanded. Collapsing is a per-viewer user pref (`dashboard.<dashboard id>.rows.collapsed`, keyed by row id), not part of the dashboard, and edit mode shows every row expanded.
 - **Connections are ids everywhere.** `panels.connections`, `explore_views.connections`, version snapshots and `dashboards.variables` all store ids, and so do the client, the APIs and the picker. Names appear only in AI prompts and in export JSON (`/api/dashboards/[id]/export`). Import and `PUT …/export` accept an id or a name for each connection key, and saving rewrites variables to ids.
 
+**Loading** — keep responses small. A dashboard can hold hundreds of panels with long SQL, so send SQL only where it's edited:
+
+- `GET /api/dashboards/:id` returns the view (`lib/dashboard-view.ts`): layout, titles and chart settings, but no SQL, connections or option queries. `dependsOn` lists the variables each panel or filter uses. A panel's connections arrive with its result.
+- `GET …/content` returns the full definition (`useDashboard.definition`), fetched only for edit mode and settings.
+- `GET …/panels/:panel` returns one panel, for Copy panel.
+- `GET …/versions` lists versions without their content; `GET …/versions/:versionId` returns one snapshot.
+- All of these except the view need edit access, and so does export. Dashboard routes check access with `permission.dashboard(id, "view" | "edit" | "manage")`.
+
 **Saving** — keep these properties:
 
 - **One write per save.** Edit mode and import send everything to `PUT /api/dashboards/:id/content` (`saveDashboardContent`, one transaction). There are no per-panel write endpoints. Creating a dashboard inserts its panels in the same transaction.
@@ -224,10 +232,10 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
   - Liquid settings: `${ }` output; an empty in-memory `templates` map, so no file reads; `ownPropertyOnly`; strict variables and filters; `lenientIf`.
   - `[[ … ]]` is rewritten to `{% if … %}` over the variables it uses, skipping quoted strings and comments. A backslash is an ordinary character.
   - Output is unescaped, and lists join with `,`. The `quote` / `ident` filters call `lib/database/query.ts`, which compiles with Kysely's Postgres or MySQL compiler (it runs in the browser too) or uses `JSON.stringify` for MongoDB.
-- **Missing variables.** `lib/dashboard-variables.ts` leaves empty variables out of the scope, so a bare use throws `MissingVariablesError` ("Select … first"). That is the only "required" analysis. The browser, `/panels/run`, the options route and AI validation all catch it.
+- **Missing variables.** `lib/dashboard-variables.ts` leaves empty variables out of the scope, so a bare use throws `MissingVariablesError` ("Select … first"). That is the only "required" analysis. `/panels/run`, the options route and AI validation catch it on the server. `/panels/run` marks the panel `waiting`, which the browser shows as a hint instead of an error. The browser checks only unsaved panels itself.
 - **Panels run once per real input.**
   - Variables are read from the URL on the first render. The URL holds only values that differ from the defaults.
-  - A panel's cache key holds only the variables its SQL references.
+  - A saved panel's cache key holds its chart settings and only the variables its SQL references. It has no SQL, so saving, restoring and importing go through `useDashboard.invalidate` to drop old results.
   - A multi-select applies when it closes and has no "All" value; empty means everything, and the SQL decides what that does.
   - Saving rejects duplicate or built-in names (`datetime`, `q`, `empty`, `blank`, `nil`, `null`, `true`, `false`) and option queries that depend on themselves or form a cycle.
 - **Shared work queue.** `runGuardedQueryBatch` (`lib/execute.ts`) runs up to the per-connection concurrency of workers. Each holds one read connection and pulls from a shared queue. Read pools must stay larger than the worker count.

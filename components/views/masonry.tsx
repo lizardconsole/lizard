@@ -1,10 +1,18 @@
 "use client";
 
-import type { MouseEvent } from "react";
+import { memo, type MouseEvent } from "react";
+import type { QueryResult } from "@/lib/types";
 import { NullValue } from "@/components/browse/null-value";
 import { DocumentTree } from "@/components/browse/document-tree";
 import { isJSONDocument } from "@/components/browse/json-hover-preview";
+import { LazyList } from "@/components/lazy-list";
 import type { ResultViewProps } from "@/components/charts/result-card-views";
+
+const CARD_PADDING = 24;
+
+const FIELD_HEIGHT = 41;
+
+type MasonryResultViewProps = Omit<ResultViewProps, "height">;
 
 function text(value: unknown): string {
   return value == null ? "" : String(value);
@@ -29,25 +37,39 @@ function MasonryField({ value }: MasonryFieldProps) {
   return <div className="wrap-break-word text-foreground">{text(value) || <NullValue />}</div>;
 }
 
-export function MasonryResultView({ result, height, onRowClick }: ResultViewProps) {
+interface MasonryCardProps {
+  row: Record<string, unknown>;
+  columns: QueryResult["columns"];
+  onRowClick: ResultViewProps["onRowClick"] | undefined;
+}
+
+const MasonryCard = memo(function MasonryCard({ row, columns, onRowClick }: MasonryCardProps) {
   return (
-    <div className={`min-h-0 overflow-y-auto scrollbar-thin pr-1 pb-1 ${height ? "" : "h-full"}`} style={height ? { height } : undefined}>
-      <div className="columns-[15rem] gap-3">
-        {result.rows.map((row, i) => (
-          <div
-            key={i}
-            onClick={() => onRowClick?.(row)}
-            className={`panel mb-3 flex w-full break-inside-avoid flex-col gap-1.5 p-3 text-left text-[12px] ${onRowClick ? "cursor-pointer hover:ring-1 hover:ring-inset hover:ring-primary" : ""}`}
-          >
-            {result.columns.map((column) => (
-              <div key={column.name} className="min-w-0">
-                <div className="truncate text-[11px] text-muted-foreground-faint">{column.name}</div>
-                <MasonryField value={row[column.name]} />
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+    <div
+      onClick={() => onRowClick?.(row)}
+      className={`panel flex w-full flex-col gap-1.5 p-3 text-left text-[12px] ${onRowClick ? "cursor-pointer hover:ring-1 hover:ring-inset hover:ring-primary" : ""}`}
+    >
+      {columns.map((column) => (
+        <div key={column.name} className="min-w-0">
+          <div className="truncate text-[11px] text-muted-foreground-faint">{column.name}</div>
+          <MasonryField value={row[column.name]} />
+        </div>
+      ))}
     </div>
+  );
+});
+
+export function MasonryResultView({ result, onRowClick }: MasonryResultViewProps) {
+  return (
+    <LazyList
+      count={result.rows.length}
+      estimateHeight={CARD_PADDING + result.columns.length * FIELD_HEIGHT}
+      gap={12}
+      minColumnWidth={240}
+      render={(index) => {
+        const row = result.rows[index];
+        return row && <MasonryCard row={row} columns={result.columns} onRowClick={onRowClick} />;
+      }}
+    />
   );
 }

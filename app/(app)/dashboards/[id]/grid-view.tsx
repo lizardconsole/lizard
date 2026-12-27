@@ -36,7 +36,7 @@ import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/button";
-import { ButtonGroup } from "@/components/ui/button-group";
+import { ButtonGroup, ButtonGroupText } from "@/components/ui/button-group";
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
@@ -376,8 +376,8 @@ export function GridDashboardView({
   const copySavedPanel = async (id: string) => {
     try {
       const panel = await request<Panel>(`/api/dashboards/${dash.id}/panels/${id}`);
-      const copied = await copyText(toPanelExport.json(panel));
-      toast(copied ? `Copied "${panel.title}" — paste it into any dashboard` : "Couldn't copy the panel");
+      await copyText(toPanelExport.json(panel));
+      toast(`Copied "${panel.title}" — paste it into any dashboard`);
     } catch (e) {
       toast.error((e as Error).message || "Couldn't copy the panel");
     }
@@ -597,7 +597,7 @@ export function GridDashboardView({
             )}
             {canChange && (
               <AutoRefreshSelect
-                className="print:hidden"
+                className="border-input dark:border-input print:hidden"
                 value={(dash.refreshSeconds ?? 0) * 1000}
                 onChange={(ms) => onPatch({ refreshSeconds: ms === 0 ? null : ms / 1000 })}
               />
@@ -696,17 +696,19 @@ export function GridDashboardView({
       </div>
 
       {variables.length > 0 && (
-        <div className="flex items-center gap-3 mb-5 flex-wrap">
+        <div className="flex items-center gap-2 mb-5 flex-wrap">
           {variables.map((v) => (
-            <div key={v.name} className="flex min-w-0 max-w-full items-center gap-1">
-              <span className="shrink-0 whitespace-nowrap text-[12px] text-muted-foreground">{v.label || v.name}</span>
+            <ButtonGroup key={v.name} aria-label={v.label || v.name} className="min-w-0 max-w-full">
+              <ButtonGroupText className="shrink-0 rounded-l-full border-input bg-slate-50 pr-2 text-[12px] font-normal whitespace-nowrap text-muted-foreground dark:bg-card">
+                {v.label || v.name}
+              </ButtonGroupText>
               <VariableValueControl
                 variable={v}
                 variables={[...variables, datetime]}
                 dashboardId={dash.id}
                 onChange={(patch) => updateVar(v.name, patch)}
               />
-            </div>
+            </ButtonGroup>
           ))}
         </div>
       )}

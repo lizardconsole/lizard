@@ -5,14 +5,13 @@ import { useParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Check, Copy, Download } from "lucide-react";
-import { useState } from "react";
 import { useConnection } from "@/components/connections/hooks";
 import { Breadcrumbs } from "@/components/breadcrumbs";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DBMLDiagram } from "@/components/ai/dbml-diagram";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { copyText } from "@/lib/clipboard";
+import { useCopy } from "@/hooks/copy";
 import { request } from "@/lib/request";
 
 const DDL_TABS = ["dbml", "diagram"] as const;
@@ -21,8 +20,6 @@ type DDLTab = (typeof DDL_TABS)[number];
 const useDDLParams = createQuerySchema({
   tab: z.enum(DDL_TABS).catch("dbml"),
 });
-
-const COPIED_RESET_MS = 1500;
 
 function downloadText(text: string, filename: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
@@ -39,18 +36,13 @@ interface DBMLViewProps {
 }
 
 function DBMLView({ dbml, filename }: DBMLViewProps) {
-  const [copied, setCopied] = useState(false);
-
-  async function copy() {
-    if (!(await copyText(dbml))) return;
-    setCopied(true);
-    setTimeout(() => setCopied(false), COPIED_RESET_MS);
-  }
+  const [copyState, copy] = useCopy();
+  const copied = copyState === copy.state.Copied;
 
   return (
     <div className="relative rounded-lg border border-border bg-card">
       <div className="absolute top-2 right-2 flex gap-1">
-        <Button size="sm" variant="secondary" onClick={copy}>
+        <Button size="sm" variant="secondary" onClick={() => copy(dbml)}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           {copied ? "Copied" : "Copy"}
         </Button>

@@ -1,11 +1,13 @@
 "use client";
 
 import type { ChildrenProps } from "@/lib/types";
-import { useMemo } from "react";
+import { memo, useMemo } from "react";
 import { Copy, ExternalLink, CheckCircle2, XCircle, Link2 } from "lucide-react";
 import { toast } from "sonner";
 import type { GalleryView, QueryResult } from "@/lib/types";
 import { copyText } from "@/lib/clipboard";
+import { errorMessage } from "@/lib/errors";
+import { LazyList } from "@/components/lazy-list";
 import { NullValue } from "@/components/browse/null-value";
 import { formatCell } from "@/components/browse/use-table-meta";
 
@@ -37,13 +39,41 @@ function KanbanColumn({ children }: ChildrenProps) {
   return <div className="w-56 shrink-0 self-stretch flex flex-col min-h-0 rounded-lg p-2 bg-muted">{children}</div>;
 }
 
+const KANBAN_CARD_BASE_HEIGHT = 35;
+
+const KANBAN_FIELD_HEIGHT = 17;
+
+interface KanbanCardProps {
+  row: Record<string, unknown>;
+  title: string;
+  fields: string[];
+  onRowClick: ResultViewProps["onRowClick"] | undefined;
+}
+
+const KanbanCard = memo(function KanbanCard({ row, title, fields, onRowClick }: KanbanCardProps) {
+  return (
+    <button
+      type="button"
+      disabled={!onRowClick}
+      onClick={() => onRowClick?.(row)}
+      className="panel w-full px-2.5 py-2 text-left text-[12.5px] enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
+    >
+      <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
+      {fields.map((name) => (
+        <span key={name} className="block truncate text-[11.5px] text-muted-foreground">
+          {text(row[name]) || <NullValue />}
+        </span>
+      ))}
+    </button>
+  );
+});
+
 export interface KanbanResultViewProps extends ResultViewProps {
   groupBy: string;
   titleField: string | undefined;
-  keyField?: string | undefined;
 }
 
-export function KanbanResultView({ result, height, groupBy, titleField, keyField, onRowClick }: KanbanResultViewProps) {
+export function KanbanResultView({ result, height, groupBy, titleField, onRowClick }: KanbanResultViewProps) {
   const title = titleField ?? result.columns[0]?.name ?? "";
   const cardFields = result.columns.map((c) => c.name).filter((name) => name !== title && name !== groupBy);
 
@@ -63,23 +93,16 @@ export function KanbanResultView({ result, height, groupBy, titleField, keyField
               <span className="text-[12.5px] font-medium truncate">{value || <NullValue />}</span>
               <span className="text-[11px] text-muted-foreground-faint">{rows.length}</span>
             </div>
-            <div className="flex-1 min-h-0 overflow-y-auto space-y-1.5">
-              {rows.map((row, i) => (
-                <button
-                  key={keyField ? text(row[keyField]) : `${value}:${i}`}
-                  type="button"
-                  disabled={!onRowClick}
-                  onClick={() => onRowClick?.(row)}
-                  className="panel w-full px-2.5 py-2 text-left text-[12.5px] enabled:hover:ring-1 enabled:hover:ring-inset enabled:hover:ring-primary disabled:cursor-default"
-                >
-                  <span className="block truncate font-medium">{text(row[title]) || <NullValue />}</span>
-                  {cardFields.map((name) => (
-                    <span key={name} className="block truncate text-[11.5px] text-muted-foreground">
-                      {text(row[name]) || <NullValue />}
-                    </span>
-                  ))}
-                </button>
-              ))}
+            <div className="flex-1 min-h-0 overflow-y-auto scrollbar-thin">
+              <LazyList
+                count={rows.length}
+                estimateHeight={KANBAN_CARD_BASE_HEIGHT + cardFields.length * KANBAN_FIELD_HEIGHT}
+                gap={6}
+                render={(index) => {
+                  const row = rows[index];
+                  return row && <KanbanCard row={row} title={title} fields={cardFields} onRowClick={onRowClick} />;
+                }}
+              />
             </div>
           </KanbanColumn>
         ))}
@@ -178,8 +201,12 @@ export function RecordResultView({ result, height, titleField, subtitleField, im
   }
 
   const handleCopy = async (val: string, label: string) => {
-    if (await copyText(val)) toast.success(`Copied ${label} to clipboard`);
-    else toast.error(`Could not copy ${label}`);
+    try {
+      await copyText(val);
+      toast.success(`Copied ${label} to clipboard`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
   };
 
   const cols = result.columns.map((c) => c.name);

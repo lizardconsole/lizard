@@ -23,7 +23,7 @@ import { useTags } from "@/components/hooks";
 import { Button as AsyncButton } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import type { TableOverride } from "@/lib/types";
-import { copyText } from "@/lib/clipboard";
+import { useCopy } from "@/hooks/copy";
 import { qualifiedName } from "@/lib/utils";
 
 function withOverridePatch(
@@ -75,6 +75,7 @@ export function TableMenu({ connectionId, connection, schema, table, isView, onS
   const [tags, setTags] = useState<string[]>(current?.tags ?? []);
   const knownTags = useTags();
   const [exporting, setExporting] = useState(false);
+  const [, copy] = useCopy();
 
   const save = async (patch: Partial<TableOverride>): Promise<boolean> => {
     const next = withOverridePatch(connectionId, schema, table, current, patch);
@@ -135,7 +136,7 @@ export function TableMenu({ connectionId, connection, schema, table, isView, onS
             <Download className="size-3.5" /> Export…
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => copyText(qualified)}>
+        <DropdownMenuItem onClick={() => copy(qualified)}>
           <Copy className="size-3.5" /> Copy qualified name
         </DropdownMenuItem>
 

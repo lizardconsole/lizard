@@ -14,7 +14,8 @@ export const GET = handler(getRouteParams, async function GET(_req, { dashboard 
     (await listDashboardVersions(dashboard)).map(async (v) => {
       const creator = v.createdBy ? await getUserById(v.createdBy) : null;
       return {
-        ...v,
+        id: v.id,
+        name: v.snapshot.name,
         createdAt: formatUtcInZone(v.createdAt, timezone),
         createdByName: creator?.name ?? creator?.email ?? null,
         panelCount: v.snapshot.panels.length,
