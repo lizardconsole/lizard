@@ -17,21 +17,21 @@ import {
 import { permission } from "@/lib/auth/permission";
 import { utcToIso } from "@/lib/timezone";
 
-const getRouteParams = createParams({ id: z.string() });
+const getRouteParams = createParams({ dashboard: z.string() });
 
-export const GET = handler(getRouteParams, async function GET(_req, { id }) {
+export const GET = handler(getRouteParams, async function GET(_req, { dashboard }) {
   const user = await permission();
-  const d = await getDashboard(id);
+  const d = await getDashboard(dashboard);
   abort.assert(d, "Dashboard not found");
   await assertDashboardAccess(user, d);
   const owner = d.ownerId ? await getUserById(d.ownerId) : null;
   const permissionsFor = await dashboardPermissionChecker(user);
   const { canEdit, canManage } = permissionsFor(d);
-  const latestVersion = await latestDashboardVersion(id);
+  const latestVersion = await latestDashboardVersion(dashboard);
   return {
     ...d,
     createdAt: utcToIso(d.createdAt),
-    pinned: (await listPinnedDashboardIds(user.id)).has(id),
+    pinned: (await listPinnedDashboardIds(user.id)).has(dashboard),
     canEdit,
     canManage,
     versionId: latestVersion?.id ?? null,
@@ -43,9 +43,9 @@ export const GET = handler(getRouteParams, async function GET(_req, { id }) {
 
 const getBody = createBody(dashboardPatchSchema);
 
-export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req, body, { id }) {
+export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req, body, { dashboard }) {
   const user = await permission();
-  const existing = await getDashboard(id);
+  const existing = await getDashboard(dashboard);
   abort.assert(existing, "Dashboard not found");
   await assertDashboardEditAccess(user, existing);
   if (body.variables) {
@@ -73,17 +73,17 @@ export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req,
       body.teams.filter((teamId) => !current.has(teamId)),
     );
   }
-  await updateDashboard(id, body, user.id);
+  await updateDashboard(dashboard, body, user.id);
   logAudit({ actor: user.id, action: "dashboard_edited", sql: body.name ?? existing.name });
   return { updated: true };
 });
 
-export const DELETE = handler(getRouteParams, async function DELETE(_req, { id }) {
+export const DELETE = handler(getRouteParams, async function DELETE(_req, { dashboard }) {
   const user = await permission();
-  const existing = await getDashboard(id);
+  const existing = await getDashboard(dashboard);
   abort.assert(existing, "Dashboard not found");
   await assertDashboardManageAccess(user, existing, "delete it");
-  await deleteDashboard(id);
+  await deleteDashboard(dashboard);
   logAudit({ actor: user.id, action: "dashboard_deleted", sql: existing.name });
   return { deleted: true };
 });

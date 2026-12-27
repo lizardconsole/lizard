@@ -1,4 +1,4 @@
-import type { IdParams, ParamsProps } from "@/lib/types/route";
+import type { DashboardParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
@@ -20,11 +20,11 @@ const bodySchema = z.object({
   teams: z.array(z.string()).optional(),
 });
 
-export async function POST(req: Request, { params }: ParamsProps<IdParams>) {
+export async function POST(req: Request, { params }: ParamsProps<DashboardParams>) {
   try {
     const user = await permission.anyTeam("editor");
-    const { id } = await params;
-    const raw = await getDashboard(id);
+    const { dashboard } = await params;
+    const raw = await getDashboard(dashboard);
     if (!raw) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, raw);
     await assertCanReadVariableConnections(user, raw.variables);

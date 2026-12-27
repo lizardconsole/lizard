@@ -34,10 +34,31 @@ export interface Interruptible {
   interrupt(): void;
 }
 
+const INTERRUPT_RETRY_INTERVAL = 100;
+
 export function interruptOnAbort(target: Interruptible, signal: AbortSignal): Disposable {
-  const interrupt = () => target.interrupt();
-  signal.addEventListener("abort", interrupt, { once: true });
-  return { [Symbol.dispose]: () => signal.removeEventListener("abort", interrupt) };
+  let retry: NodeJS.Timeout | undefined;
+
+  function interrupt() {
+    try {
+      target.interrupt();
+    } catch {}
+  }
+
+  function start() {
+    interrupt();
+    retry = setInterval(interrupt, INTERRUPT_RETRY_INTERVAL);
+  }
+
+  if (signal.aborted) start();
+  else signal.addEventListener("abort", start, { once: true });
+
+  return {
+    [Symbol.dispose]() {
+      signal.removeEventListener("abort", start);
+      clearInterval(retry);
+    },
+  };
 }
 
 export interface DuckDBSession extends Disposable {

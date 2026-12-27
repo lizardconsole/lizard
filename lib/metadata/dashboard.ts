@@ -475,6 +475,17 @@ export async function getDashboard(id: string): Promise<Dashboard | null> {
   return dashboard ?? null;
 }
 
+export type DashboardVariablesView = Pick<Dashboard, "variables" | "options">;
+
+export async function getDashboardVariables(id: string): Promise<DashboardVariablesView> {
+  const row = await db().selectFrom("dashboards").select(["variables", "options"]).where("id", "=", id).executeTakeFirst();
+  if (!row) throw new CrudError("Dashboard not found", 404);
+  return {
+    variables: JSON.parse(row.variables || "[]") as Dashboard["variables"],
+    options: row.options ? (JSON.parse(row.options) as DashboardOptions) : {},
+  };
+}
+
 export async function getDashboardOwner(id: string): Promise<string | null> {
   const row = await db().selectFrom("dashboards").select("owner_id").where("id", "=", id).executeTakeFirst();
   return row?.owner_id ?? null;

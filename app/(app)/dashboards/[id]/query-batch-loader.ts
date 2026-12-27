@@ -3,7 +3,7 @@
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { variableValues } from "@/lib/dashboard-variables";
-import type { DashboardVariable, QueryDialect, QueryResult, QueryTarget } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, QueryResult, QueryTarget, VariableOption } from "@/lib/types";
 
 interface QuerySpec {
   target: QueryTarget;
@@ -19,20 +19,26 @@ export interface SavedPanelRun {
   variables: DashboardVariable[];
 }
 
+export interface VariableOptionsRun {
+  dashboardId: string;
+  name: string;
+  parents: DashboardVariable[];
+}
+
 interface BatchResultItem {
   id: string;
-  result?: QueryResult;
+  result?: unknown;
   error?: string;
 }
 
 interface PendingItem {
   group: string;
   url: string;
-  panelId: string | null;
-  payload: object;
-  extra: object;
+  id: string;
+  payload?: object;
+  body(items: PendingItem[]): object;
   signal: AbortSignal | undefined;
-  resolve(r: QueryResult): void;
+  resolve(r: unknown): void;
   reject(e: unknown): void;
 }
 
@@ -75,11 +81,6 @@ function flush() {
 async function runGroup(group: PendingItem[]) {
   const [first] = group;
   if (!first) return;
-  const ids = group.map((item, i) => item.panelId ?? String(i));
-  const body =
-    first.panelId === null
-      ? { ...first.extra, queries: group.map((item, i) => ({ id: String(i), ...item.payload })) }
-      : { ...first.extra, panels: [...new Set(ids)] };
   const controller = new AbortController();
   let waiting = group.length;
   for (const item of group) {
@@ -91,9 +92,9 @@ async function runGroup(group: PendingItem[]) {
       { once: true },
     );
   }
-  const unsettled = Map.groupBy(group, (_, i) => ids[i] ?? String(i));
+  const unsettled = Map.groupBy(group, (item) => item.id);
   try {
-    for await (const event of request.sse.post<BatchEvent>(first.url, body, { signal: controller.signal })) {
+    for await (const event of request.sse.post<BatchEvent>(first.url, first.body(group), { signal: controller.signal })) {
       if (!("id" in event)) continue;
       const items = unsettled.get(event.id);
       if (!items) continue;
@@ -109,13 +110,13 @@ async function runGroup(group: PendingItem[]) {
   }
 }
 
-function enqueue(item: Omit<PendingItem, "signal" | "resolve" | "reject">, { signal }: LoadQueryOptions): Promise<QueryResult> {
-  return new Promise((resolve, reject) => {
+function enqueue<T>(item: Omit<PendingItem, "signal" | "resolve" | "reject">, { signal }: LoadQueryOptions): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
     if (signal?.aborted) {
       reject(signal.reason);
       return;
     }
-    const queued: PendingItem = { ...item, signal, resolve, reject };
+    const queued: PendingItem = { ...item, signal, resolve: (r) => resolve(r as T), reject };
     pending.push(queued);
     schedule();
     signal?.addEventListener(
@@ -130,11 +131,24 @@ function enqueue(item: Omit<PendingItem, "signal" | "resolve" | "reject">, { sig
   });
 }
 
-let federatedCount = 0;
+function uniqueIds(items: PendingItem[]): string[] {
+  return [...new Set(items.map((item) => item.id))];
+}
+
+let queryCount = 0;
 
 export function loadQuery(spec: QuerySpec, options: LoadQueryOptions): Promise<QueryResult> {
-  const group = spec.target === "federated" ? `federated:${federatedCount++}` : `single:${spec.connections[0]}`;
-  return enqueue({ group, url: "/api/query/batch", panelId: null, payload: spec, extra: {} }, options);
+  const id = String(queryCount++);
+  return enqueue(
+    {
+      group: spec.target === "federated" ? `federated:${id}` : `single:${spec.connections[0]}`,
+      url: "/api/query/batch",
+      id,
+      payload: spec,
+      body: (items) => ({ queries: items.map((item) => ({ id: item.id, ...item.payload })) }),
+    },
+    options,
+  );
 }
 
 export function loadSavedPanel({ dashboardId, panelId, variables }: SavedPanelRun, options: LoadQueryOptions): Promise<QueryResult> {
@@ -143,9 +157,24 @@ export function loadSavedPanel({ dashboardId, panelId, variables }: SavedPanelRu
     {
       group: `panels:${dashboardId}:${JSON.stringify(values)}`,
       url: `/api/dashboards/${dashboardId}/panels/run`,
-      panelId,
-      payload: {},
-      extra: { variables: values },
+      id: panelId,
+      body: (items) => ({ panels: uniqueIds(items), variables: values }),
+    },
+    options,
+  );
+}
+
+export function loadVariableOptions(
+  { dashboardId, name, parents }: VariableOptionsRun,
+  options: LoadQueryOptions,
+): Promise<VariableOption[]> {
+  const values = variableValues(parents);
+  return enqueue(
+    {
+      group: `options:${dashboardId}:${JSON.stringify(values)}`,
+      url: `/api/dashboards/${dashboardId}/variables/options`,
+      id: name,
+      body: (items) => ({ names: uniqueIds(items), variables: values }),
     },
     options,
   );

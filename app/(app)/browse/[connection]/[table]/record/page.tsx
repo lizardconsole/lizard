@@ -33,6 +33,7 @@ import {
   type TableTarget,
 } from "@/components/browse/hooks";
 import { useCurrentLocation } from "@/hooks/redirect";
+import { LazyMount } from "@/components/lazy-mount";
 import { humanize, effectiveKey } from "@/lib/introspect/heuristics";
 import { Button } from "@/components/button";
 import { ButtonGroup } from "@/components/ui/button-group";
@@ -161,6 +162,8 @@ function RelatedCard({ title, subtitle, menu, expandKey, children }: RelatedCard
     </Card>
   );
 }
+
+const RELATED_CARD_PLACEHOLDER = <Card className="h-32 p-4 animate-pulse" />;
 
 const WIDE_WIDGETS = new Set<Widget>(["textarea", "markdown", "tag", "array", "json"]);
 const NUMERIC_WIDGETS = new Set<Widget>(["number", "currency", "percent", "range"]);
@@ -938,22 +941,31 @@ function RecordView() {
           ))}
 
           {relations.belongsTo.map((b) => (
-            <BelongsToCard key={b.column} title={b.title} target={b.target} value={row[b.column]} />
+            <LazyMount key={b.column} placeholder={RELATED_CARD_PLACEHOLDER} className="min-w-0">
+              <BelongsToCard title={b.title} target={b.target} value={row[b.column]} />
+            </LazyMount>
           ))}
 
           {pkValue != null &&
             relations.hasMany.map((h) => (
-              <HasManyCard key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`} source={h} fkColumn={h.fkColumn} value={pkValue} />
+              <LazyMount
+                key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`}
+                placeholder={RELATED_CARD_PLACEHOLDER}
+                className="min-w-0"
+              >
+                <HasManyCard source={h} fkColumn={h.fkColumn} value={pkValue} />
+              </LazyMount>
             ))}
 
           {pkValue != null &&
             relations.manyToMany.map((m) => (
-              <LinkedRecordsCard
+              <LazyMount
                 key={`${m.junctionSchema}.${m.junctionTable}.${m.selfFkColumn}.${m.otherFkColumn}`}
-                title={humanize(m.otherTable)}
-                target={m}
-                selfValue={pkValue}
-              />
+                placeholder={RELATED_CARD_PLACEHOLDER}
+                className="min-w-0"
+              >
+                <LinkedRecordsCard title={humanize(m.otherTable)} target={m} selfValue={pkValue} />
+              </LazyMount>
             ))}
 
           {Object.keys(pk).length > 0 && (

@@ -457,6 +457,8 @@ With a server:
 
 Every embedded DuckDB is capped at `LIZARD_DUCKDB_MEMORY_LIMIT` of memory and `LIZARD_DUCKDB_THREADS` threads, and spills to disk past that. File, storage and MongoDB-SQL connections each keep one DuckDB open while in use; at most `LIZARD_DUCKDB_MAX_INSTANCES` of each kind stay open, and the least recently used one closes to make room. Size memory as roughly `LIZARD_DUCKDB_MEMORY_LIMIT` × the number of those connections busy at once.
 
+Each running DuckDB query also holds one of Node's libuv worker threads until it finishes, and file reads and password hashing share those threads. The Docker image sets `UV_THREADPOOL_SIZE=16` (Node's own default is 4); raise it if many heavy DuckDB panels run at once. Set it in the container's environment (for example a Kubernetes `env:` entry), not in `.env`: Node reads it only at startup.
+
 To watch it work, run in the server's console after a federated query in Lizard:
 
 ```sql

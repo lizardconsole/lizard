@@ -1,0 +1,76 @@
+import type { DashboardVariable, QueryRequest, VariableOption } from "@/lib/types";
+import { z } from "zod";
+import { createBody, createParams, handler } from "@/lib/handler";
+import { runGuardedQuery } from "@/lib/execute";
+import { getDashboardVariables } from "@/lib/metadata/dashboard";
+import { permission } from "@/lib/auth/permission";
+import {
+  type AutocompleteVariable,
+  autocompleteSuggestSql,
+  defaultDatetimeVariable,
+  DEFAULT_AUTOCOMPLETE_LIMIT,
+  optionLookupSql,
+  optionParents,
+  optionsFromResult,
+  valueLookupSql,
+  withVariableValues,
+} from "@/lib/dashboard-variables";
+import { variableValuesSchema } from "@/lib/schemas/dashboard";
+import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS } from "@/config";
+import { sourceOptions } from "../../source-options";
+
+const getBody = createBody(z.object({ q: z.string().default(""), value: z.string().optional(), variables: variableValuesSchema }));
+
+const getRouteParams = createParams({ dashboard: z.string(), name: z.string() });
+
+interface SelectedValueLookup {
+  request: QueryRequest;
+  variable: AutocompleteVariable;
+  value: string;
+  parents: DashboardVariable[];
+  actor: string;
+  signal: AbortSignal;
+}
+
+async function selectedValueSql({ request, variable, value, parents, actor, signal }: SelectedValueLookup): Promise<string> {
+  const lookup = valueLookupSql(variable.sql, value, variable.dialect, parents);
+  if (lookup) return lookup;
+  if (variable.dialect === "mongo") return request.sql;
+  const sql = autocompleteSuggestSql(variable.sql, "", variable.dialect, parents);
+  const column = variable.valueField ?? (await runGuardedQuery({ ...request, sql, maxRows: 1 }, { actor, signal })).columns[0]?.name;
+  return column ? optionLookupSql(sql, column, value, variable.dialect) : sql;
+}
+
+interface AutocompleteRun {
+  variable: AutocompleteVariable;
+  q: string;
+  value: string | undefined;
+  definitions: DashboardVariable[];
+  actor: string;
+  signal: AbortSignal;
+}
+
+async function autocompleteOptions({ variable, q, value, definitions, actor, signal }: AutocompleteRun): Promise<VariableOption[]> {
+  const parents = optionParents(variable, definitions);
+  const request: QueryRequest = {
+    target: variable.target,
+    connections: variable.connections,
+    sql: autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents),
+    dialect: variable.dialect,
+    maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
+    cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+  };
+  if (value !== undefined) request.sql = await selectedValueSql({ request, variable, value, parents, actor, signal });
+  const result = await runGuardedQuery(request, { actor, signal });
+  return optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField);
+}
+
+export const POST = handler(getBody, getRouteParams, async function POST(req, { q, value, variables }, { dashboard, name }) {
+  const user = await permission.dashboard(dashboard);
+  const dash = await getDashboardVariables(dashboard);
+  const definitions = withVariableValues([...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)], variables);
+  const variable = dash.variables.find((v) => v.name === name);
+  const run = { definitions, actor: user.id, signal: req.signal };
+  if (variable?.type === "autocomplete") return await autocompleteOptions({ ...run, variable, q, value });
+  return await sourceOptions({ ...run, variable, name });
+});

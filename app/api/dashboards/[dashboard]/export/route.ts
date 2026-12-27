@@ -14,11 +14,11 @@ import {
 } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
-const getRouteParams = createParams({ id: z.string() });
+const getRouteParams = createParams({ dashboard: z.string() });
 
-export const GET = handler(getRouteParams, async function GET(_req, { id }) {
+export const GET = handler(getRouteParams, async function GET(_req, { dashboard }) {
   const user = await permission();
-  const dash = await getDashboard(id);
+  const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
   await assertDashboardAccess(user, dash);
   return await dashboardExport(dash);
@@ -26,9 +26,9 @@ export const GET = handler(getRouteParams, async function GET(_req, { id }) {
 
 const getBody = createBody(dashboardExportSchema);
 
-export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { id }) {
+export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { dashboard }) {
   const user = await permission();
-  const dash = await getDashboard(id);
+  const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
   await assertDashboardEditAccess(user, dash);
   const incoming = body as unknown as DashboardExport;
@@ -41,7 +41,7 @@ export const PUT = handler(getBody, getRouteParams, async function PUT(_req, bod
 
   const panelIds = panels.map(() => v7());
   await saveDashboardContent(
-    id,
+    dashboard,
     {
       name: incoming.name,
       refreshSeconds: incoming.refreshSeconds,

@@ -3,9 +3,9 @@
 import type { ValueOption } from "@/lib/types/options";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { request } from "@/lib/request";
-import type { DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
+import type { AbortOptions, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
 import {
   autocompleteSuggestSql,
   valueLookupSql,
@@ -22,17 +22,11 @@ import {
 } from "@/lib/dashboard-variables";
 import { config } from "@/config/client";
 import { useDebounced } from "@/hooks/timer";
-import {
-  DropdownMenu,
-  DropdownMenuTrigger,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuCheckboxItem,
-} from "@/components/ui/dropdown-menu";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
+import { knownOption, LazyMultiSelect, LazySelect } from "@/components/lazy-select";
+import { loadVariableOptions } from "@/app/(app)/dashboards/[id]/query-batch-loader";
 import { cn } from "@/lib/utils";
 
 interface SearchableSelectProps<T> {
@@ -156,7 +150,27 @@ export function VariableValueControl({
     );
   }
   if (variable.source.kind === "static") {
-    return <OptionListControl variable={variable} options={variable.source.options} onChange={onChange} className={className} />;
+    const { options } = variable.source;
+    if (variable.type === "multiselect") {
+      return (
+        <LazyMultiSelect
+          queryKey={["dashboard-var-static-options", variable.name, options]}
+          load={async () => options}
+          values={variable.values}
+          onChange={(values) => onChange({ values })}
+          className={cn(CONTROL_BASE, className)}
+        />
+      );
+    }
+    return (
+      <SearchableSelect
+        items={options}
+        value={variable.value ? knownOption(options, variable.value) : null}
+        onChange={(o) => onChange({ value: o?.value ?? "" })}
+        className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
+        showClear
+      />
+    );
   }
   return (
     <QueryBackedSelect
@@ -170,136 +184,33 @@ export function VariableValueControl({
   );
 }
 
-interface OptionListControlProps {
-  variable: SelectVariable | MultiselectVariable;
-  options: VariableOption[];
-  onChange(patch: Partial<DashboardVariable>): void;
-  className: string;
-  loading?: boolean;
-  placeholder?: string;
-}
-
-function OptionListControl({ variable, options, onChange, className, loading = false, placeholder }: OptionListControlProps) {
-  if (variable.type === "multiselect") {
-    return (
-      <MultiValueSelect
-        options={options}
-        selected={variable.values}
-        onChange={(values) => onChange({ values })}
-        loading={loading}
-        className={className}
-      />
-    );
-  }
-  return (
-    <SearchableSelect
-      items={options}
-      value={knownOption(options, variable.value)}
-      onChange={(o) => onChange({ value: o?.value ?? "" })}
-      className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
-      loading={loading}
-      {...(placeholder && { placeholder })}
-      showClear
-    />
-  );
-}
-
-function knownOption(options: VariableOption[], value: string): VariableOption | null {
-  if (!value) return null;
-  return options.find((o) => o.value === value) ?? { value, label: value };
-}
-
-function selectionSummary(chosen: VariableOption[], loading: boolean | undefined): string {
-  const [first] = chosen;
-  if (!first) return loading ? "loading…" : "Any";
-  if (chosen.length === 1) return first.label;
-  return `${first.label} +${chosen.length - 1}`;
-}
-
-function optionsPlaceholder(missing: DashboardVariable[], failed: boolean): string {
+function optionsPlaceholder(missing: DashboardVariable[], fallback: string): string {
   const [first] = missing;
-  if (first) return `select ${first.label || first.name} first`;
-  return failed ? "query failed" : "— select —";
-}
-
-function sameSelection(a: string[], b: string[]): boolean {
-  return a.length === b.length && a.every((v) => b.includes(v));
-}
-
-interface MultiValueSelectProps {
-  options: VariableOption[];
-  selected: string[];
-  onChange(next: string[]): void;
-  loading?: boolean;
-  className: string;
-}
-
-function MultiValueSelect({ options, selected: committed, onChange: commit, loading, className }: MultiValueSelectProps) {
-  const [draft, setDraft] = useState<string[] | null>(null);
-  const selected = draft ?? committed;
-  const onChange = (next: string[]) => setDraft(next);
-  const onOpenChange = (open: boolean) => {
-    if (open) setDraft(committed);
-    else {
-      if (draft && !sameSelection(draft, committed)) commit(draft);
-      setDraft(null);
-    }
-  };
-  const chosen = selected.flatMap((value) => knownOption(options, value) ?? []);
-  const summary = selectionSummary(chosen, loading);
-
-  function toggle(value: string) {
-    onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
-  }
-
-  return (
-    <DropdownMenu onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger
-        render={
-          <Button
-            variant="secondary"
-            size="sm"
-            className={cn("w-auto min-w-24 max-w-64 justify-between font-normal px-2", CONTROL_BASE, className)}
-          />
-        }
-      >
-        <span className={cn("truncate text-[12.5px]", chosen.length === 0 && "text-muted-foreground-faint")}>{summary}</span>
-        <ChevronDown className="size-3 shrink-0 text-muted-foreground-faint" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56 max-h-72 overflow-y-auto">
-        {selected.length > 0 && (
-          <DropdownMenuItem closeOnClick={false} onClick={() => onChange([])}>
-            Clear
-          </DropdownMenuItem>
-        )}
-        {options.length === 0 && <DropdownMenuItem disabled>No options</DropdownMenuItem>}
-        {options.map((o) => (
-          <DropdownMenuCheckboxItem key={o.value} checked={selected.includes(o.value)} onCheckedChange={() => toggle(o.value)}>
-            {o.label}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
+  return first ? `select ${first.label || first.name} first` : fallback;
 }
 
 interface VariableOptionsRequest {
   dashboardId: string;
   name: string;
-  q: string;
+  q?: string | undefined;
   parents: DashboardVariable[];
   value?: string | undefined;
+}
+
+interface VariableOptionsBody {
+  variables: ReturnType<typeof variableValues>;
+  q?: string;
+  value?: string;
 }
 
 function fetchVariableOptions(
   { dashboardId, name, q, parents, value }: VariableOptionsRequest,
   signal: AbortSignal,
 ): Promise<VariableOption[]> {
-  return request.post<VariableOption[]>(
-    `/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`,
-    { q, value, variables: variableValues(parents) },
-    { signal },
-  );
+  const body: VariableOptionsBody = { variables: variableValues(parents) };
+  if (q !== undefined) body.q = q;
+  if (value !== undefined) body.value = value;
+  return request.post<VariableOption[]>(`/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`, body, { signal });
 }
 
 interface AutocompleteSearch {
@@ -375,9 +286,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
   });
 
   const known = [...options, ...initial];
-  const selected: VariableOption | null = variable.value
-    ? (known.find((o) => o.value === variable.value) ?? { label: variable.value, value: variable.value })
-    : null;
+  const selected: VariableOption | null = variable.value ? knownOption(known, variable.value) : null;
 
   return (
     <Combobox<VariableOption>
@@ -426,51 +335,80 @@ interface QueryBackedSelectProps {
   className: string;
 }
 
+const VARIABLE_OPTIONS_STALE_TIME = 5 * 60_000;
+
+interface QueryOptionsRun {
+  source: SelectSource & { kind: "query" };
+  variable: SelectVariable | MultiselectVariable;
+  parents: DashboardVariable[];
+  dashboardId: string | null;
+}
+
+function hasSelection(variable: SelectVariable | MultiselectVariable): boolean {
+  if (variable.type === "multiselect") return variable.values.length > 0;
+  return variable.value !== "";
+}
+
+async function loadQueryOptions(
+  { source, variable, parents, dashboardId }: QueryOptionsRun,
+  signal: AbortSignal,
+): Promise<VariableOption[]> {
+  if (dashboardId && hasSelection(variable)) return loadVariableOptions({ dashboardId, name: variable.name, parents }, { signal });
+  if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, parents }, signal);
+  const result = await request.post<QueryResult>(
+    "/api/query",
+    {
+      target: source.target,
+      connections: source.connections,
+      sql: substituteVariables(source.sql, parents, source.dialect),
+      dialect: source.dialect,
+      maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
+      cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
+    },
+    { signal },
+  );
+  return optionsFromResult(result, source.valueField, source.labelField);
+}
+
 function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
   const missing = missingVariables(source.sql, parents, source.dialect);
-  const {
-    data: options = [],
-    isLoading,
-    error,
-  } = useQuery<VariableOption[]>({
-    queryKey: [
-      "dashboard-var-options",
-      dashboardId,
-      source.sql,
-      source.connections,
-      source.dialect,
-      source.target,
-      variableValues(parents),
-    ],
-    queryFn: ({ signal }) =>
-      dashboardId
-        ? fetchVariableOptions({ dashboardId, name: variable.name, q: "", parents }, signal)
-        : request
-            .post<QueryResult>(
-              "/api/query",
-              {
-                target: source.target,
-                connections: source.connections,
-                sql: substituteVariables(source.sql, parents, source.dialect),
-                dialect: source.dialect,
-                maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
-                cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-              },
-              { signal },
-            )
-            .then((r) => optionsFromResult(r, source.valueField, source.labelField)),
-    enabled: source.connections.length > 0 && !!source.sql.trim() && missing.length === 0,
-    staleTime: 5 * 60_000,
-  });
+  const runnable = source.connections.length > 0 && !!source.sql.trim() && missing.length === 0;
+  const queryKey = [
+    "dashboard-var-options",
+    dashboardId,
+    source.sql,
+    source.connections,
+    source.dialect,
+    source.target,
+    variableValues(parents),
+  ];
+  const load = ({ signal }: AbortOptions) => loadQueryOptions({ source, variable, parents, dashboardId }, signal);
+
+  if (variable.type === "multiselect") {
+    return (
+      <LazyMultiSelect
+        queryKey={queryKey}
+        load={load}
+        values={variable.values}
+        onChange={(values) => onChange({ values })}
+        disabled={!runnable}
+        placeholder={optionsPlaceholder(missing, "Any")}
+        className={cn(CONTROL_BASE, className)}
+        staleTime={VARIABLE_OPTIONS_STALE_TIME}
+      />
+    );
+  }
 
   return (
-    <OptionListControl
-      variable={variable}
-      options={options}
-      onChange={onChange}
-      className={className}
-      loading={isLoading}
-      placeholder={optionsPlaceholder(missing, !!error)}
+    <LazySelect
+      queryKey={queryKey}
+      load={load}
+      value={variable.value}
+      onChange={(value) => onChange({ value })}
+      disabled={!runnable}
+      placeholder={optionsPlaceholder(missing, "— select —")}
+      className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
+      staleTime={VARIABLE_OPTIONS_STALE_TIME}
     />
   );
 }

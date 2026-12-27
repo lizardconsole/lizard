@@ -2,8 +2,7 @@ export type IdParams = { id: string };
 export type TokenParams = { token: string };
 export type ConnectionParams = { connection: string };
 export type ConnectionTableParams = { connection: string; table: string };
-export type DashboardVersionParams = { id: string; versionId: string };
-export type DashboardVariableParams = { id: string; name: string };
+export type DashboardParams = { dashboard: string };
 
 export interface ParamsProps<P> {
   params: Promise<P>;

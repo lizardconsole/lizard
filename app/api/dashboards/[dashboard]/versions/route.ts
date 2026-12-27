@@ -1,4 +1,4 @@
-import type { IdParams, ParamsProps } from "@/lib/types/route";
+import type { DashboardParams, ParamsProps } from "@/lib/types/route";
 import { ok, fail } from "@/lib/api";
 import { CrudError } from "@/lib/errors";
 import { getDashboard, listDashboardVersions } from "@/lib/metadata/dashboard";
@@ -6,18 +6,18 @@ import { assertDashboardAccess, getUserById } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 
-type Params = ParamsProps<IdParams>;
+type Params = ParamsProps<DashboardParams>;
 
 export async function GET(_req: Request, { params }: Params) {
   try {
     const user = await permission();
-    const { id } = await params;
-    const d = await getDashboard(id);
+    const { dashboard } = await params;
+    const d = await getDashboard(dashboard);
     if (!d) return fail(new CrudError("Dashboard not found", 404));
     await assertDashboardAccess(user, d);
     const timezone = await requestTimezone();
     const versions = await Promise.all(
-      (await listDashboardVersions(id)).map(async (v) => {
+      (await listDashboardVersions(dashboard)).map(async (v) => {
         const creator = v.createdBy ? await getUserById(v.createdBy) : null;
         return {
           ...v,

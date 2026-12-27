@@ -5,9 +5,10 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 export interface UseInViewOptions {
   margin?: string;
   disabled?: boolean;
+  once?: boolean;
 }
 
-export function useInView<T extends Element>({ margin = "100px", disabled = false }: UseInViewOptions = {}): [
+export function useInView<T extends Element>({ margin = "100px", disabled = false, once = true }: UseInViewOptions = {}): [
   RefObject<T | null>,
   boolean,
 ] {
@@ -27,16 +28,19 @@ export function useInView<T extends Element>({ margin = "100px", disabled = fals
     }
     const observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setInView(true);
-          observer.disconnect();
+        if (!once) {
+          setInView(entries.at(-1)?.isIntersecting ?? false);
+          return;
         }
+        if (!entries.some((e) => e.isIntersecting)) return;
+        setInView(true);
+        observer.disconnect();
       },
       { rootMargin: margin },
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [margin, disabled]);
+  }, [margin, disabled, once]);
 
   return [ref, inView];
 }

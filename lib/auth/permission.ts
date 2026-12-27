@@ -13,6 +13,10 @@ export function hasTeamRole(actual: TeamRole | null, required: TeamRole): boolea
   return actual !== null && ROLE_RANK[actual] >= ROLE_RANK[required];
 }
 
+export type DashboardAccess = "view" | "edit" | "manage";
+
+const DASHBOARD_ACCESS_ROLE: Record<DashboardAccess, TeamRole> = { view: "reader", edit: "editor", manage: "manager" };
+
 export async function permission(): Promise<User> {
   const user = await currentUser();
   if (!user) throw new AuthError("Not authenticated", 401);
@@ -133,6 +137,24 @@ export namespace permission {
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     const allowed = access === "write" ? await can.write(user, conn.id) : await can.read(user, conn.id);
     if (!allowed) throw new AuthError(`You do not have ${access} access to "${idOrName}"`, 403);
+    return user;
+  }
+
+  export async function dashboard(id: string, access: DashboardAccess = "view"): Promise<User> {
+    const user = await permission();
+    const denied = new AuthError(`You do not have ${access} access to this dashboard`, 403);
+    const row = await db().selectFrom("dashboards").select(["owner_id", "shared"]).where("id", "=", id).executeTakeFirst();
+    if (!row) throw denied;
+    if (user.isAdmin || row.owner_id === user.id) return user;
+    if (access === "view" && row.shared) return user;
+    const roles = await db()
+      .selectFrom("dashboard_teams as dt")
+      .innerJoin("team_members as tm", "tm.team_id", "dt.team_id")
+      .select("tm.role")
+      .where("dt.dashboard_id", "=", id)
+      .where("tm.user_id", "=", user.id)
+      .execute();
+    if (!roles.some((r) => hasTeamRole(r.role, DASHBOARD_ACCESS_ROLE[access]))) throw denied;
     return user;
   }
 

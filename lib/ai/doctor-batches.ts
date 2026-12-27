@@ -96,11 +96,13 @@ export class TableIndex {
   private readonly byKey = new Map<string, SchemaTable>();
   private readonly byName: Map<string, SchemaTable[]>;
   private readonly lowerNames: ReadonlySet<string>;
+  private readonly hasSchemas: boolean;
 
   constructor(tables: SchemaTable[]) {
     for (const t of tables) this.byKey.set(qualifiedName(t.schema, t.name), t);
     this.byName = Map.groupBy(tables, (t) => t.name);
     this.lowerNames = new Set(tables.map((t) => t.name.toLowerCase()));
+    this.hasSchemas = tables.some((t) => t.schema !== null);
   }
 
   get size(): number {
@@ -112,7 +114,7 @@ export class TableIndex {
   }
 
   get(schema: string | null, table: string): SchemaTable | undefined {
-    return this.byKey.get(qualifiedName(schema, table));
+    return this.byKey.get(qualifiedName(this.hasSchemas ? schema : null, table));
   }
 
   named(name: string): SchemaTable[] {

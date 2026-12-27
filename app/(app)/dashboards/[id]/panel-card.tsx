@@ -4,7 +4,7 @@ import { config } from "@/config/client";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { useInView } from "@/hooks/in-view";
 import { substituteVariables } from "@/lib/dashboard-variables";
-import { BasePanel, panelVariables, usePanelQuery, type DashboardPanelProps } from "./base-panel";
+import { BasePanel, PANEL_LOOKAHEAD_MARGIN, panelVariables, usePanelQuery, type DashboardPanelProps } from "./base-panel";
 import { loadQuery } from "./query-batch-loader";
 
 export function PanelCard(props: DashboardPanelProps) {
@@ -16,13 +16,14 @@ export function PanelCard(props: DashboardPanelProps) {
 }
 
 function PanelCardContent(props: DashboardPanelProps) {
-  const { panel, variables, refreshSeconds, prefetch } = props;
+  const { panel, variables, refreshSeconds } = props;
   const { query, cacheSeconds } = panel.spec;
-  const [viewportRef, inView] = useInView<HTMLDivElement>();
+  const [viewportRef, inView] = useInView<HTMLDivElement>({ once: false, margin: PANEL_LOOKAHEAD_MARGIN });
   const { used, values, waitingFor } = panelVariables(panel, variables);
   const state = usePanelQuery({
     panel,
-    enabled: (inView || prefetch) && waitingFor.length === 0,
+    enabled: inView && waitingFor.length === 0,
+    visible: inView,
     refreshSeconds: inView ? refreshSeconds : null,
     queryKey: ["sql", query.sql, panel.connections, cacheSeconds, values],
     queryFn: ({ signal }) =>

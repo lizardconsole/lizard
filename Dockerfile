@@ -27,6 +27,7 @@ RUN apt update \
 ENV NODE_ENV=production \
   NEXT_MANUAL_SIG_HANDLE=1 \
   NODE_USE_SYSTEM_CA=1 \
+  UV_THREADPOOL_SIZE=16 \
   PORT=3111 \
   HOSTNAME=0.0.0.0
 COPY --from=build --chown=node:node /app/.next/standalone ./

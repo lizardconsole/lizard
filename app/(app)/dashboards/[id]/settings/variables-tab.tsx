@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useCallback, useMemo, useRef, useState } from "react";
 import { Pencil, Plus, TriangleAlert, X } from "lucide-react";
-import type { DashboardVariable } from "@/lib/types";
+import type { DashboardVariable, Panel } from "@/lib/types";
 import { pluralize } from "@/lib/pluralize";
 import { copyText } from "@/lib/clipboard";
-import { DATETIME_VARIABLE_NAME, referencesVariable } from "@/lib/dashboard-variables";
+import { DATETIME_VARIABLE_NAME, referencedVariableNames } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toTimeRange } from "@/lib/date";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
@@ -36,11 +36,25 @@ function variableSummary(v: DashboardVariable): string {
 interface VariableRowProps {
   variable: DashboardVariable;
   usedBy: string[];
-  onEdit(): void;
-  onRemove(): void;
+  onEdit(variable: DashboardVariable): void;
+  onRemove(variable: DashboardVariable): void;
 }
 
-function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
+const NO_PANELS: string[] = [];
+
+function panelsByVariable(panels: Panel[]): Map<string, string[]> {
+  const byName = new Map<string, string[]>();
+  for (const panel of panels) {
+    for (const name of referencedVariableNames(panel.spec.query.sql)) {
+      const titles = byName.get(name) ?? [];
+      titles.push(panel.title || "Untitled panel");
+      byName.set(name, titles);
+    }
+  }
+  return byName;
+}
+
+const VariableRow = memo(function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
   const token = `\${${variable.name}}`;
   return (
     <Card className="gap-1 p-3">
@@ -59,10 +73,10 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
         </span>
         <span className="text-[11px] text-muted-foreground-faint">{variableSummary(variable)}</span>
         <span className="flex-1" />
-        <Button variant="secondary" size="sm" onClick={onEdit}>
+        <Button variant="secondary" size="sm" onClick={() => onEdit(variable)}>
           <Pencil className="size-3.5" /> Edit
         </Button>
-        <Button variant="secondary" size="sm" aria-label="Remove variable" onClick={onRemove}>
+        <Button variant="secondary" size="sm" aria-label="Remove variable" onClick={() => onRemove(variable)}>
           <X className="size-3.5" />
         </Button>
       </div>
@@ -83,11 +97,14 @@ function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
       )}
     </Card>
   );
+});
+
+interface DateRangeCardProps extends SettingsTabProps {
+  usesDatetimeToken: boolean;
 }
 
-function DateRangeCard({ dash, patch }: SettingsTabProps) {
+function DateRangeCard({ dash, patch, usesDatetimeToken }: DateRangeCardProps) {
   const datetimeDefault = dash.options.datetimeDefault ?? toTimeRange(DEFAULT_RANGE);
-  const usesDatetimeToken = dash.panels.some((panel) => referencesVariable(panel.spec.query.sql, DATETIME_VARIABLE_NAME));
   return (
     <Card className="p-3 space-y-2.5">
       <div className="flex items-center gap-3">
@@ -128,18 +145,20 @@ function DateRangeCard({ dash, patch }: SettingsTabProps) {
 export function VariablesTab({ dash, patch }: SettingsTabProps) {
   const [editing, setEditing] = useState<DashboardVariable | "new" | null>(null);
   const confirmRemove = useConfirm({ confirmLabel: "Remove variable" });
-  const variables = dash.variables.filter((v) => v.type !== "daterange");
+  const variables = useMemo(() => dash.variables.filter((v) => v.type !== "daterange"), [dash.variables]);
+  const usedBy = useMemo(() => panelsByVariable(dash.panels), [dash.panels]);
 
-  const panelsUsing = (name: string): string[] =>
-    dash.panels.filter((p) => referencesVariable(p.spec.query.sql, name)).map((p) => p.title || "Untitled panel");
+  const latest = useRef({ dash, patch, confirmRemove });
+  latest.current = { dash, patch, confirmRemove };
 
-  const remove = async (variable: DashboardVariable) => {
+  const remove = useCallback(async (variable: DashboardVariable) => {
+    const { dash, patch, confirmRemove } = latest.current;
     const ok = await confirmRemove(`Remove ${variable.label || variable.name}?`, {
       description: `Its filter disappears from the dashboard, and any query still using \${${variable.name}} has to be edited.`,
     });
     if (!ok) return;
     patch({ variables: dash.variables.filter((v) => v.name !== variable.name) }).catch(() => {});
-  };
+  }, []);
 
   const save = async (variable: DashboardVariable) => {
     const original = editing !== "new" && editing ? editing.name : null;
@@ -154,7 +173,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
 
   return (
     <>
-      <DateRangeCard dash={dash} patch={patch} />
+      <DateRangeCard dash={dash} patch={patch} usesDatetimeToken={usedBy.has(DATETIME_VARIABLE_NAME)} />
 
       {variables.length === 0 && (
         <Card className="px-6 py-10 text-center text-[13px] text-muted-foreground">
@@ -166,7 +185,7 @@ export function VariablesTab({ dash, patch }: SettingsTabProps) {
         editing !== "new" && editing?.name === v.name ? (
           <VariableFormCard key={v.name} initial={editing} variables={variables} onCancel={() => setEditing(null)} onSave={save} />
         ) : (
-          <VariableRow key={v.name} variable={v} usedBy={panelsUsing(v.name)} onEdit={() => setEditing(v)} onRemove={() => remove(v)} />
+          <VariableRow key={v.name} variable={v} usedBy={usedBy.get(v.name) ?? NO_PANELS} onEdit={setEditing} onRemove={remove} />
         ),
       )}
       {editing === "new" && <VariableFormCard initial={null} variables={variables} onCancel={() => setEditing(null)} onSave={save} />}
