@@ -3,11 +3,10 @@
 import type { DashboardNamePatch, IdParams } from "@/lib/types";
 import { useMemo } from "react";
 import { useParams } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Dashboard } from "@/lib/types";
+import { useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboard, useDashboards } from "@/components/charts/hooks";
 
 import { GridDashboardView } from "./grid-view";
 import { useDashboardVariables } from "./hooks";
@@ -16,10 +15,7 @@ export default function DashboardPage() {
   const { id } = useParams<IdParams>();
   const qc = useQueryClient();
 
-  const { data: dash, error } = useQuery<Dashboard>({
-    queryKey: ["dashboard", id],
-    queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
-  });
+  const { data: dash, error } = useDashboard(id);
 
   const sortedPanels = useMemo(() => {
     if (!dash) return [];
@@ -38,7 +34,7 @@ export default function DashboardPage() {
 
   const patch = async (fields: DashboardNamePatch) => {
     await request.patch(`/api/dashboards/${id}`, fields);
-    qc.invalidateQueries({ queryKey: ["dashboard", id] });
+    void useDashboard.invalidate(qc, id);
     useDashboards.invalidate(qc);
   };
 

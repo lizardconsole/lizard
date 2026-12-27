@@ -9,12 +9,12 @@ export interface ProbeTarget {
   pairs: RelationshipPair[];
 }
 
-export interface ProbeSql {
+export interface ProbeSQL {
   sql: string;
   params: unknown[];
 }
 
-export function probeSql(dialect: Dialect, catalog: string, target: ProbeTarget, sampleRows: number): ProbeSql {
+export function probeSQL(dialect: Dialect, catalog: string, target: ProbeTarget, sampleRows: number): ProbeSQL {
   const source = dialect.tableRef(catalog, target.fromSchema, target.fromTable);
   const destination = dialect.tableRef(catalog, target.toSchema, target.toTable);
 

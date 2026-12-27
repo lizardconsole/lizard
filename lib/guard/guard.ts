@@ -1,4 +1,4 @@
-import type { QueryShape, SqlDialect } from "@/lib/types";
+import type { QueryShape, SQLDialect } from "@/lib/types";
 import { RESULT_MAX_ROWS } from "@/config";
 import { GuardError } from "./guard-error";
 
@@ -16,7 +16,7 @@ export interface GuardSqlOptions {
   shape?: QueryShape | undefined;
 }
 
-export function guardSql(sql: string, _dialect: SqlDialect, { maxRows, shape }: GuardSqlOptions = { maxRows: undefined }): GuardedSql {
+export function guardSql(sql: string, _dialect: SQLDialect, { maxRows, shape }: GuardSqlOptions = { maxRows: undefined }): GuardedSql {
   const cleanSql = sql
     .trim()
     .replace(/;+\s*$/g, "")

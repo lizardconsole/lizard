@@ -11,7 +11,7 @@ export type TagJoin = typeof CONNECTION_TAGS | typeof DASHBOARD_TAGS | typeof TE
 
 export const TAG_SUGGESTION_LIMIT = 20;
 
-function tagNamesSql(join: TagJoin, alias: string): string {
+function tagNamesSQL(join: TagJoin, alias: string): string {
   const ids = `SELECT tag_id FROM ${join.table} WHERE ${join.column} = ${alias}.id`;
   if (DIALECT === "postgres") {
     return `(SELECT COALESCE(json_agg(name ORDER BY name), '[]')::text FROM tags WHERE id IN (${ids}))`;
@@ -23,26 +23,26 @@ function tagNamesSql(join: TagJoin, alias: string): string {
     ))`;
 }
 
-function hasTagSql(join: TagJoin, alias: string): string {
+function hasTagSQL(join: TagJoin, alias: string): string {
   return `EXISTS (SELECT 1 FROM ${join.table}
             WHERE ${join.column} = ${alias}.id
               AND tag_id IN (SELECT id FROM tags WHERE lower(name) = lower(`;
 }
 
 export function tagsColumn(join: TagJoin, alias: string): string {
-  return `${tagNamesSql(join, alias)} AS tags`;
+  return `${tagNamesSQL(join, alias)} AS tags`;
 }
 
 export function tagFilterClause(join: TagJoin, alias: string): string {
-  return `${hasTagSql(join, alias)}?)))`;
+  return `${hasTagSQL(join, alias)}?)))`;
 }
 
 export function tagNames(join: TagJoin, alias: string): RawBuilder<string | null> {
-  return sql<string | null>`${sql.raw(tagNamesSql(join, alias))}`;
+  return sql<string | null>`${sql.raw(tagNamesSQL(join, alias))}`;
 }
 
 export function hasTag(join: TagJoin, alias: string, tag: string): RawBuilder<SqlBool> {
-  return sql<SqlBool>`${sql.raw(hasTagSql(join, alias))}${tag})))`;
+  return sql<SqlBool>`${sql.raw(hasTagSQL(join, alias))}${tag})))`;
 }
 
 async function tagIdFor(name: string): Promise<number | undefined> {

@@ -72,18 +72,17 @@ const FIXED_HEIGHT_VIEWS = new Set<BlockView["kind"]>(["chart", "flow"]);
 
 interface ExploreResultViewProps {
   view: BlockView;
-  query: QuerySpec;
   connections: string[];
   result: QueryResult;
   onRowClick: ((row: Record<string, unknown>) => void) | undefined;
 }
 
-function ExploreResultView({ view, query, connections, result, onRowClick }: ExploreResultViewProps) {
+function ExploreResultView({ view, connections, result, onRowClick }: ExploreResultViewProps) {
   const rowClick: Pick<ResultViewProps, "onRowClick"> = {};
   if (onRowClick) rowClick.onRowClick = onRowClick;
   if (view.kind === "table") return <ResultGrid result={result} {...rowClick} />;
   if (view.kind === "gallery") return <MasonryResultView result={result} {...rowClick} />;
-  const block = <BlockRenderer spec={{ query, view }} connections={connections} result={result} />;
+  const block = <BlockRenderer spec={{ view }} connections={connections} result={result} />;
   if (!FIXED_HEIGHT_VIEWS.has(view.kind)) return block;
   return <div className="h-[65vh] min-h-85">{block}</div>;
 }
@@ -283,7 +282,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
                 </Button>
               )}
             </div>
-            <ExploreResultView view={activeView} query={query} connections={selectedIds} result={result} onRowClick={onResultRowClick} />
+            <ExploreResultView view={activeView} connections={selectedIds} result={result} onRowClick={onResultRowClick} />
           </div>
         </div>
       )}

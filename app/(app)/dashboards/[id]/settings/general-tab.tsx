@@ -32,6 +32,8 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
   const router = useRouter();
   const dashboardsHref = useDashboardsHref();
   const { isAdmin } = useAuth();
+  const { owner } = dash;
+  const canManage = dash.permissions.has("manage");
   const allTags = useTags();
   const confirmDelete = useConfirm({ confirmLabel: "Delete dashboard" });
   const confirmTransfer = useConfirm({ confirmLabel: "Transfer", destructive: false });
@@ -61,7 +63,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
     tags.join(" ") !== dash.tags.join(" ");
 
   const transferOwnership = async (next: UserOption | null) => {
-    if (!next || next.id === dash.ownerId) return;
+    if (!next || next.id === owner?.id) return;
     const ok = await confirmTransfer(`Transfer "${dash.name}" to ${next.name || next.email}?`, {
       description: "They become its owner and can edit, transfer or delete it.",
     });
@@ -95,7 +97,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
           </Field>
           <Field>
             <FieldLabel>Who can see this</FieldLabel>
-            {dash.canManage ? (
+            {canManage ? (
               <DashboardShareControl
                 shared={shared}
                 teams={teams}
@@ -115,17 +117,13 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
             <div className="text-[12.5px] leading-5">
               {isAdmin ? (
                 <div className="max-w-sm">
-                  <UserCombobox
-                    value={dash.ownerEmail ? { id: dash.ownerId, email: dash.ownerEmail, name: dash.ownerName ?? null } : null}
-                    onChange={transferOwnership}
-                    placeholder="Pick a new owner…"
-                  />
+                  <UserCombobox value={owner} onChange={transferOwnership} placeholder="Pick a new owner…" />
                 </div>
               ) : (
-                (dash.ownerName || dash.ownerEmail) && (
+                owner && (
                   <div>
-                    {dash.ownerName ?? dash.ownerEmail}
-                    {dash.ownerName && dash.ownerEmail && <span className="text-muted-foreground"> · {dash.ownerEmail}</span>}
+                    {owner.name ?? owner.email}
+                    {owner.name && <span className="text-muted-foreground"> · {owner.email}</span>}
                   </div>
                 )
               )}
@@ -151,7 +149,7 @@ export function GeneralTab({ dash, patch }: SettingsTabProps) {
         {dirty && <span className="text-[12px] text-muted-foreground-faint">Unsaved changes</span>}
       </div>
 
-      {dash.canManage && (
+      {canManage && (
         <Card className="p-4" style={{ borderColor: "rgba(229,83,75,.35)" }}>
           <div className="text-[13px] font-semibold text-destructive">Danger zone</div>
           <p className="text-[12px] mt-1 mb-3 text-muted-foreground">

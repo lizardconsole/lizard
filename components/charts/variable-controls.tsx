@@ -5,27 +5,13 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { request } from "@/lib/request";
-import type { AbortOptions, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
-import {
-  autocompleteSuggestSql,
-  valueLookupSql,
-  DEFAULT_AUTOCOMPLETE_LIMIT,
-  missingVariables,
-  optionLookupSql,
-  optionParents,
-  optionsFromResult,
-  substituteVariables,
-  variableValues,
-  type AutocompleteVariable,
-  type MultiselectVariable,
-  type SelectVariable,
-} from "@/lib/dashboard-variables";
-import { config } from "@/config/client";
+import type { AbortOptions, VariableOption, VariableView } from "@/lib/types";
+import { variableValues, type VariableValues } from "@/lib/dashboard-variables";
 import { useDebounced } from "@/hooks/timer";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
 import { Input } from "@/components/ui/input";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
-import { knownOption, LazyMultiSelect, LazySelect } from "@/components/lazy-select";
+import { emptyText, knownOption, LazyMultiSelect, LazySelect } from "@/components/lazy-select";
 import { loadVariableOptions } from "@/app/(app)/dashboards/[id]/query-batch-loader";
 import { cn } from "@/lib/utils";
 
@@ -115,20 +101,18 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
 }
 
 export interface VariableValueControlProps {
-  variable: DashboardVariable;
-  onChange(patch: Partial<DashboardVariable>): void;
+  variable: VariableView;
+  dashboardId: string;
+  onChange(patch: Partial<VariableView>): void;
   className?: string;
-  dashboardId?: string | null | undefined;
-  variables?: DashboardVariable[];
+  variables?: VariableView[];
 }
 
-export function VariableValueControl({
-  variable,
-  onChange,
-  className = "",
-  dashboardId = null,
-  variables = [],
-}: VariableValueControlProps) {
+function parentsOf(dependsOn: string[], variables: VariableView[]): VariableView[] {
+  return variables.filter((v) => dependsOn.includes(v.name));
+}
+
+export function VariableValueControl({ variable, dashboardId, onChange, className = "", variables = [] }: VariableValueControlProps) {
   if (variable.type === "text" || variable.type === "number") {
     return (
       <TextVariableInput type={variable.type} value={variable.value} onChange={(value) => onChange({ value })} className={className} />
@@ -142,15 +126,15 @@ export function VariableValueControl({
     return (
       <AutocompleteVariableSelect
         variable={variable}
-        parents={optionParents(variable, variables)}
+        parents={parentsOf(variable.dependsOn, variables)}
         dashboardId={dashboardId}
         onChange={onChange}
         className={className}
       />
     );
   }
-  if (variable.source.kind === "static") {
-    const { options } = variable.source;
+  const { options } = variable;
+  if (options) {
     if (variable.type === "multiselect") {
       return (
         <LazyMultiSelect
@@ -174,9 +158,8 @@ export function VariableValueControl({
   }
   return (
     <QueryBackedSelect
-      source={variable.source}
       variable={variable}
-      parents={optionParents(variable, variables)}
+      parents={parentsOf(variable.dependsOn, variables)}
       dashboardId={dashboardId}
       onChange={onChange}
       className={className}
@@ -184,28 +167,23 @@ export function VariableValueControl({
   );
 }
 
-function optionsPlaceholder(missing: DashboardVariable[], fallback: string): string {
-  const [first] = missing;
-  return first ? `select ${first.label || first.name} first` : fallback;
-}
-
 interface VariableOptionsRequest {
   dashboardId: string;
   name: string;
-  q?: string | undefined;
-  parents: DashboardVariable[];
-  value?: string | undefined;
+  parents: VariableView[];
+  q?: string;
+  value?: string;
 }
 
 interface VariableOptionsBody {
-  variables: ReturnType<typeof variableValues>;
+  variables: VariableValues;
   q?: string;
   value?: string;
 }
 
 function fetchVariableOptions(
-  { dashboardId, name, q, parents, value }: VariableOptionsRequest,
-  signal: AbortSignal,
+  { dashboardId, name, parents, q, value }: VariableOptionsRequest,
+  { signal }: AbortOptions,
 ): Promise<VariableOption[]> {
   const body: VariableOptionsBody = { variables: variableValues(parents) };
   if (q !== undefined) body.q = q;
@@ -213,49 +191,13 @@ function fetchVariableOptions(
   return request.post<VariableOption[]>(`/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`, body, { signal });
 }
 
-interface AutocompleteSearch {
-  q: string;
-  value?: string;
-}
-
-function autocompleteDraftSql(variable: AutocompleteVariable, parents: DashboardVariable[], { q, value }: AutocompleteSearch): string {
-  const lookup = value === undefined ? null : valueLookupSql(variable.sql, value, variable.dialect, parents);
-  if (lookup) return lookup;
-  if (value === undefined || !variable.valueField || variable.dialect === "mongo") {
-    return autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents);
-  }
-  return optionLookupSql(autocompleteSuggestSql(variable.sql, "", variable.dialect, parents), variable.valueField, value, variable.dialect);
-}
-
-function fetchAutocompleteOptions(
-  variable: AutocompleteVariable,
-  parents: DashboardVariable[],
-  dashboardId: string | null,
-  search: AutocompleteSearch,
-  signal: AbortSignal,
-): Promise<VariableOption[]> {
-  if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, q: search.q, value: search.value, parents }, signal);
-  return request
-    .post<QueryResult>(
-      "/api/query",
-      {
-        target: variable.target,
-        connections: variable.connections,
-        sql: autocompleteDraftSql(variable, parents, search),
-        dialect: variable.dialect,
-        maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
-        cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-      },
-      { signal },
-    )
-    .then((r) => optionsFromResult(r, variable.valueField, variable.labelField, variable.descriptionField));
-}
+type AutocompleteView = Extract<VariableView, { type: "autocomplete" }>;
 
 interface AutocompleteVariableSelectProps {
-  variable: AutocompleteVariable;
-  parents: DashboardVariable[];
-  dashboardId: string | null;
-  onChange(patch: Partial<DashboardVariable>): void;
+  variable: AutocompleteView;
+  parents: VariableView[];
+  dashboardId: string;
+  onChange(patch: Partial<VariableView>): void;
   className: string;
 }
 
@@ -263,30 +205,25 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
-  const queryKeyBase = [
-    "dashboard-var-autocomplete",
-    dashboardId,
-    variable.sql,
-    variable.connections,
-    variable.dialect,
-    variable.target,
-    variableValues(parents),
-  ];
-  const runnable =
-    variable.connections.length > 0 && !!variable.sql.trim() && missingVariables(variable.sql, parents, variable.dialect).length === 0;
-  const { data: options = [], isFetching } = useQuery<VariableOption[]>({
-    queryKey: [...queryKeyBase, debouncedSearch],
-    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, parents, dashboardId, { q: debouncedSearch }, signal),
-    enabled: open && runnable,
+  const { name, value } = variable;
+  const queryKeyBase = ["dashboard-var-options", dashboardId, name, variableValues(parents)];
+  const {
+    data: options = [],
+    isFetching,
+    error,
+  } = useQuery<VariableOption[]>({
+    queryKey: [...queryKeyBase, "search", debouncedSearch],
+    queryFn: ({ signal }) => fetchVariableOptions({ dashboardId, name, parents, q: debouncedSearch }, { signal }),
+    enabled: open,
   });
   const { data: initial = [] } = useQuery<VariableOption[]>({
-    queryKey: [...queryKeyBase, "value", variable.value],
-    queryFn: ({ signal }) => fetchAutocompleteOptions(variable, parents, dashboardId, { q: "", value: variable.value }, signal),
-    enabled: !!variable.value && !open && runnable,
+    queryKey: [...queryKeyBase, "value", value],
+    queryFn: ({ signal }) => fetchVariableOptions({ dashboardId, name, parents, value }, { signal }),
+    enabled: !!value && !open,
   });
 
   const known = [...options, ...initial];
-  const selected: VariableOption | null = variable.value ? knownOption(known, variable.value) : null;
+  const selected: VariableOption | null = value ? knownOption(known, value) : null;
 
   return (
     <Combobox<VariableOption>
@@ -310,7 +247,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
         )}
       </ComboboxInput>
       <ComboboxContent>
-        <ComboboxEmpty>{isFetching ? "Loading…" : "No matches"}</ComboboxEmpty>
+        <ComboboxEmpty>{emptyText(isFetching, error)}</ComboboxEmpty>
         <ComboboxList>
           {(o: VariableOption) => (
             <ComboboxItem key={o.value} value={o}>
@@ -326,63 +263,31 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
   );
 }
 
+type SelectView = Extract<VariableView, { type: "select" | "multiselect" }>;
+
 interface QueryBackedSelectProps {
-  source: SelectSource & { kind: "query" };
-  variable: SelectVariable | MultiselectVariable;
-  parents: DashboardVariable[];
-  dashboardId: string | null;
-  onChange(patch: Partial<DashboardVariable>): void;
+  variable: SelectView;
+  parents: VariableView[];
+  dashboardId: string;
+  onChange(patch: Partial<VariableView>): void;
   className: string;
 }
 
 const VARIABLE_OPTIONS_STALE_TIME = 5 * 60_000;
 
-interface QueryOptionsRun {
-  source: SelectSource & { kind: "query" };
-  variable: SelectVariable | MultiselectVariable;
-  parents: DashboardVariable[];
-  dashboardId: string | null;
-}
-
-function hasSelection(variable: SelectVariable | MultiselectVariable): boolean {
+function hasSelection(variable: SelectView): boolean {
   if (variable.type === "multiselect") return variable.values.length > 0;
   return variable.value !== "";
 }
 
-async function loadQueryOptions(
-  { source, variable, parents, dashboardId }: QueryOptionsRun,
-  signal: AbortSignal,
-): Promise<VariableOption[]> {
-  if (dashboardId && hasSelection(variable)) return loadVariableOptions({ dashboardId, name: variable.name, parents }, { signal });
-  if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, parents }, signal);
-  const result = await request.post<QueryResult>(
-    "/api/query",
-    {
-      target: source.target,
-      connections: source.connections,
-      sql: substituteVariables(source.sql, parents, source.dialect),
-      dialect: source.dialect,
-      maxRows: config.VARIABLE_OPTIONS_MAX_ROWS,
-      cacheSeconds: config.DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,
-    },
-    { signal },
-  );
-  return optionsFromResult(result, source.valueField, source.labelField);
-}
+function QueryBackedSelect({ variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
+  const { name } = variable;
+  const queryKey = ["dashboard-var-options", dashboardId, name, variableValues(parents)];
 
-function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
-  const missing = missingVariables(source.sql, parents, source.dialect);
-  const runnable = source.connections.length > 0 && !!source.sql.trim() && missing.length === 0;
-  const queryKey = [
-    "dashboard-var-options",
-    dashboardId,
-    source.sql,
-    source.connections,
-    source.dialect,
-    source.target,
-    variableValues(parents),
-  ];
-  const load = ({ signal }: AbortOptions) => loadQueryOptions({ source, variable, parents, dashboardId }, signal);
+  function load(options: AbortOptions): Promise<VariableOption[]> {
+    if (hasSelection(variable)) return loadVariableOptions({ dashboardId, name, parents }, options);
+    return fetchVariableOptions({ dashboardId, name, parents }, options);
+  }
 
   if (variable.type === "multiselect") {
     return (
@@ -391,8 +296,6 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, c
         load={load}
         values={variable.values}
         onChange={(values) => onChange({ values })}
-        disabled={!runnable}
-        placeholder={optionsPlaceholder(missing, "Any")}
         className={cn(CONTROL_BASE, className)}
         staleTime={VARIABLE_OPTIONS_STALE_TIME}
       />
@@ -405,8 +308,6 @@ function QueryBackedSelect({ source, variable, parents, dashboardId, onChange, c
       load={load}
       value={variable.value}
       onChange={(value) => onChange({ value })}
-      disabled={!runnable}
-      placeholder={optionsPlaceholder(missing, "— select —")}
       className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}
       staleTime={VARIABLE_OPTIONS_STALE_TIME}
     />

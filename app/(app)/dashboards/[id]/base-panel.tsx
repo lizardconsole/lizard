@@ -5,13 +5,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient, type QueryFunction } from "@tanstack/react-query";
 import { useTimeout } from "@/hooks/timer";
 import { ClipboardCopy, Copy, Download, Expand, GripVertical, ImageDown, MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import { toast } from "sonner";
-import type { DashboardVariable, Panel, QueryResult } from "@/lib/types";
+import type { PanelLayoutItem, PanelResult, PanelView } from "@/lib/types";
 import { config } from "@/config/client";
 import { stableJitter } from "@/lib/jitter";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { formatNumber, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { StatIcon } from "@/components/charts/stat";
+import { EMPTY_ARRAY } from "@/lib/empty";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -24,21 +24,19 @@ import {
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
-import { copyText } from "@/lib/clipboard";
-import { toPanelExport } from "@/lib/dashboard-export";
 import { useConnectionNames } from "@/components/connections/hooks";
-import { missingVariables, selectFirstMessage, usedVariables, variableValues, type VariableValues } from "@/lib/dashboard-variables";
+import { WaitingForVariablesError } from "./query-batch-loader";
 
 const PANEL_CANCEL_DELAY_MS = 1_000;
 
 export const PANEL_LOOKAHEAD_MARGIN = "50% 0px";
 
 export interface DashboardPanelProps {
-  panel: Panel;
+  panel: Omit<PanelView, "dependsOn">;
   locked: boolean;
   refreshSeconds: number | null;
-  variables: DashboardVariable[];
   editable: boolean;
+  onCopy?: (() => void) | undefined;
   onDelete(): void;
   onEdit(): void;
   onDuplicate(): void;
@@ -47,34 +45,22 @@ export interface DashboardPanelProps {
 }
 
 export interface PanelQueryOptions {
-  panel: Panel;
+  panel: PanelLayoutItem;
   enabled: boolean;
   visible: boolean;
   refreshSeconds: number | null;
   queryKey: readonly unknown[];
-  queryFn: QueryFunction<QueryResult>;
+  queryFn: QueryFunction<PanelResult>;
 }
 
 export interface PanelQueryState {
-  data: QueryResult | undefined;
+  data: PanelResult | undefined;
   error: Error | null;
   isPending: boolean;
 }
 
-export interface PanelVariables {
-  used: DashboardVariable[];
-  values: VariableValues;
-  waitingFor: DashboardVariable[];
-}
-
-export function panelVariables(panel: Panel, variables: DashboardVariable[]): PanelVariables {
-  const { sql, dialect } = panel.spec.query;
-  const used = usedVariables(sql, variables);
-  return {
-    used,
-    values: variableValues(used),
-    waitingFor: missingVariables(sql, used, dialect),
-  };
+function retryQuery(failures: number, error: Error): boolean {
+  return failures < 1 && !(error instanceof WaitingForVariablesError);
 }
 
 export function usePanelQuery({ panel, enabled, visible, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
@@ -85,10 +71,11 @@ export function usePanelQuery({ panel, enabled, visible, refreshSeconds, queryKe
   );
   const fullKey = ["panel", panel.id, ...queryKey];
   const cancelled = useRef(false);
-  const { data, error, isPending, isFetching, refetch } = useQuery<QueryResult>({
+  const { data, error, isPending, isFetching, refetch } = useQuery<PanelResult>({
     enabled,
     queryKey: fullKey,
     queryFn,
+    retry: retryQuery,
     staleTime: 30_000,
     refetchInterval: enabled && refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
   });
@@ -110,9 +97,22 @@ export function usePanelQuery({ panel, enabled, visible, refreshSeconds, queryKe
   return { data, error, isPending };
 }
 
-export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds" | "variables">, PanelQueryState {
+export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds">, PanelQueryState {
   viewportRef: RefObject<HTMLDivElement | null>;
-  waitingFor: DashboardVariable[];
+  waitingMessage?: string | null;
+}
+
+interface PanelStatusProps {
+  waitingMessage: string | null;
+  error: Error | null;
+  isPending: boolean;
+}
+
+function PanelStatus({ waitingMessage, error, isPending }: PanelStatusProps) {
+  const hint = error instanceof WaitingForVariablesError ? error.message : waitingMessage;
+  if (hint) return <p className="text-[12.5px] px-1 text-muted-foreground">{hint}</p>;
+  if (error) return <p className="text-[12.5px] px-1 text-destructive">{error.message}</p>;
+  return isPending ? <Skeleton className="h-full w-full" /> : null;
 }
 
 export function BasePanel({
@@ -124,15 +124,17 @@ export function BasePanel({
   onDuplicate,
   onCrossFilter,
   onTimeRangeSelect,
+  onCopy,
   viewportRef,
-  waitingFor,
+  waitingMessage = null,
   data,
   error,
   isPending,
 }: BasePanelProps) {
   const qc = useQueryClient();
   const { spec, title } = panel;
-  const nameById = useConnectionNames(panel.connections);
+  const connections = data?.connections ?? EMPTY_ARRAY;
+  const nameById = useConnectionNames(connections);
   const chartRef = useRef<EchartsExportHandle | null>(null);
   const [expanded, setExpanded] = useState(false);
 
@@ -143,10 +145,6 @@ export function BasePanel({
   const exportCsv = () => {
     if (!data) return;
     downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${title || "panel"}.csv`);
-  };
-  const copyPanel = async () => {
-    const copied = await copyText(toPanelExport.json(panel));
-    toast(copied ? `Copied "${title}" — paste it into any dashboard` : "Couldn't copy the panel");
   };
   const exportPng = () => {
     if (!chartRef.current) return;
@@ -171,7 +169,7 @@ export function BasePanel({
         {statView && data && <StatIcon view={statView} result={data} format={formatNumber} />}
         <span
           className={cn("truncate", statView ? "text-sm font-semibold" : "text-[13px] font-medium")}
-          title={panel.connections.map((id) => nameById.get(id) ?? id).join(", ")}
+          title={connections.map((id) => nameById.get(id) ?? id).join(", ")}
         >
           {title}
         </span>
@@ -222,8 +220,8 @@ export function BasePanel({
                     <ImageDown className="size-3.5" /> Export image
                   </DropdownMenuItem>
                 )}
-                {!locked && (
-                  <DropdownMenuItem onClick={copyPanel}>
+                {!locked && onCopy && (
+                  <DropdownMenuItem onClick={onCopy}>
                     <ClipboardCopy className="size-3.5" /> Copy panel
                   </DropdownMenuItem>
                 )}
@@ -233,16 +231,11 @@ export function BasePanel({
         </DropdownMenu>
       </div>
       <div className={cn("flex-1 min-h-0 min-w-0 overflow-hidden", statView && "-mx-3 -mb-3")}>
-        {waitingFor.length > 0 ? (
-          <p className="text-[12.5px] px-1 text-muted-foreground">{selectFirstMessage(waitingFor)}</p>
-        ) : (
-          isPending && <Skeleton className="h-full w-full" />
-        )}
-        {error && <p className="text-[12.5px] px-1 text-destructive">{error.message}</p>}
+        <PanelStatus waitingMessage={waitingMessage} error={error} isPending={isPending} />
         {data && (
           <BlockRenderer
             spec={spec}
-            connections={panel.connections}
+            connections={connections}
             result={data}
             height="100%"
             onCrossFilter={onCrossFilter}
@@ -259,7 +252,7 @@ export function BasePanel({
           {data && (
             <BlockRenderer
               spec={spec}
-              connections={panel.connections}
+              connections={connections}
               result={data}
               height="100%"
               onCrossFilter={onCrossFilter}

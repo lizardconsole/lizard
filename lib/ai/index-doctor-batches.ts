@@ -11,7 +11,7 @@ export interface QueryBatchLimits {
   maxChars: number;
 }
 
-function normalizeSql(sql: string): string {
+function normalizeSQL(sql: string): string {
   return sql.replace(/\s+/g, " ").trim().replace(/;+$/, "").trim();
 }
 
@@ -19,7 +19,7 @@ export function groupPanelQueries(panels: Panel[]): QueryGroup[] {
   const groups = new Map<string, QueryGroup>();
   for (const panel of panels) {
     const sql = panel.spec.query.sql.trim();
-    const key = normalizeSql(sql);
+    const key = normalizeSQL(sql);
     if (!key) continue;
     const group = groups.get(key);
     if (group) group.panels.push(panel);

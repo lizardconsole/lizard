@@ -20,14 +20,7 @@ const dashboard = await import("@/lib/metadata/dashboard");
 const views = await import("@/lib/metadata/views");
 const auth = await import("@/lib/auth/store");
 const { permission, hasTeamRole } = await import("@/lib/auth/permission");
-const {
-  assertCanReadPanels,
-  assertDashboardEditAccess,
-  assertDashboardManageAccess,
-  canAccessDashboard,
-  dashboardPermissionChecker,
-  lockedPanelIds,
-} = await import("@/lib/auth/session");
+const { assertCanReadPanels, lockedPanelIds } = await import("@/lib/auth/session");
 
 async function signInAs(userId: string): Promise<void> {
   sessionCookie.token = (await auth.createSession(userId, "password")).token;
@@ -335,21 +328,25 @@ describe("dashboards: visibility", () => {
     await auth.addTeamMember(team.id, manager.id, "manager");
     await auth.addTeamMember(team.id, reader.id, "reader");
     const dash = await dashboard.addDashboard({ name: "Team board", ownerId: owner.id, teams: [team.id] });
-    const permissions = async (user: typeof owner) => (await dashboardPermissionChecker(user))(dash);
+    const permissions = async (user: typeof owner) => (await permission.dashboard.checker(user))(dash);
 
-    expect(await permissions(owner)).toEqual({ canEdit: true, canManage: true });
-    expect(await permissions(manager)).toEqual({ canEdit: true, canManage: true });
-    expect(await permissions({ ...reader, isAdmin: true })).toEqual({ canEdit: true, canManage: true });
-    expect(await permissions(editor)).toEqual({ canEdit: true, canManage: false });
-    expect(await permissions(reader)).toEqual({ canEdit: false, canManage: false });
+    expect(await permissions(owner)).toEqual(["edit", "manage"]);
+    expect(await permissions(manager)).toEqual(["edit", "manage"]);
+    expect(await permissions({ ...reader, isAdmin: true })).toEqual(["edit", "manage"]);
+    expect(await permissions(editor)).toEqual(["edit"]);
+    expect(await permissions(reader)).toEqual([]);
 
-    await expect(assertDashboardEditAccess(editor, dash)).resolves.toBeUndefined();
-    await expect(assertDashboardEditAccess(reader, dash)).rejects.toThrow(/editors of the dashboard's teams/);
-    await expect(assertDashboardManageAccess(editor, dash, "delete it")).rejects.toThrow(/managers of the dashboard's teams.*delete it/);
-    await expect(assertDashboardManageAccess(manager, dash, "delete it")).resolves.toBeUndefined();
+    await signInAs(editor.id);
+    await expect(permission.dashboard(dash.id, "edit")).resolves.toMatchObject({ id: editor.id });
+    await signInAs(reader.id);
+    await expect(permission.dashboard(dash.id, "edit")).rejects.toThrow("You do not have edit access to this dashboard");
+    await signInAs(editor.id);
+    await expect(permission.dashboard(dash.id, "manage")).rejects.toThrow("You do not have manage access to this dashboard");
+    await signInAs(manager.id);
+    await expect(permission.dashboard(dash.id, "manage")).resolves.toMatchObject({ id: manager.id });
 
     const publicDash = await dashboard.addDashboard({ name: "Public board", ownerId: owner.id, shared: true });
-    expect((await dashboardPermissionChecker(editor))(publicDash)).toEqual({ canEdit: false, canManage: false });
+    expect((await permission.dashboard.checker(editor))(publicDash)).toEqual([]);
   });
 
   it("refuses a save made from an older version", async () => {
@@ -383,8 +380,10 @@ describe("dashboards: visibility", () => {
 
     expect((await dashboard.listDashboards({ userId: member.id })).rows.map((d) => d.id)).toContain(dash.id);
     expect((await dashboard.listDashboards({ userId: outsider.id })).rows.map((d) => d.id)).not.toContain(dash.id);
-    expect(await canAccessDashboard(outsider, dash)).toBe(false);
-    expect(await canAccessDashboard(member, dash)).toBe(true);
+    await signInAs(outsider.id);
+    await expect(permission.dashboard(dash.id)).rejects.toThrow(/do not have view access/);
+    await signInAs(member.id);
+    expect((await permission.dashboard(dash.id)).id).toBe(member.id);
   });
 
   it("keeps a panel-less dashboard visible — there is nothing to be denied yet", async () => {

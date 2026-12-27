@@ -5,12 +5,7 @@ import { CrudError } from "@/lib/errors";
 import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
-import {
-  assertCanReadVariableConnections,
-  assertDashboardAccess,
-  filterReadablePanels,
-  resolveDashboardAudience,
-} from "@/lib/auth/session";
+import { assertCanReadVariableConnections, filterReadablePanels, resolveDashboardAudience } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const bodySchema = z.object({
@@ -24,9 +19,9 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardParams
   try {
     const user = await permission.anyTeam("editor");
     const { dashboard } = await params;
+    await permission.dashboard(dashboard);
     const raw = await getDashboard(dashboard);
     if (!raw) return fail(new CrudError("Dashboard not found", 404));
-    await assertDashboardAccess(user, raw);
     await assertCanReadVariableConnections(user, raw.variables);
     const source = await filterReadablePanels(user, raw);
 

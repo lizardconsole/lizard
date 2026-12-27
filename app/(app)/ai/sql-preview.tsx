@@ -4,15 +4,15 @@ import { useState } from "react";
 import { Loader2, Copy, Check, Play, Database } from "lucide-react";
 import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
-import { useSqlCompletionSchema } from "@/components/browse/hooks";
+import { useSQLCompletionSchema } from "@/components/browse/hooks";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { languageOf, useQueryTarget } from "@/components/query-editor";
 import { Button } from "@/components/ui/button";
-import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
+import { MongoEditor, SQLEditor } from "@/components/ui/sql-editor";
 import { useCopy } from "@/hooks/copy";
 import { cn } from "@/lib/utils";
 
-export interface SqlPreviewProps {
+export interface SQLPreviewProps {
   plan: AiQueryPlan;
   running?: boolean | undefined;
   onRun(sql: string, planOverrides?: Partial<AiQueryPlan>): Promise<void>;
@@ -22,7 +22,7 @@ export interface SqlPreviewProps {
 
 const DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
-function formatSql(sql: string, dialect: AiQueryPlan["dialect"]): string {
+function formatSQL(sql: string, dialect: AiQueryPlan["dialect"]): string {
   if (dialect === "mongo") return sql;
   try {
     return formatDialect(sql, { dialect: DIALECTS[dialect] });
@@ -31,15 +31,15 @@ function formatSql(sql: string, dialect: AiQueryPlan["dialect"]): string {
   }
 }
 
-export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPreviewProps) {
-  const [sql, setSql] = useState(() => formatSql(plan.sql, plan.dialect));
+export function SQLPreview({ plan, running, onRun, onUpdatePlan, onStop }: SQLPreviewProps) {
+  const [sql, setSql] = useState(() => formatSQL(plan.sql, plan.dialect));
   const [connections, setConnections] = useState<string[]>(() => plan.connections ?? []);
   const [copyState, copy] = useCopy();
 
   const target = useQueryTarget(connections, languageOf(plan.dialect));
   const resolved = connections.length === 0 || !target.ready ? { target: plan.target, dialect: plan.dialect } : target;
 
-  const completion = useSqlCompletionSchema(connections);
+  const completion = useSQLCompletionSchema(connections);
 
   const buildUpdatedPlan = (): AiQueryPlan => ({
     ...plan,
@@ -95,7 +95,7 @@ export function SqlPreview({ plan, running, onRun, onUpdatePlan, onStop }: SqlPr
             style={{ maxHeight: "none", height: "100%", minHeight: "100%" }}
           />
         ) : (
-          <SqlEditor
+          <SQLEditor
             minRows={10}
             value={sql}
             onChange={setSql}

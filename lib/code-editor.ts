@@ -6,7 +6,7 @@ import { sql, MySQL, PostgreSQL, type SQLConfig, type SQLNamespace } from "@code
 import type { Completion } from "@codemirror/autocomplete";
 import { linter, lintGutter, type Diagnostic } from "@codemirror/lint";
 import { highlightTree, tagHighlighter, tags as t } from "@lezer/highlight";
-import type { SqlDialect } from "@/lib/types";
+import type { SQLDialect } from "@/lib/types";
 import { columnCompletionSource } from "@/lib/sql-column-completion";
 
 interface JsonOptions {
@@ -16,7 +16,7 @@ interface JsonOptions {
 export type CodeLanguage = "sql" | "json" | "mongo";
 
 export interface CodeEditorOptions {
-  dialect?: SqlDialect;
+  dialect?: SQLDialect;
   schema?: SQLNamespace;
   defaultSchema?: string;
   tables?: Record<string, readonly Completion[]>;
@@ -139,7 +139,7 @@ function jsonLintSourceAllowingEmpty(view: EditorView): Diagnostic[] {
   return jsonParseLint(view);
 }
 
-export function highlightSql(code: string): string {
+export function highlightSQL(code: string): string {
   const tree = PostgreSQL.language.parser.parse(code);
   let html = "";
   let pos = 0;

@@ -10,8 +10,8 @@ import { isAbortError } from "@/lib/errors";
 import { useAction } from "@/hooks/action";
 import { Button as AsyncButton } from "@/components/button";
 import { useConnectionLookup, useConnectionsByName } from "@/components/connections/hooks";
-import { useSqlCompletionSchema } from "@/components/browse/hooks";
-import { MongoEditor, SqlEditor } from "@/components/ui/sql-editor";
+import { useSQLCompletionSchema } from "@/components/browse/hooks";
+import { MongoEditor, SQLEditor } from "@/components/ui/sql-editor";
 import { Switch } from "@/components/ui/switch";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { FixAiSettings, FixQueryButton } from "@/components/ai/fix-query-button";
@@ -138,7 +138,7 @@ interface QueryEditorProps extends EditorFieldProps {
 }
 
 function QueryEditor({ connections, target, dialect, value, onChange, minRows = 5, autoFocus }: QueryEditorProps) {
-  const completion = useSqlCompletionSchema(connections);
+  const completion = useSQLCompletionSchema(connections);
 
   return (
     <div className="space-y-2">
@@ -152,7 +152,7 @@ function QueryEditor({ connections, target, dialect, value, onChange, minRows = 
           autoFocus={autoFocus}
         />
       ) : (
-        <SqlEditor
+        <SQLEditor
           value={value}
           onChange={onChange}
           placeholder={target === "federated" ? "SELECT … FROM conn_a.public.t JOIN conn_b.public.u ON …" : "SELECT … FROM schema.table …"}

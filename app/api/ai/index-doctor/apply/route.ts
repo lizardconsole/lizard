@@ -6,7 +6,7 @@ import { permission } from "@/lib/auth/permission";
 import { errorMessage } from "@/lib/errors";
 import { getConnectionCatalog, invalidateCatalog } from "@/lib/introspect/catalog";
 import { schemaTables } from "@/lib/introspect/catalog-index";
-import { createIndexSql, dropInvalidIndexSql, existingCoveringIndex, INDEX_APPLY_BATCH_SIZE, indexName } from "@/lib/ai/index-coverage";
+import { createIndexSql, dropInvalidIndexSQL, existingCoveringIndex, INDEX_APPLY_BATCH_SIZE, indexName } from "@/lib/ai/index-coverage";
 import { getConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { requestTimezone } from "@/lib/timezone";
@@ -83,7 +83,7 @@ async function* applyIndexes({ conn, actor, body, signal }: ApplyJob): AsyncGene
       yield { type: "applying", name };
       const started = Date.now();
       try {
-        if (sameName?.invalid) await client.query(dropInvalidIndexSql(table.schema, name, { concurrent }), undefined, { signal });
+        if (sameName?.invalid) await client.query(dropInvalidIndexSQL(table.schema, name, { concurrent }), undefined, { signal });
         await client.query(sql, undefined, { signal });
         const duration = Date.now() - started;
         logAudit({ actor, action: "index_created", sql, connections: [conn.id], duration });

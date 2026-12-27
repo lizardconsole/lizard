@@ -1,13 +1,14 @@
 "use client";
 
 import { config } from "@/config/client";
-import type { Dashboard, IdParams } from "@/lib/types";
+import type { EditableDashboard, IdParams } from "@/lib/types";
+import { useMemo } from "react";
 import { request } from "@/lib/request";
 import { useParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { toast } from "sonner";
-import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
+import { useDashboard, useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { ArrowDownUp, History, SlidersHorizontal, Stethoscope, Variable } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
@@ -42,18 +43,19 @@ export default function DashboardSettingsPage() {
       toast.error(e instanceof Error ? e.message : "Couldn't save changes");
       throw e;
     }
-    qc.invalidateQueries({ queryKey: ["dashboard", id] });
+    void useDashboard.invalidate(qc, id, { results: !!fields.variables });
     qc.invalidateQueries({ queryKey: ["dashboard-tags"] });
     useDashboards.invalidate(qc);
   }
 
-  const { data: dash, isPending } = useQuery<Dashboard>({
-    queryKey: ["dashboard", id],
-    queryFn: ({ signal }) => request<Dashboard>(`/api/dashboards/${id}`, { signal }),
-  });
+  const { data: view, isPending } = useDashboard(id);
+  const canChange = !!view?.permissions.has("edit");
+  const { data: definition, error } = useQuery({ ...useDashboard.definition(id), enabled: canChange });
+  const dash = useMemo((): EditableDashboard | null => (view && definition ? { ...view, ...definition } : null), [view, definition]);
 
-  useRequireAccess(!!dash?.canEdit, { loading: authLoading || isPending, fallback: `/dashboards/${id}` });
+  useRequireAccess(canChange, { loading: authLoading || isPending, fallback: `/dashboards/${id}` });
 
+  if (!dash && error) return <div className="text-destructive">{error.message}</div>;
   if (!dash) {
     return (
       <div className="space-y-3">

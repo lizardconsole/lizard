@@ -109,7 +109,7 @@ export function createIndexSql(
   return `${keyword} ${target}`;
 }
 
-export function dropInvalidIndexSql(schema: string | null, name: string, { concurrent }: CreateIndexOptions): string {
+export function dropInvalidIndexSQL(schema: string | null, name: string, { concurrent }: CreateIndexOptions): string {
   return `DROP INDEX ${concurrent ? "CONCURRENTLY " : ""}IF EXISTS ${ident(schema ?? POSTGRES_DEFAULT_SCHEMA, "postgres")}.${ident(name, "postgres")};`;
 }
 

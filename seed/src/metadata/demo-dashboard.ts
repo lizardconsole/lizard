@@ -395,7 +395,7 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
   // side is enabled (users_service, the "to" side, is required up top).
   for (const fed of FEDERATED_DASHBOARDS) {
     if (!byName.has(fed.fromConn)) continue;
-    const aggSql = `SELECT c.country, ${fed.yExpr} AS ${fed.yField}
+    const aggSQL = `SELECT c.country, ${fed.yExpr} AS ${fed.yField}
       FROM ${fed.fromConn}.${fed.fromSchema}.${fed.fromTable} f
       JOIN users_service.public.customers c ON c.id = f.customer_id
       GROUP BY c.country ORDER BY ${fed.yField} DESC`;
@@ -407,7 +407,7 @@ export async function seedDemoDashboard(db: MetadataDb, byName: Map<string, stri
       panels: [
         {
           title: fed.aggPanelTitle,
-          sql: aggSql,
+          sql: aggSQL,
           dialect: "duckdb",
           view: chart(fed.aggChartType, "country", fed.yField),
         },

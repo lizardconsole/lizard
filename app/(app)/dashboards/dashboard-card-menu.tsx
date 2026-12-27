@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Edit, EllipsisVertical, Pin, PinOff, Settings2, Trash2 } from "lucide-react";
-import type { DashboardSummary } from "@/lib/types";
+import type { DashboardSummary, WithPermissionSet } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -14,13 +14,13 @@ import {
 import { useDashboardPin } from "@/components/charts/hooks";
 
 interface DashboardCardMenuProps {
-  dashboard: DashboardSummary;
+  dashboard: WithPermissionSet<DashboardSummary>;
   onDelete(): void;
 }
 
 export function DashboardCardMenu({ dashboard, onDelete }: DashboardCardMenuProps) {
   const pin = useDashboardPin(dashboard.id);
-  const pinned = !!dashboard.pinned;
+  const { pinned, permissions } = dashboard;
 
   return (
     <DropdownMenu>
@@ -30,7 +30,7 @@ export function DashboardCardMenu({ dashboard, onDelete }: DashboardCardMenuProp
         <EllipsisVertical className="size-4" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
-        {dashboard.canEdit && (
+        {permissions.has("edit") && (
           <>
             <DropdownMenuItem render={<Link href={`/dashboards/${dashboard.id}?edit=true`} />}>
               <Edit />
@@ -47,7 +47,7 @@ export function DashboardCardMenu({ dashboard, onDelete }: DashboardCardMenuProp
           {pinned ? <PinOff /> : <Pin />}
           {pinned ? "Unpin" : "Pin to sidebar"}
         </DropdownMenuItem>
-        {dashboard.canManage && (
+        {permissions.has("manage") && (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onClick={onDelete}>

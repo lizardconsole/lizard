@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import type { BlockSpec, QueryResult } from "@/lib/types";
+import type { PanelSpecView, QueryResult } from "@/lib/types";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { pivotResult } from "@/lib/charts/pivot";
 import { ChartRenderer, type EchartsExportHandle } from "@/components/charts/chart-renderer";
@@ -15,7 +15,7 @@ import { useRouter } from "next/navigation";
 const GRID_FOOTER_PX = 24;
 
 export interface BlockRendererProps {
-  spec: BlockSpec;
+  spec: PanelSpecView;
   connections: string[];
   result: QueryResult;
   height?: number | string;
@@ -25,10 +25,10 @@ export interface BlockRendererProps {
   hideTableFooter?: boolean;
 }
 
-function useRowLink(spec: BlockSpec, connections: string[], result: QueryResult) {
+function useRowLink(spec: PanelSpecView, connections: string[], result: QueryResult) {
   const router = useRouter();
   const linkTo = spec.linkTo;
-  const autoConnection = !linkTo && spec.query.target === "single" && connections.length === 1 ? connections[0] : undefined;
+  const autoConnection = !linkTo && connections.length === 1 ? connections[0] : undefined;
   const autoRowClick = useResultRowClick(autoConnection, result);
 
   if (!linkTo) return autoRowClick;

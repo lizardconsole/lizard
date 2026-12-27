@@ -7,12 +7,22 @@ import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNod
 import Link from "next/link";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { GridLayout, useContainerWidth, type Layout } from "react-grid-layout";
 import "react-grid-layout/css/styles.css";
-import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste, Undo2 } from "lucide-react";
-import type { Dashboard, DashboardRow, DashboardVariable, Panel, PanelDraft } from "@/lib/types";
+import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste, Loader2, Undo2 } from "lucide-react";
+import type {
+  DashboardRow,
+  DashboardVariable,
+  DashboardView,
+  Panel,
+  PanelDraft,
+  PanelLayoutItem,
+  PanelView,
+  VariableView,
+  WithPermissionSet,
+} from "@/lib/types";
 import type { TimeRange } from "@/lib/date";
 import { request } from "@/lib/request";
 import { DashboardPinButton } from "@/components/charts/dashboard-pin-button";
@@ -21,7 +31,7 @@ import { PanelCard } from "./panel-card";
 import { SavedPanel } from "./saved-panel";
 import type { DashboardPanelProps } from "./base-panel";
 import { RowHeader } from "./row-header";
-import { useDashboardDraft } from "./hooks";
+import { useDashboardDraft, type VariablePatch } from "./hooks";
 import { AddPanelModal } from "./add-panel-modal";
 import { EditPanelModal } from "./edit-panel-modal";
 import { Breadcrumbs } from "@/components/breadcrumbs";
@@ -32,14 +42,21 @@ import { useConfirm } from "@/hooks/alert";
 import { usePref } from "@/hooks/pref";
 import { VariableValueControl } from "@/components/charts/variable-controls";
 import { AutoRefreshSelect } from "@/components/ui/auto-refresh-select";
-import { referencesVariable, referencedVariableNames, DATETIME_VARIABLE_NAME } from "@/lib/dashboard-variables";
+import {
+  DATETIME_VARIABLE_NAME,
+  referencedVariableNames,
+  referencesVariable,
+  variableValues,
+  withVariableValues,
+} from "@/lib/dashboard-variables";
+import { copyText } from "@/lib/clipboard";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 import { variablesChanged, variablesToPersist, detectDatetimeDefaultChange } from "./edit-session";
 import { v7 } from "@/lib/uuid";
 import { cn } from "@/lib/utils";
-import { EMPTY_OBJECT } from "@/lib/empty";
-import { useDashboardsHref } from "@/components/charts/hooks";
-import { parsePanelExport } from "@/lib/dashboard-export";
+import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
+import { useDashboard, useDashboardsHref } from "@/components/charts/hooks";
+import { parsePanelExport, toPanelExport } from "@/lib/dashboard-export";
 import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT } from "@/lib/dashboard-layout";
 
 const MIN_PANEL_HEIGHT = 3;
@@ -81,12 +98,12 @@ function clampPanelSize(w: number, h: number): PanelSize {
 const useEditParams = createQuerySchema({ edit: z.coerce.boolean(), panel: z.uuid().optional() });
 
 interface GridDashboardViewProps {
-  dash: Dashboard;
-  sortedPanels: Panel[];
-  variables: DashboardVariable[];
-  datetime: DashboardVariable;
-  updateVar(name: string, patch: Partial<DashboardVariable>): void;
-  updateDatetime(patch: Partial<DashboardVariable>): void;
+  dash: WithPermissionSet<DashboardView>;
+  sortedPanels: PanelView[];
+  variables: VariableView[];
+  datetime: DashboardVariable & { type: "daterange" };
+  updateVar(name: string, patch: VariablePatch): void;
+  updateDatetime(patch: VariablePatch): void;
   onCrossFilter(field: string, value: string): void;
   onTimeRangeSelect(from: string, to: string): void;
   onPatch(fields: RefreshSecondsPatch): void;
@@ -106,9 +123,8 @@ export function GridDashboardView({
   const qc = useQueryClient();
   const dashboardsHref = useDashboardsHref();
   const { canEdit } = usePermission();
-  const canChange = dash.canEdit ?? false;
-  const lockedIds = useMemo(() => new Set(dash.lockedPanelIds ?? []), [dash.lockedPanelIds]);
-  const savedSpecs = useMemo(() => new Map(sortedPanels.map((p) => [p.id, p.spec])), [sortedPanels]);
+  const canChange = dash.permissions.has("edit");
+  const lockedIds = useMemo(() => new Set(dash.lockedPanelIds), [dash.lockedPanelIds]);
   const [adding, setAdding] = useState(false);
 
   const [addingToRow, setAddingToRow] = useState<string | null>(null);
@@ -121,26 +137,36 @@ export function GridDashboardView({
   });
 
   const [{ edit: editModeParam, panel: editingPanelId }, setEditParam] = useEditParams();
-  const editMode = editModeParam && canChange;
+  const editRequested = editModeParam && canChange;
+  const definition = useQuery({ ...useDashboard.definition(dash.id), enabled: editRequested });
+  const definitionReady = definition.isSuccess && !definition.isFetching;
+  const savedVariables = definition.data?.variables ?? EMPTY_ARRAY;
+  const savedPanels = useMemo(() => (definition.data?.panels ?? []).toSorted((a, b) => a.y - b.y || a.x - b.x), [definition.data?.panels]);
+  const savedSpecs = useMemo(() => new Map(savedPanels.map((p) => [p.id, p.spec])), [savedPanels]);
+  const viewById = useMemo(() => new Map(sortedPanels.map((p) => [p.id, p])), [sortedPanels]);
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
-  const savedRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
+  const editMode = editRequested && draftPanels !== null;
+  const viewRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
+  const savedRows = useMemo(() => definition.data?.options.rows ?? [], [definition.data?.options.rows]);
   const [draftRows, setDraftRows] = useState<DashboardRow[] | null>(null);
 
   const [rowCollapsePrefs, setRowCollapsePrefs] = usePref<Record<string, boolean>>(`dashboard.${dash.id}.rows.collapsed`, EMPTY_OBJECT);
   const [storedDraft, setStoredDraft] = useDashboardDraft(dash.id);
-  const draftBase = useMemo(() => JSON.stringify({ panels: sortedPanels, rows: savedRows }), [sortedPanels, savedRows]);
+  const draftBase = useMemo(() => JSON.stringify({ panels: savedPanels, rows: savedRows }), [savedPanels, savedRows]);
 
   function startFresh() {
-    setDraftPanels(sortedPanels);
+    setDraftPanels(savedPanels);
     setDraftRows(savedRows);
   }
 
   const editSession = useRef(0);
   const baseVersionId = useRef<number | null>(null);
+  const sessionBase = useRef("");
   useEffect(() => {
-    if (editMode && draftPanels === null) {
+    if (editRequested && definitionReady && draftPanels === null) {
       editSession.current++;
-      baseVersionId.current = dash.versionId ?? null;
+      baseVersionId.current = definition.data.versionId;
+      sessionBase.current = draftBase;
       if (storedDraft?.base === draftBase) {
         setDraftPanels(storedDraft.panels);
         setDraftRows(storedDraft.rows);
@@ -162,22 +188,33 @@ export function GridDashboardView({
         startFresh();
       }
     }
-    if (!editMode && draftPanels !== null) {
+    if (!editRequested && draftPanels !== null) {
       setDraftPanels(null);
       setDraftRows(null);
     }
-  }, [editMode]);
+  }, [editRequested, definitionReady]);
 
-  const panels = editMode && draftPanels !== null ? draftPanels : sortedPanels;
-  const editingPanel = editMode && editingPanelId ? (panels.find((p) => p.id === editingPanelId) ?? null) : null;
-  const rows = editMode ? (draftRows ?? savedRows) : savedRows;
-  const usesDatetimeToken = useMemo(() => panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME)), [panels]);
+  useEffect(() => {
+    if (!editRequested || draftPanels !== null || definition.isFetching || !definition.error) return;
+    toast.error(definition.error.message || "Couldn't open the editor");
+    setEditParam({ edit: null, panel: null });
+  }, [editRequested, definition.isFetching, definition.error]);
+
+  const draft = useMemo(() => (editMode ? (draftPanels ?? []) : []), [editMode, draftPanels]);
+  const panels: PanelLayoutItem[] = editMode ? draft : sortedPanels;
+  const editingPanel = draft.find((p) => p.id === editingPanelId) ?? null;
+  const rows = editMode ? (draftRows ?? savedRows) : viewRows;
+  const liveVariables = useMemo(() => withVariableValues(savedVariables, variableValues(variables)), [savedVariables, variables]);
+  const usesDatetimeToken = useMemo(() => {
+    if (editMode) return draft.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
+    return sortedPanels.some((p) => p.dependsOn.includes(DATETIME_VARIABLE_NAME));
+  }, [editMode, draft, sortedPanels]);
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
-  const variablesDirty = editMode && variablesChanged(dash.variables, variables);
+  const variablesDirty = editMode && variablesChanged(savedVariables, liveVariables);
   const datetimeDefaultCandidate = hasDatetime ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault) : null;
   const layoutDirty =
     draftPanels !== null &&
-    (JSON.stringify(draftPanels) !== JSON.stringify(sortedPanels) || JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows));
+    (JSON.stringify(draftPanels) !== JSON.stringify(savedPanels) || JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows));
   const dirty = editMode && (layoutDirty || variablesDirty || datetimeDefaultCandidate !== null);
 
   useEffect(() => {
@@ -186,7 +223,7 @@ export function GridDashboardView({
       if (storedDraft) setStoredDraft.remove();
       return;
     }
-    setStoredDraft({ base: draftBase, panels: draftPanels, rows: draftRows ?? savedRows });
+    setStoredDraft({ base: sessionBase.current, panels: draftPanels, rows: draftRows ?? savedRows });
   }, [draftPanels, draftRows]);
 
   const isRowCollapsed = (row: DashboardRow) => !editMode && !!rowCollapsePrefs[row.id];
@@ -276,8 +313,10 @@ export function GridDashboardView({
     }
   };
 
-  const deletePanelDraft = (p: Panel) => {
-    const index = (draftPanels ?? []).findIndex((x) => x.id === p.id);
+  const deletePanelDraft = (id: string) => {
+    const index = draft.findIndex((x) => x.id === id);
+    const p = draft[index];
+    if (!p) return;
     const session = editSession.current;
     setDraftPanels((prev) => (prev ?? []).filter((x) => x.id !== p.id));
     toast(`Deleted panel "${p.title}"`, {
@@ -296,7 +335,7 @@ export function GridDashboardView({
     });
   };
 
-  const handleAddRow = () => setDraftRows(appendRow({ rows, panels }, "New row").rows);
+  const handleAddRow = () => setDraftRows(appendRow({ rows, panels: draft }, "New row").rows);
 
   const deleteRowDraft = (row: DashboardRow, withPanels: boolean) => {
     const before = { rows: draftRows ?? savedRows, panels: draftPanels ?? [] };
@@ -317,10 +356,10 @@ export function GridDashboardView({
     });
   };
 
-  const handleAddPanel = (draft: PanelDraft) => {
-    const panel: Panel = { id: v7(), dashboardId: dash.id, ...draft, ...nextDraftPos() };
+  const handleAddPanel = (added: PanelDraft) => {
+    const panel: Panel = { id: v7(), dashboardId: dash.id, ...added, ...nextDraftPos() };
     if (addingToRow) {
-      const next = insertPanelInRow({ rows, panels }, addingToRow, panel);
+      const next = insertPanelInRow({ rows, panels: draft }, addingToRow, panel);
       setDraftRows(next.rows);
       setDraftPanels(next.panels);
       return;
@@ -328,13 +367,25 @@ export function GridDashboardView({
     setDraftPanels((prev) => [...(prev ?? []), panel]);
   };
 
-  const handleEditPanelSave = (draft: PanelDraft) => {
+  const handleEditPanelSave = (edited: PanelDraft) => {
     if (!editingPanel) return;
     const id = editingPanel.id;
-    setDraftPanels((prev) => (prev ?? []).map((p) => (p.id === id ? { ...p, ...draft } : p)));
+    setDraftPanels((prev) => (prev ?? []).map((p) => (p.id === id ? { ...p, ...edited } : p)));
   };
 
-  const duplicatePanelDraft = (p: Panel) => {
+  const copySavedPanel = async (id: string) => {
+    try {
+      const panel = await request<Panel>(`/api/dashboards/${dash.id}/panels/${id}`);
+      const copied = await copyText(toPanelExport.json(panel));
+      toast(copied ? `Copied "${panel.title}" — paste it into any dashboard` : "Couldn't copy the panel");
+    } catch (e) {
+      toast.error((e as Error).message || "Couldn't copy the panel");
+    }
+  };
+
+  const duplicatePanelDraft = (id: string) => {
+    const p = draft.find((x) => x.id === id);
+    if (!p) return;
     setDraftPanels((prev) => [
       ...(prev ?? []),
       {
@@ -366,7 +417,7 @@ export function GridDashboardView({
       ...clampPanelSize(copied.w, copied.h),
     };
     if (rowId) {
-      const next = insertPanelInRow({ rows, panels }, rowId, panel);
+      const next = insertPanelInRow({ rows, panels: draft }, rowId, panel);
       setDraftRows(next.rows);
       setDraftPanels(next.panels);
     } else {
@@ -426,38 +477,48 @@ export function GridDashboardView({
         })),
         options,
         baseVersionId: baseVersionId.current,
-        ...(variablesDirty && { variables: variablesToPersist(dash.variables, variables) }),
+        ...(variablesDirty && { variables: variablesToPersist(savedVariables, liveVariables) }),
       });
       setStoredDraft.remove();
-      await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+      const changedPanels = draftPanels.filter((p) => savedSpecs.get(p.id) !== p.spec).map((p) => p.id);
+      await useDashboard.invalidate(qc, dash.id, { panels: changedPanels });
       setDraftPanels(null);
       setDraftRows(null);
       setEditParam({ edit: null, panel: null });
       toast("Dashboard saved");
     } catch (e) {
       toast.error((e as Error).message || "Couldn't save changes");
-      await qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+      await useDashboard.invalidate(qc, dash.id);
     } finally {
       setSaving(false);
     }
   };
 
-  const renderCard = (p: Panel) => {
-    const props: DashboardPanelProps = {
-      panel: p,
-      locked: lockedIds.has(p.id),
-      refreshSeconds: dash.refreshSeconds,
-      variables: [...variables, datetime],
-      editable: editMode,
-      onDelete: () => deletePanelDraft(p),
-      onEdit: () => setEditParam({ panel: p.id }),
-      onDuplicate: () => duplicatePanelDraft(p),
-      onCrossFilter,
-      onTimeRangeSelect: hasDatetime ? onTimeRangeSelect : undefined,
-    };
-    const saved = savedSpecs.get(p.id) === p.spec;
-    return saved ? <SavedPanel {...props} dashboardId={dash.id} /> : <PanelCard {...props} />;
+  const cardProps = (id: string): Omit<DashboardPanelProps, "panel"> => ({
+    locked: lockedIds.has(id),
+    refreshSeconds: dash.refreshSeconds,
+    editable: editMode,
+    onCopy: canChange ? () => copySavedPanel(id) : undefined,
+    onDelete: () => deletePanelDraft(id),
+    onEdit: () => setEditParam({ panel: id }),
+    onDuplicate: () => duplicatePanelDraft(id),
+    onCrossFilter,
+    onTimeRangeSelect: hasDatetime ? onTimeRangeSelect : undefined,
+  });
+
+  const renderSaved = (panel: PanelView) => (
+    <SavedPanel {...cardProps(panel.id)} panel={panel} variables={[...variables, datetime]} dashboardId={dash.id} />
+  );
+
+  const renderDraft = (panel: Panel) => {
+    const view = viewById.get(panel.id);
+    if (view && savedSpecs.get(panel.id) === panel.spec) return renderSaved({ ...panel, dependsOn: view.dependsOn });
+    return <PanelCard {...cardProps(panel.id)} panel={panel} variables={[...liveVariables, datetime]} />;
   };
+
+  const panelNodes = new Map(
+    editMode ? draft.map((p) => [p.id, renderDraft(p)] as const) : sortedPanels.map((p) => [p.id, renderSaved(p)] as const),
+  );
 
   const renderRow = (row: DashboardRow) => (
     <RowHeader
@@ -478,7 +539,7 @@ export function GridDashboardView({
 
   const items: GridItem[] = [
     ...rows.map((r) => ({ key: rowLayoutId(r.id), x: 0, y: r.y, w: DASHBOARD_GRID_COLUMNS, node: renderRow(r), height: 1 })),
-    ...visiblePanels.map((p) => ({ key: p.id, x: p.x, y: p.y, w: p.w, node: renderCard(p), height: p.h })),
+    ...visiblePanels.map((p) => ({ key: p.id, x: p.x, y: p.y, w: p.w, node: panelNodes.get(p.id), height: p.h })),
   ].sort((a, b) => a.y - b.y || a.x - b.x);
 
   const placedById = new Map(placed.map((l) => [String(l.i), l]));
@@ -531,7 +592,9 @@ export function GridDashboardView({
         <span className="flex-1" />
         <ButtonGroup className="flex-wrap justify-end">
           <ButtonGroup>
-            {(dash.options.showDatetime || usesDatetimeToken) && <VariableValueControl variable={datetime} onChange={updateDatetime} />}
+            {(dash.options.showDatetime || usesDatetimeToken) && (
+              <VariableValueControl variable={datetime} dashboardId={dash.id} onChange={updateDatetime} />
+            )}
             {canChange && (
               <AutoRefreshSelect
                 className="print:hidden"
@@ -591,9 +654,10 @@ export function GridDashboardView({
                 variant="secondary"
                 aria-label="Edit this dashboard"
                 title="Edit this dashboard"
+                disabled={editRequested}
                 onClick={() => setEditParam({ edit: true })}
               >
-                <Edit className="size-3.5" />
+                {editRequested ? <Loader2 className="size-3.5 animate-spin" /> : <Edit className="size-3.5" />}
               </Button>
             </ButtonGroup>
           )}
@@ -680,7 +744,7 @@ export function GridDashboardView({
 
       {adding && (
         <AddPanelModal
-          variables={hasDatetime ? [...variables, datetime] : variables}
+          variables={hasDatetime ? [...liveVariables, datetime] : liveVariables}
           onAdd={handleAddPanel}
           onClose={() => {
             setAdding(false);
@@ -691,7 +755,7 @@ export function GridDashboardView({
       {editingPanel && (
         <EditPanelModal
           panel={editingPanel}
-          variables={hasDatetime ? [...variables, datetime] : variables}
+          variables={hasDatetime ? [...liveVariables, datetime] : liveVariables}
           onClose={() => setEditParam({ panel: null })}
           onSave={handleEditPanelSave}
         />
@@ -707,7 +771,6 @@ export function GridDashboardView({
         submitLabel="Duplicate"
         onSubmit={async ({ name, tags, shared, teams }) => {
           const body = await request.post<CreatedResponse>(`/api/dashboards/${dash.id}/duplicate`, { name, tags, shared, teams });
-          qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
           window.location.href = `/dashboards/${body.id}?edit=true`;
         }}
       />

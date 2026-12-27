@@ -13,8 +13,8 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { JsonEditor } from "@/components/ui/sql-editor";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/hooks";
-import type { Dashboard } from "@/lib/types";
+import { useDashboard, useDashboards } from "@/components/charts/hooks";
+import type { EditableDashboard } from "@/lib/types";
 
 function exportFilename(name: string): string {
   const slug = name
@@ -26,7 +26,7 @@ function exportFilename(name: string): string {
 }
 
 interface JsonTabProps {
-  dash: Dashboard;
+  dash: EditableDashboard;
 }
 
 export function JsonTab({ dash }: JsonTabProps) {
@@ -69,7 +69,7 @@ export function JsonTab({ dash }: JsonTabProps) {
     setImporting(true);
     try {
       await request.put(`/api/dashboards/${dash.id}/export`, incoming);
-      qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+      void useDashboard.invalidate(qc, dash.id, { results: true });
       useDashboards.invalidate(qc);
       toast("Dashboard imported");
     } catch (err) {
@@ -88,7 +88,7 @@ export function JsonTab({ dash }: JsonTabProps) {
       setImportError(err instanceof Error ? err.message : "Invalid dashboard JSON");
       return;
     }
-    const locked = dash.lockedPanelIds?.length ?? 0;
+    const locked = dash.lockedPanelIds.length;
     if (locked > 0) {
       setImportError(
         `This dashboard has ${pluralize(locked, "panel")} on connections you can't read. Ask an admin to replace it, or create a new dashboard from this JSON.`,

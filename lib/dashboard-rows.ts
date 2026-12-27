@@ -1,4 +1,4 @@
-import type { DashboardRow, Panel } from "@/lib/types";
+import type { DashboardRow, Panel, PanelLayoutItem } from "@/lib/types";
 
 const ROW_LAYOUT_PREFIX = "row:";
 
@@ -18,12 +18,12 @@ function bandEnd(rows: DashboardRow[], row: DashboardRow): number {
   return end;
 }
 
-export function panelsInRow(rows: DashboardRow[], panels: Panel[], row: DashboardRow): Panel[] {
+export function panelsInRow<T extends PanelLayoutItem>(rows: DashboardRow[], panels: T[], row: DashboardRow): T[] {
   const end = bandEnd(rows, row);
   return panels.filter((p) => p.y >= row.y && p.y < end);
 }
 
-export function hiddenPanelIds(rows: DashboardRow[], panels: Panel[], isCollapsed: (row: DashboardRow) => boolean): Set<string> {
+export function hiddenPanelIds(rows: DashboardRow[], panels: PanelLayoutItem[], isCollapsed: (row: DashboardRow) => boolean): Set<string> {
   const hidden = new Set<string>();
   for (const row of rows) {
     if (!isCollapsed(row)) continue;

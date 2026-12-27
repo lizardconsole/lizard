@@ -1,11 +1,11 @@
-import type { PanelWithSpec } from "@/lib/types";
+import type { DashboardDefinition, PanelWithSpec } from "@/lib/types";
 import { z } from "zod";
 import { abort, createBody, createParams, handler } from "@/lib/handler";
 import { logAudit } from "@/lib/metadata/audit";
-import { getDashboard, saveDashboardContent } from "@/lib/metadata/dashboard";
+import { getDashboard, latestDashboardVersion, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { panelSchema } from "@/lib/schemas/block-spec";
 import { dashboardOptionsSchema, dashboardVariablesSchema } from "@/lib/schemas/dashboard";
-import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const MAX_PANELS = 500;
@@ -33,11 +33,19 @@ const getBody = createBody(
 
 const getRouteParams = createParams({ dashboard: z.string() });
 
-export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { dashboard }) {
-  const user = await permission();
+export const GET = handler(getRouteParams, async function GET(_req, { dashboard }) {
+  await permission.dashboard(dashboard, "edit");
+  const version = await latestDashboardVersion(dashboard);
   const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
-  await assertDashboardEditAccess(user, dash);
+  const { panels, variables, options } = dash;
+  return { panels, variables, options, versionId: version?.id ?? null } satisfies DashboardDefinition;
+});
+
+export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { dashboard }) {
+  const user = await permission.dashboard(dashboard, "edit");
+  const dash = await getDashboard(dashboard);
+  abort.assert(dash, "Dashboard not found");
 
   const incoming = new Map(body.panels.map((p) => [p.id, p]));
   const touched = dash.panels.filter((p) => {

@@ -2,8 +2,16 @@
 
 import { request } from "@/lib/request";
 import { toast } from "sonner";
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import type { Dashboard, DashboardListFilter, DashboardSort, DashboardSummary } from "@/lib/types";
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import type {
+  DashboardDefinition,
+  DashboardListFilter,
+  DashboardSort,
+  DashboardSummary,
+  DashboardUserState,
+  DashboardView,
+  WithPermissionSet,
+} from "@/lib/types";
 import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
 import { usePref } from "@/hooks/pref";
 import { search } from "@/lib/query-string";
@@ -38,6 +46,14 @@ export interface DashboardsPage {
   total: number;
 }
 
+function withPermissionSet<T extends DashboardUserState>(dashboard: T): WithPermissionSet<T> {
+  return { ...dashboard, permissions: new Set(dashboard.permissions) };
+}
+
+function selectDashboards({ rows, total }: DashboardsPage) {
+  return { rows: rows.map(withPermissionSet), total };
+}
+
 export function useDashboards(options?: UseDashboardsOptions) {
   const {
     enabled,
@@ -51,7 +67,7 @@ export function useDashboards(options?: UseDashboardsOptions) {
     offset = 0,
     pinnedOnly = false,
   } = options ?? {};
-  return useQuery<DashboardsPage>({
+  return useQuery({
     queryKey: dashboardListKey(q, limit ?? null, pinnedOnly, offset, tags, owner, audience, connection, sort),
     queryFn: ({ signal }) =>
       request.page<DashboardSummary>("/api/dashboards", {
@@ -68,6 +84,7 @@ export function useDashboards(options?: UseDashboardsOptions) {
         },
         signal,
       }),
+    select: selectDashboards,
     enabled: enabled ?? true,
     placeholderData: keepPreviousData,
   });
@@ -75,6 +92,48 @@ export function useDashboards(options?: UseDashboardsOptions) {
 
 useDashboards.key = DASHBOARDS_QUERY_KEY;
 useDashboards.invalidate = (qc: QueryClient) => qc.invalidateQueries({ queryKey: DASHBOARDS_QUERY_KEY });
+
+interface InvalidateDashboardOptions {
+  results?: boolean;
+  panels?: string[];
+}
+
+export function useDashboard(id: string) {
+  return useQuery({
+    queryKey: ["dashboard", id],
+    queryFn: ({ signal }) => request<DashboardView>(`/api/dashboards/${id}`, { signal }),
+    select: withPermissionSet<DashboardView>,
+  });
+}
+
+export namespace useDashboard {
+  export function definition(id: string) {
+    return queryOptions({
+      queryKey: ["dashboard", id, "definition"],
+      queryFn: async ({ client, signal }) => {
+        const definition = await request<DashboardDefinition>(`/api/dashboards/${id}/content`, { signal });
+        await client.refetchQueries({ queryKey: ["dashboard", id], exact: true }, { throwOnError: true });
+        return definition;
+      },
+      staleTime: 0,
+    });
+  }
+
+  export async function invalidate(
+    qc: QueryClient,
+    id: string,
+    { results = false, panels = [] }: InvalidateDashboardOptions = {},
+  ): Promise<void> {
+    if (results) {
+      void qc.invalidateQueries({ queryKey: ["dashboard-var-options", id] });
+      void qc.invalidateQueries({
+        predicate: ({ queryKey: [scope, , kind, dashboardId] }) => scope === "panel" && kind === "saved" && dashboardId === id,
+      });
+    }
+    for (const panelId of panels) void qc.invalidateQueries({ queryKey: ["panel", panelId, "saved"] });
+    await qc.invalidateQueries({ queryKey: ["dashboard", id] });
+  }
+}
 
 export function useDashboardPin(dashboardId: string) {
   const qc = useQueryClient();
@@ -86,13 +145,13 @@ export function useDashboardPin(dashboardId: string) {
       qc.setQueriesData<DashboardsPage>({ queryKey: useDashboards.key }, (old) =>
         Array.isArray(old?.rows) ? { ...old, rows: old.rows.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)) } : old,
       );
-      qc.setQueryData<Dashboard>(["dashboard", dashboardId], (old) => (old ? { ...old, pinned: next } : old));
+      qc.setQueryData<DashboardView>(["dashboard", dashboardId], (old) => (old ? { ...old, pinned: next } : old));
     },
     onError: (e, next) =>
       toast.error(e instanceof Error ? e.message : next ? "Couldn't pin the dashboard" : "Couldn't unpin the dashboard"),
     onSettled: () => {
       useDashboards.invalidate(qc);
-      qc.invalidateQueries({ queryKey: ["dashboard", dashboardId] });
+      void useDashboard.invalidate(qc, dashboardId);
     },
   });
 }

@@ -1,13 +1,12 @@
-import type { DashboardVariable } from "@/lib/types";
+import type { DashboardVariable, Panel, PanelResult } from "@/lib/types";
 import { z } from "zod";
 import { abort, createBody, createParams, handler } from "@/lib/handler";
 import { errorMessage } from "@/lib/errors";
 import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec, type BatchResultItem } from "@/lib/execute";
 import { getDashboard } from "@/lib/metadata/dashboard";
-import { assertDashboardAccess } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
-import { defaultDatetimeVariable, substituteVariables, withVariableValues } from "@/lib/dashboard-variables";
+import { defaultDatetimeVariable, MissingVariablesError, substituteVariables, withVariableValues } from "@/lib/dashboard-variables";
 import { DEFAULT_PANEL_CACHE_SECONDS, QUERY_BATCH_MAX_SIZE } from "@/config";
 import { variableValuesSchema } from "@/lib/schemas/dashboard";
 
@@ -20,21 +19,34 @@ const getBody = createBody(
 
 const getRouteParams = createParams({ dashboard: z.string() });
 
-async function* panelResults(failed: BatchResultItem[], batch: AsyncGenerator<BatchResultItem>): AsyncGenerator<BatchResultItem> {
+interface PanelResultItem extends BatchResultItem {
+  result: PanelResult | undefined;
+  waiting?: boolean;
+}
+
+interface PanelBatch {
+  failed: PanelResultItem[];
+  batch: AsyncGenerator<BatchResultItem>;
+  panels: ReadonlyMap<string, Panel>;
+}
+
+async function* panelResults({ failed, batch, panels }: PanelBatch): AsyncGenerator<PanelResultItem> {
   yield* failed;
-  yield* batch;
+  for await (const { id, result, error } of batch) {
+    const connections = panels.get(id)?.connections ?? [];
+    yield { id, result: result && { ...result, connections }, error };
+  }
 }
 
 export const POST = handler(getBody, getRouteParams, async function POST(req, body, { dashboard }) {
-  const user = await permission();
+  const user = await permission.dashboard(dashboard);
   const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
-  await assertDashboardAccess(user, dash);
   const definitions: DashboardVariable[] = [...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)];
   const variables = withVariableValues(definitions, body.variables);
   const byId = new Map(dash.panels.map((p) => [p.id, p]));
   const panels = [...new Set(body.panels)].flatMap((panelId) => byId.get(panelId) ?? []);
-  const failed: BatchResultItem[] = [];
+  const failed: PanelResultItem[] = [];
   const queries: BatchQuerySpec[] = [];
   for (const panel of panels) {
     const { query } = panel.spec;
@@ -48,8 +60,9 @@ export const POST = handler(getBody, getRouteParams, async function POST(req, bo
         cacheSeconds: panel.spec.cacheSeconds ?? DEFAULT_PANEL_CACHE_SECONDS,
       });
     } catch (e) {
-      failed.push({ id: panel.id, result: undefined, error: errorMessage(e) });
+      failed.push({ id: panel.id, result: undefined, error: errorMessage(e), waiting: e instanceof MissingVariablesError });
     }
   }
-  return sse(panelResults(failed, runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal })));
+  const batch = runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal });
+  return sse(panelResults({ failed, batch, panels: byId }));
 });

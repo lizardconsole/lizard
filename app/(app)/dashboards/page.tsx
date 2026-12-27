@@ -275,6 +275,7 @@ export default function DashboardsPage() {
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visible.map((d) => {
+            const { owner } = d;
             const tagBorder = d.tags.length > 0 ? tagColorFor(d.tags).border : undefined;
             return (
               <div
@@ -345,7 +346,7 @@ export default function DashboardsPage() {
                       }}
                     />
                   </div>
-                  {(d.ownerName || d.ownerEmail) && (
+                  {owner && (
                     <Tooltip>
                       <TooltipTrigger
                         delay={150}
@@ -353,13 +354,13 @@ export default function DashboardsPage() {
                           <button
                             type="button"
                             className="max-w-full truncate text-[11.5px] cursor-pointer hover:underline underline-offset-2 text-muted-foreground"
-                            onClick={() => applyFilter({ owner: d.ownerId })}
+                            onClick={() => applyFilter({ owner: owner.id })}
                           />
                         }
                       >
-                        {d.ownerName ?? d.ownerEmail}
+                        {owner.name ?? owner.email}
                       </TooltipTrigger>
-                      {d.ownerName && d.ownerEmail && <TooltipContent>{d.ownerEmail}</TooltipContent>}
+                      {owner.name && <TooltipContent>{owner.email}</TooltipContent>}
                     </Tooltip>
                   )}
                 </div>

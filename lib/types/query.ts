@@ -1,6 +1,6 @@
 export type QueryTarget = "single" | "federated";
-export type SqlDialect = "postgres" | "mysql" | "duckdb";
-export type QueryDialect = SqlDialect | "mongo";
+export type SQLDialect = "postgres" | "mysql" | "duckdb";
+export type QueryDialect = SQLDialect | "mongo";
 export type QueryLanguage = "sql" | "mongo";
 
 export interface AbortOptions {

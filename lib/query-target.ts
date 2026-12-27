@@ -1,4 +1,4 @@
-import type { DBEngine, QueryTarget, SqlDialect } from "@/lib/types";
+import type { DBEngine, QueryTarget, SQLDialect } from "@/lib/types";
 import { hasSQLDialect, requiresFederation } from "@/lib/types";
 
 export class DialectError extends Error {
@@ -14,7 +14,7 @@ export function targetForEngines(engines: DBEngine[]): QueryTarget {
 
 export interface ResolvedQueryTarget {
   target: QueryTarget;
-  dialect: SqlDialect;
+  dialect: SQLDialect;
 }
 
 export function resolveQueryTarget(connectionNames: string[], byName: ReadonlyMap<string, { engine: DBEngine }>): ResolvedQueryTarget {
@@ -25,7 +25,7 @@ export function resolveQueryTarget(connectionNames: string[], byName: ReadonlyMa
   return { target, dialect: engine && hasSQLDialect(engine) ? engine : "postgres" };
 }
 
-export function dialectForEngines(target: QueryTarget, engines: DBEngine[]): SqlDialect {
+export function dialectForEngines(target: QueryTarget, engines: DBEngine[]): SQLDialect {
   if (target === "federated") return "duckdb";
   if (engines.length !== 1) {
     throw new DialectError("Single-target queries must name exactly one connection");

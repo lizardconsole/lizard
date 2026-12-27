@@ -62,16 +62,16 @@ function useLazyOptions({ queryKey, load, eager, disabled, staleTime }: LazyOpti
     enabled: !disabled && (requested || eager),
     staleTime,
   });
-  return { options: data ?? [], loading: isFetching && !data, failed: !!error, request: () => setRequested(true) };
+  return { options: data ?? [], loading: isFetching && !data, error, request: () => setRequested(true) };
 }
 
 export function knownOption(options: LazySelectOption[], value: string): LazySelectOption {
   return options.find((o) => o.value === value) ?? { value, label: value };
 }
 
-function emptyText(loading: boolean, failed: boolean): string {
+export function emptyText(loading: boolean, error: Error | null): string {
   if (loading) return "Loading…";
-  return failed ? "Couldn't load options" : "No results";
+  return error ? error.message : "No results";
 }
 
 function sameSelection(a: string[], b: string[]): boolean {
@@ -115,7 +115,7 @@ export function LazySelect({
   className,
   staleTime = 0,
 }: LazySelectProps) {
-  const { options, loading, failed, request } = useLazyOptions({ queryKey, load, eager: !!value, disabled, staleTime });
+  const { options, loading, error, request } = useLazyOptions({ queryKey, load, eager: !!value, disabled, staleTime });
   const selected = value ? knownOption(options, value) : null;
 
   return (
@@ -137,7 +137,7 @@ export function LazySelect({
         )}
       </ComboboxInput>
       <ComboboxContent>
-        <ComboboxEmpty>{emptyText(loading, failed)}</ComboboxEmpty>
+        <ComboboxEmpty>{emptyText(loading, error)}</ComboboxEmpty>
         <ComboboxList>{(o: LazySelectOption) => <OptionItem key={o.value} option={o} />}</ComboboxList>
       </ComboboxContent>
     </Combobox>
@@ -154,7 +154,7 @@ export function LazyMultiSelect({
   className,
   staleTime = 0,
 }: LazyMultiSelectProps) {
-  const { options, loading, failed, request } = useLazyOptions({ queryKey, load, eager: values.length > 0, disabled, staleTime });
+  const { options, loading, error, request } = useLazyOptions({ queryKey, load, eager: values.length > 0, disabled, staleTime });
   const anchor = useComboboxAnchor();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -248,7 +248,7 @@ export function LazyMultiSelect({
         )}
       </ComboboxChips>
       <ComboboxContent anchor={anchor} className="min-w-56">
-        <ComboboxEmpty>{emptyText(loading, failed)}</ComboboxEmpty>
+        <ComboboxEmpty>{emptyText(loading, error)}</ComboboxEmpty>
         <ComboboxList>{(o: LazySelectOption) => <OptionItem key={o.value} option={o} />}</ComboboxList>
       </ComboboxContent>
     </Combobox>

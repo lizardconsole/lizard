@@ -22,42 +22,6 @@ export async function currentUser(): Promise<User | null> {
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
 }
 
-type DashboardAccessFields = Pick<Dashboard, "ownerId" | "shared" | "teams">;
-
-export async function canAccessDashboard(user: User, dashboard: DashboardAccessFields): Promise<boolean> {
-  if (dashboard.shared || dashboard.ownerId === user.id || user.isAdmin) return true;
-  if (dashboard.teams.length === 0) return false;
-  const mine = new Set((await listTeamRolesForUser(user.id)).map((t) => t.id));
-  return dashboard.teams.some((id) => mine.has(id));
-}
-
-export async function assertDashboardAccess(user: User, dashboard: DashboardAccessFields): Promise<void> {
-  if (!(await canAccessDashboard(user, dashboard))) throw new AuthError("You do not have access to this dashboard", 403);
-}
-
-export interface DashboardPermissions {
-  canEdit: boolean;
-  canManage: boolean;
-}
-
-type DashboardRoleFields = Pick<Dashboard, "ownerId" | "teams">;
-
-const FULL_DASHBOARD_PERMISSIONS: DashboardPermissions = { canEdit: true, canManage: true };
-
-export async function dashboardPermissionChecker(user: User): Promise<(dashboard: DashboardRoleFields) => DashboardPermissions> {
-  if (user.isAdmin) return () => FULL_DASHBOARD_PERMISSIONS;
-  const roles = await listTeamRolesForUser(user.id);
-  const editable = new Set(roles.filter((t) => t.role === "editor" || t.role === "manager").map((t) => t.id));
-  const managed = new Set(roles.filter((t) => t.role === "manager").map((t) => t.id));
-  return (dashboard) => {
-    if (dashboard.ownerId === user.id) return FULL_DASHBOARD_PERMISSIONS;
-    return {
-      canEdit: dashboard.teams.some((id) => editable.has(id)),
-      canManage: dashboard.teams.some((id) => managed.has(id)),
-    };
-  };
-}
-
 export async function assertTeamsAssignable(user: User, teams: string[]): Promise<void> {
   if (teams.length === 0) return;
   const admin = (await Promise.all(teams.map((id) => getTeamById(id)))).some((t) => t?.name === ADMIN_TEAM);
@@ -93,16 +57,6 @@ export async function assertOwnershipRecipient(userId: string): Promise<User> {
     throw new AuthError("The new owner needs the editor role on at least one team", 400);
   }
   return recipient;
-}
-
-export async function assertDashboardEditAccess(user: User, dashboard: DashboardRoleFields): Promise<void> {
-  if ((await dashboardPermissionChecker(user))(dashboard).canEdit) return;
-  throw new AuthError("Only editors of the dashboard's teams, its owner or an admin can change it", 403);
-}
-
-export async function assertDashboardManageAccess(user: User, dashboard: DashboardRoleFields, action: string): Promise<void> {
-  if ((await dashboardPermissionChecker(user))(dashboard).canManage) return;
-  throw new AuthError(`Only managers of the dashboard's teams, its owner or an admin can ${action}`, 403);
 }
 
 interface PanelLike {

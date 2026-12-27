@@ -1,6 +1,6 @@
 import { format, subDays } from "date-fns";
 import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-fns/constants";
-import type { DashboardVariable, QueryDialect, QueryResult, SqlDialect, VariableOption } from "@/lib/types";
+import type { DashboardVariable, QueryDialect, QueryResult, SQLDialect, VariableOption, VariableState } from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { template, templateVariables, TemplateVariableError, type TemplateData } from "@/lib/template";
 import { ident, quote } from "@/lib/database/query";
@@ -58,7 +58,7 @@ export function applySearchParamsToDatetime(
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
-export function sameVariableValue(a: DashboardVariable, b: DashboardVariable | undefined): boolean {
+export function sameVariableValue(a: VariableState, b: VariableState | undefined): boolean {
   if (!b || a.type !== b.type) return false;
   if (a.type === "daterange" && b.type === "daterange") return a.from === b.from && a.to === b.to;
   if (a.type === "multiselect" && b.type === "multiselect") {
@@ -98,7 +98,7 @@ export function hasOptionList(v: DashboardVariable): v is SelectVariable | Multi
   return v.type === "select" || v.type === "multiselect";
 }
 
-export function variableSourceSql(v: DashboardVariable): string | null {
+export function variableSourceSQL(v: DashboardVariable): string | null {
   if (v.type === "autocomplete") return v.sql;
   if (hasOptionList(v) && v.source.kind === "query") return v.source.sql;
   return null;
@@ -110,7 +110,7 @@ export function usedVariables(sql: string, variables: DashboardVariable[]): Dash
 }
 
 export function optionParents(variable: DashboardVariable, variables: DashboardVariable[]): DashboardVariable[] {
-  const sql = variableSourceSql(variable);
+  const sql = variableSourceSQL(variable);
   if (!sql) return [];
   return usedVariables(
     sql,
@@ -118,14 +118,19 @@ export function optionParents(variable: DashboardVariable, variables: DashboardV
   );
 }
 
-export function dependentVariableNames(name: string, variables: DashboardVariable[]): Set<string> {
+export function variableDependencies(v: VariableState): string[] {
+  if ("dependsOn" in v) return v.dependsOn;
+  const sql = variableSourceSQL(v);
+  return sql ? referencedVariableNames(sql) : [];
+}
+
+export function dependentVariableNames(name: string, variables: VariableState[]): Set<string> {
   const dependents = new Set<string>();
   const queue = [name];
   while (queue.length > 0) {
     const parent = queue.pop()!;
     for (const v of variables) {
-      const sql = variableSourceSql(v);
-      if (v.name !== name && !dependents.has(v.name) && sql && referencesVariable(sql, parent)) {
+      if (v.name !== name && !dependents.has(v.name) && variableDependencies(v).includes(parent)) {
         dependents.add(v.name);
         queue.push(v.name);
       }
@@ -157,7 +162,7 @@ export function variablesProblem(variables: DashboardVariable[]): string | null 
     if (hasOptionList(v) && v.source.kind === "static" && v.source.options.some((o) => o.value === "")) {
       return `“${v.label || v.name}” has an option with no value. Every option needs a value; clearing the filter already means "no filter".`;
     }
-    const sql = variableSourceSql(v);
+    const sql = variableSourceSQL(v);
     if (sql && referencesVariable(sql, v.name)) return `The option query of “${v.name}” uses \${${v.name}} itself.`;
   }
 
@@ -203,7 +208,7 @@ export function optionsFromResult(
   return [...byValue].map(([value, { label, description }]) => (description ? { label, value, description } : { label, value }));
 }
 
-export function clearedVariable(v: DashboardVariable): DashboardVariable {
+export function clearedVariable<T extends VariableState>(v: T): T {
   if (v.type === "daterange") return v;
   if (v.type === "multiselect") return { ...v, values: [] };
   return { ...v, value: "" };
@@ -249,7 +254,7 @@ export function pruneUnusedVariables(variables: DashboardVariable[], querySqls: 
   const queue = [...used];
   while (queue.length > 0) {
     const variable = byName.get(queue.pop()!);
-    const sql = variable && variableSourceSql(variable);
+    const sql = variable && variableSourceSQL(variable);
     if (!sql) continue;
     for (const v of variables) {
       if (!used.has(v.name) && referencesVariable(sql, v.name)) {
@@ -345,7 +350,7 @@ function templateData(variables: DashboardVariable[]): TemplateData {
   return data;
 }
 
-export function autocompleteSuggestSql(
+export function autocompleteSuggestSQL(
   sql: string,
   q: string,
   dialect: QueryDialect = "postgres",
@@ -353,9 +358,9 @@ export function autocompleteSuggestSql(
 ): string {
   return substituteVariables(sql, [{ name: SEARCH_VARIABLE_NAME, label: "Search", type: "text", value: q }, ...variables], dialect);
 }
-export function valueLookupSql(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
+export function valueLookupSQL(sql: string, value: string, dialect: QueryDialect, parents: DashboardVariable[]): string | null {
   if (!referencesVariable(sql, LOOKUP_VARIABLE_NAME)) return null;
-  return autocompleteSuggestSql(sql, "", dialect, [
+  return autocompleteSuggestSQL(sql, "", dialect, [
     { name: LOOKUP_VARIABLE_NAME, label: "Selected value", type: "text", value },
     ...parents,
   ]);
@@ -367,7 +372,7 @@ function withoutTrailingSemicolons(sql: string): string {
   return out;
 }
 
-export function optionLookupSql(optionsSql: string, column: string, value: string, dialect: SqlDialect): string {
+export function optionLookupSQL(optionsSql: string, column: string, value: string, dialect: SQLDialect): string {
   const text = dialect === "mysql" ? "CHAR" : "VARCHAR";
   return `SELECT * FROM (${withoutTrailingSemicolons(optionsSql)}) AS option_lookup WHERE CAST(${ident(column, dialect)} AS ${text}) = ${quote(value, dialect)}`;
 }
@@ -422,7 +427,7 @@ export type VariableValue = string | string[] | TimeRange;
 
 export type VariableValues = Record<string, VariableValue>;
 
-export function variableValues(variables: DashboardVariable[]): VariableValues {
+export function variableValues(variables: VariableState[]): VariableValues {
   return Object.fromEntries(
     variables.map((v): [string, VariableValue] => {
       if (v.type === "daterange") return [v.name, { from: v.from, to: v.to }];
@@ -457,18 +462,14 @@ function daterangeParamKeys(name: string): DateRangeParamKeys {
   return { fromKey: `${VAR_PREFIX}${name}-from`, toKey: `${VAR_PREFIX}${name}-to` };
 }
 
-function withDaterangeParams(
-  v: Extract<DashboardVariable, { type: "daterange" }>,
-  params: URLSearchParams,
-): Extract<DashboardVariable, { type: "daterange" }> {
+function daterangeFromParams(v: Extract<DashboardVariable, { type: "daterange" }>, params: URLSearchParams): TimeRange {
   const { fromKey, toKey } = daterangeParamKeys(v.name);
-  if (!params.has(fromKey) && !params.has(toKey)) return v;
-  return { ...v, from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
+  return { from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
 }
 
-export function applySearchParamsToVariables(variables: DashboardVariable[], params: URLSearchParams): DashboardVariable[] {
+export function applySearchParamsToVariables<T extends VariableState>(variables: T[], params: URLSearchParams): T[] {
   return variables.map((v) => {
-    if (v.type === "daterange") return withDaterangeParams(v, params);
+    if (v.type === "daterange") return { ...v, ...daterangeFromParams(v, params) };
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
     if (v.type === "multiselect") return { ...v, values: params.getAll(key).filter(Boolean) };
@@ -476,11 +477,7 @@ export function applySearchParamsToVariables(variables: DashboardVariable[], par
   });
 }
 
-export function withVariablesInSearchParams(
-  base: URLSearchParams,
-  variables: DashboardVariable[],
-  defaults: DashboardVariable[],
-): URLSearchParams {
+export function withVariablesInSearchParams(base: URLSearchParams, variables: VariableState[], defaults: VariableState[]): URLSearchParams {
   const params = new URLSearchParams(base);
   for (const key of [...params.keys()]) {
     if (key.startsWith(VAR_PREFIX)) params.delete(key);

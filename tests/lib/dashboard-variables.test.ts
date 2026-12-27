@@ -1,11 +1,11 @@
 import { describe, it, expect } from "vitest";
 import {
-  autocompleteSuggestSql,
+  autocompleteSuggestSQL,
   dependentVariableNames,
   missingVariables,
-  optionLookupSql,
+  optionLookupSQL,
   optionParents,
-  valueLookupSql,
+  valueLookupSQL,
   substituteVariables,
   usedVariables,
   variablesProblem,
@@ -92,8 +92,8 @@ describe("substituteVariables for native MongoDB", () => {
 
   it("drops an empty autocomplete search block so suggestions start unfiltered", () => {
     const script = 'db.c.find({ [[ name: { $regex: "${q}", $options: "i" } ]] })';
-    expect(autocompleteSuggestSql(script, "", "mongo")).toBe("db.c.find({  })");
-    expect(autocompleteSuggestSql(script, "ada", "mongo")).toBe('db.c.find({  name: { $regex: "ada", $options: "i" }  })');
+    expect(autocompleteSuggestSQL(script, "", "mongo")).toBe("db.c.find({  })");
+    expect(autocompleteSuggestSQL(script, "ada", "mongo")).toBe('db.c.find({  name: { $regex: "ada", $options: "i" }  })');
   });
 
   it("handles strings with backslash-escaped quotes through {% if %}", () => {
@@ -112,18 +112,18 @@ describe("substituteVariables for native MongoDB", () => {
 describe("autocompleteSuggestSql", () => {
   it("drops an optional block referencing ${q} while the search text is empty", () => {
     const sql = "SELECT id, name FROM customers [[ WHERE name ILIKE '${q}%' ]]";
-    expect(autocompleteSuggestSql(sql, "")).toBe("SELECT id, name FROM customers ");
+    expect(autocompleteSuggestSQL(sql, "")).toBe("SELECT id, name FROM customers ");
   });
 
   it("keeps the block and splices the search text into ${q} once it isn't empty", () => {
     const sql = "SELECT id, name FROM customers [[ WHERE name ILIKE '${q}%' ]]";
-    expect(autocompleteSuggestSql(sql, "ada")).toBe("SELECT id, name FROM customers  WHERE name ILIKE 'ada%' ");
+    expect(autocompleteSuggestSQL(sql, "ada")).toBe("SELECT id, name FROM customers  WHERE name ILIKE 'ada%' ");
   });
 
   it("leaves SQL with no [[ ]] block untouched either way", () => {
     const sql = "SELECT id, name FROM customers";
-    expect(autocompleteSuggestSql(sql, "")).toBe(sql);
-    expect(autocompleteSuggestSql(sql, "ada")).toBe(sql);
+    expect(autocompleteSuggestSQL(sql, "")).toBe(sql);
+    expect(autocompleteSuggestSQL(sql, "ada")).toBe(sql);
   });
 });
 
@@ -262,23 +262,23 @@ describe("required, dependent and number variables", () => {
   });
 
   it("looks a value up by its value column instead of searching labels", () => {
-    expect(optionLookupSql("SELECT id, name FROM courses ORDER BY name;", "id", "86'7", "postgres")).toBe(
+    expect(optionLookupSQL("SELECT id, name FROM courses ORDER BY name;", "id", "86'7", "postgres")).toBe(
       `SELECT * FROM (SELECT id, name FROM courses ORDER BY name) AS option_lookup WHERE CAST("id" AS VARCHAR) = '86''7'`,
     );
-    expect(optionLookupSql("SELECT id FROM t", "id", "1", "mysql")).toBe(
+    expect(optionLookupSQL("SELECT id FROM t", "id", "1", "mysql")).toBe(
       "SELECT * FROM (SELECT id FROM t) AS option_lookup WHERE CAST(`id` AS CHAR) = '1'",
     );
   });
 
   it("looks up the selected value through ${value} with the search clause dropped", () => {
     const sql = "SELECT id FROM courses [[WHERE title LIKE ${q | quote}]] [[WHERE id = ${value | quote}]] LIMIT 50";
-    expect(valueLookupSql(sql, "785", "mysql", [])).toBe("SELECT id FROM courses  WHERE id = '785' LIMIT 50");
-    expect(autocompleteSuggestSql(sql, "In", "mysql")).toBe("SELECT id FROM courses WHERE title LIKE 'In'  LIMIT 50");
-    expect(valueLookupSql("SELECT id FROM courses LIMIT 50", "785", "mysql", [])).toBeNull();
+    expect(valueLookupSQL(sql, "785", "mysql", [])).toBe("SELECT id FROM courses  WHERE id = '785' LIMIT 50");
+    expect(autocompleteSuggestSQL(sql, "In", "mysql")).toBe("SELECT id FROM courses WHERE title LIKE 'In'  LIMIT 50");
+    expect(valueLookupSQL("SELECT id FROM courses LIMIT 50", "785", "mysql", [])).toBeNull();
   });
 
   it("fills parent values into autocomplete SQL after the search term", () => {
-    expect(autocompleteSuggestSql("WHERE c = '${country}' AND n LIKE '${q}%'", "pa", "postgres", [{ ...country, value: "FR" }])).toBe(
+    expect(autocompleteSuggestSQL("WHERE c = '${country}' AND n LIKE '${q}%'", "pa", "postgres", [{ ...country, value: "FR" }])).toBe(
       "WHERE c = 'FR' AND n LIKE 'pa%'",
     );
   });

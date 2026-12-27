@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { History, Plus, RotateCcw } from "lucide-react";
-import type { Dashboard } from "@/lib/types";
+import type { EditableDashboard } from "@/lib/types";
 import { request } from "@/lib/request";
 import { pluralize } from "@/lib/pluralize";
 import type { DashboardExport } from "@/lib/dashboard-export";
@@ -13,7 +13,7 @@ import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useConfirm } from "@/hooks/alert";
-import { useDashboards } from "@/components/charts/hooks";
+import { useDashboard, useDashboards } from "@/components/charts/hooks";
 import { createDashboardFromExport } from "../../create-dashboard-from-export";
 import { DashboardSaveDialog } from "../../dashboard-save-dialog";
 
@@ -26,7 +26,7 @@ interface DashboardVersionSummary {
 }
 
 interface HistoryTabProps {
-  dash: Dashboard;
+  dash: EditableDashboard;
 }
 
 export function HistoryTab({ dash }: HistoryTabProps) {
@@ -49,7 +49,7 @@ export function HistoryTab({ dash }: HistoryTabProps) {
     setRestoring(true);
     try {
       await request.post(`/api/dashboards/${dash.id}/versions/${version.id}/restore`);
-      qc.invalidateQueries({ queryKey: ["dashboard", dash.id] });
+      void useDashboard.invalidate(qc, dash.id, { results: true });
       toast("Dashboard restored");
     } catch (err) {
       toast(err instanceof Error ? err.message : "Couldn't restore this version");

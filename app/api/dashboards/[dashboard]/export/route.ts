@@ -6,31 +6,24 @@ import { v7 } from "@/lib/uuid";
 import { logAudit } from "@/lib/metadata/audit";
 import { dashboardExport, getDashboard, panelsFromExport, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { dashboardExportSchema, rowsFromExport } from "@/lib/dashboard-export";
-import {
-  assertCanReadPanels,
-  assertCanReadVariableConnections,
-  assertDashboardAccess,
-  assertDashboardEditAccess,
-} from "@/lib/auth/session";
+import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const getRouteParams = createParams({ dashboard: z.string() });
 
 export const GET = handler(getRouteParams, async function GET(_req, { dashboard }) {
-  const user = await permission();
+  await permission.dashboard(dashboard, "edit");
   const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
-  await assertDashboardAccess(user, dash);
   return await dashboardExport(dash);
 });
 
 const getBody = createBody(dashboardExportSchema);
 
 export const PUT = handler(getBody, getRouteParams, async function PUT(_req, body, { dashboard }) {
-  const user = await permission();
+  const user = await permission.dashboard(dashboard, "edit");
   const dash = await getDashboard(dashboard);
   abort.assert(dash, "Dashboard not found");
-  await assertDashboardEditAccess(user, dash);
   const incoming = body as unknown as DashboardExport;
 
   const panels = await panelsFromExport<PanelExport>(incoming.panels);

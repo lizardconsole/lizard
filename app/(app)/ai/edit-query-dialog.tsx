@@ -7,7 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DialogRoot as Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/dialog";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { SqlCode } from "@/components/ui/sql-editor";
-import { SqlPreview } from "./sql-preview";
+import { SQLPreview } from "./sql-preview";
 import type { Turn } from "./hooks";
 
 export interface EditQueryDialogProps {
@@ -72,7 +72,7 @@ export function EditQueryDialog({ turn, plan, onRun, onUpdatePlan, onStop }: Edi
           <DialogHeader className="px-4 py-3 border-b border-border/70 bg-card/60 shrink-0">
             <DialogTitle className="text-sm font-semibold">Edit Query</DialogTitle>
           </DialogHeader>
-          <SqlPreview
+          <SQLPreview
             key={dialogOpen ? "open" : "closed"}
             plan={plan}
             running={turn.running}

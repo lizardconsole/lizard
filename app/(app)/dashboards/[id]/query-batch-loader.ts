@@ -3,7 +3,7 @@
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { variableValues } from "@/lib/dashboard-variables";
-import type { DashboardVariable, QueryDialect, QueryResult, QueryTarget, VariableOption } from "@/lib/types";
+import type { PanelResult, QueryDialect, QueryResult, QueryTarget, VariableOption, VariableView } from "@/lib/types";
 
 interface QuerySpec {
   target: QueryTarget;
@@ -16,19 +16,31 @@ interface QuerySpec {
 export interface SavedPanelRun {
   dashboardId: string;
   panelId: string;
-  variables: DashboardVariable[];
+  variables: VariableView[];
 }
 
 export interface VariableOptionsRun {
   dashboardId: string;
   name: string;
-  parents: DashboardVariable[];
+  parents: VariableView[];
 }
 
 interface BatchResultItem {
   id: string;
   result?: unknown;
   error?: string;
+  waiting?: boolean;
+}
+
+export class WaitingForVariablesError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WaitingForVariablesError";
+  }
+}
+
+function itemError({ error = "Query failed", waiting }: BatchResultItem): Error {
+  return waiting ? new WaitingForVariablesError(error) : new Error(error);
 }
 
 interface PendingItem {
@@ -100,7 +112,7 @@ async function runGroup(group: PendingItem[]) {
       if (!items) continue;
       unsettled.delete(event.id);
       for (const item of items) {
-        if (event.error) item.reject(new Error(event.error));
+        if (event.error) item.reject(itemError(event));
         else item.resolve(event.result!);
       }
     }
@@ -151,7 +163,7 @@ export function loadQuery(spec: QuerySpec, options: LoadQueryOptions): Promise<Q
   );
 }
 
-export function loadSavedPanel({ dashboardId, panelId, variables }: SavedPanelRun, options: LoadQueryOptions): Promise<QueryResult> {
+export function loadSavedPanel({ dashboardId, panelId, variables }: SavedPanelRun, options: LoadQueryOptions): Promise<PanelResult> {
   const values = variableValues(variables);
   return enqueue(
     {

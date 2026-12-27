@@ -1,6 +1,6 @@
 "use client";
 
-import type { Dashboard, DashboardVariable } from "@/lib/types";
+import type { DashboardVariable, DashboardView, VariableView } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
@@ -35,8 +35,10 @@ export const useDashboardDraft = createLocalStorage(
 
 type DatetimeVariable = Extract<DashboardVariable, { type: "daterange" }>;
 
+export type VariablePatch = Partial<VariableView>;
+
 interface VariablesState {
-  variables: DashboardVariable[];
+  variables: VariableView[];
   datetime: DatetimeVariable;
 }
 
@@ -46,17 +48,17 @@ interface LocalVariablesState {
 }
 
 export interface DashboardVariablesControls extends VariablesState {
-  updateVar(name: string, patch: Partial<DashboardVariable>): void;
+  updateVar(name: string, patch: VariablePatch): void;
   updateDatetime(patch: Partial<DatetimeVariable>): void;
 }
 
-function withDependentsCleared(variables: DashboardVariable[], changed: string): DashboardVariable[] {
+function withDependentsCleared(variables: VariableView[], changed: string): VariableView[] {
   const dependents = dependentVariableNames(changed, variables);
   if (dependents.size === 0) return variables;
   return variables.map((v) => (dependents.has(v.name) ? clearedVariable(v) : v));
 }
 
-export function useDashboardVariables(dash: Dashboard | undefined): DashboardVariablesControls {
+export function useDashboardVariables(dash: Pick<DashboardView, "variables" | "options"> | undefined): DashboardVariablesControls {
   const router = useRouter();
   const searchParams = useSearchParams();
   const base = useMemo(
@@ -79,12 +81,12 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
     router.replace(`?${params}`, { scroll: false });
   }
 
-  function patchedVariables(variables: DashboardVariable[], name: string, patch: Partial<DashboardVariable>): DashboardVariable[] {
-    const patched = variables.map((v) => (v.name === name ? ({ ...v, ...patch } as DashboardVariable) : v));
+  function patchedVariables(variables: VariableView[], name: string, patch: VariablePatch): VariableView[] {
+    const patched = variables.map((v) => (v.name === name ? ({ ...v, ...patch } as VariableView) : v));
     return withDependentsCleared(patched, name);
   }
 
-  function updateVar(name: string, patch: Partial<DashboardVariable>) {
+  function updateVar(name: string, patch: VariablePatch) {
     commit({ ...state, variables: patchedVariables(state.variables, name, patch) });
   }
 

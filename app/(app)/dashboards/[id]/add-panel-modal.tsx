@@ -16,7 +16,7 @@ import type {
   QueryResult,
   QuerySpec,
   QueryTarget,
-  SqlDialect,
+  SQLDialect,
 } from "@/lib/types";
 import { resolveQueryTarget } from "@/lib/query-target";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -197,7 +197,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const [settings, setSettings] = useState<AiSettingsValue>();
   const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns), [draft.sqlConns]);
 
-  const dialectFor = (conns: string[]): SqlDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
+  const dialectFor = (conns: string[]): SQLDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
 
   const generate = async () => {
     if (scope.length === 0) return;

@@ -7,7 +7,7 @@ import { Semaphore } from "@/lib/federation/semaphore";
 import { TimeoutError, timeout } from "@/lib/promise";
 import { errorMessage } from "@/lib/errors";
 import { logAiError } from "@/lib/logger";
-import { matchRatio, mongoProbePipeline, probeSql, readSample } from "./relationship-probe";
+import { matchRatio, mongoProbePipeline, probeSQL, readSample } from "./relationship-probe";
 
 export interface VerifyOptions {
   sampleRows: number;
@@ -98,7 +98,7 @@ export class RelationshipBatchCheck implements Disposable {
       return readSample(row);
     }
 
-    const { sql } = probeSql(getDialect(this.conn.engine), this.conn.name, finding, sampleRows);
+    const { sql } = probeSQL(getDialect(this.conn.engine), this.conn.name, finding, sampleRows);
     const client = this.idle.pop() ?? (await getClient(this.conn, "read", timezone, { signal }));
     try {
       const res = await client.query(sql, undefined, { signal });

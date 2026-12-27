@@ -2,16 +2,15 @@ import { z } from "zod";
 import { abort, createParams, handler } from "@/lib/handler";
 import { logAudit } from "@/lib/metadata/audit";
 import { getDashboard, getDashboardVersion, restoreDashboardVersion } from "@/lib/metadata/dashboard";
-import { assertCanReadPanels, assertCanReadVariableConnections, assertDashboardEditAccess } from "@/lib/auth/session";
+import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 
 const getRouteParams = createParams({ dashboard: z.string(), versionId: z.coerce.number().int() });
 
 export const POST = handler(getRouteParams, async function POST(_req, { dashboard, versionId }) {
-  const user = await permission();
+  const user = await permission.dashboard(dashboard, "edit");
   const d = await getDashboard(dashboard);
   abort.assert(d, "Dashboard not found");
-  await assertDashboardEditAccess(user, d);
   const version = await getDashboardVersion(dashboard, versionId);
   abort.assert(version, "Version not found");
   if (version.snapshot.panels.some((p) => !Array.isArray(p.connections))) {

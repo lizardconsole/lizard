@@ -7,7 +7,7 @@ import { formatDialect, postgresql, mysql, duckdb } from "sql-formatter";
 import { WandSparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { codeEditorExtensions, highlightSql, type CodeEditorOptions, type CodeLanguage } from "@/lib/code-editor";
+import { codeEditorExtensions, highlightSQL, type CodeEditorOptions, type CodeLanguage } from "@/lib/code-editor";
 
 const SQL_FORMATTER_DIALECTS = { postgres: postgresql, mysql, duckdb } as const;
 
@@ -142,13 +142,13 @@ function CodeEditor({
   );
 }
 
-export type SqlEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & {
+export type SQLEditorProps = Omit<CodeEditorProps, "language" | "onChange"> & {
   onChange(sql: string): void;
   containerClassName?: string | undefined;
   style?: React.CSSProperties | undefined;
 };
 
-export function SqlEditor({ value, onChange, containerClassName, style, ...rest }: SqlEditorProps) {
+export function SQLEditor({ value, onChange, containerClassName, style, ...rest }: SQLEditorProps) {
   const trimmed = value.trim();
 
   const format = () => {
@@ -180,7 +180,7 @@ export function SqlCode({ sql, className, singleLine }: SqlCodeProps) {
   return (
     <pre
       className={cn("code-highlight code", singleLine ? "truncate" : "whitespace-pre-wrap", className)}
-      dangerouslySetInnerHTML={{ __html: highlightSql(sql) }}
+      dangerouslySetInnerHTML={{ __html: highlightSQL(sql) }}
     />
   );
 }

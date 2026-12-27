@@ -6,13 +6,13 @@ import { getDashboardVariables } from "@/lib/metadata/dashboard";
 import { permission } from "@/lib/auth/permission";
 import {
   type AutocompleteVariable,
-  autocompleteSuggestSql,
+  autocompleteSuggestSQL,
   defaultDatetimeVariable,
   DEFAULT_AUTOCOMPLETE_LIMIT,
-  optionLookupSql,
+  optionLookupSQL,
   optionParents,
   optionsFromResult,
-  valueLookupSql,
+  valueLookupSQL,
   withVariableValues,
 } from "@/lib/dashboard-variables";
 import { variableValuesSchema } from "@/lib/schemas/dashboard";
@@ -33,12 +33,12 @@ interface SelectedValueLookup {
 }
 
 async function selectedValueSql({ request, variable, value, parents, actor, signal }: SelectedValueLookup): Promise<string> {
-  const lookup = valueLookupSql(variable.sql, value, variable.dialect, parents);
+  const lookup = valueLookupSQL(variable.sql, value, variable.dialect, parents);
   if (lookup) return lookup;
   if (variable.dialect === "mongo") return request.sql;
-  const sql = autocompleteSuggestSql(variable.sql, "", variable.dialect, parents);
+  const sql = autocompleteSuggestSQL(variable.sql, "", variable.dialect, parents);
   const column = variable.valueField ?? (await runGuardedQuery({ ...request, sql, maxRows: 1 }, { actor, signal })).columns[0]?.name;
-  return column ? optionLookupSql(sql, column, value, variable.dialect) : sql;
+  return column ? optionLookupSQL(sql, column, value, variable.dialect) : sql;
 }
 
 interface AutocompleteRun {
@@ -55,7 +55,7 @@ async function autocompleteOptions({ variable, q, value, definitions, actor, sig
   const request: QueryRequest = {
     target: variable.target,
     connections: variable.connections,
-    sql: autocompleteSuggestSql(variable.sql, value ?? q, variable.dialect, parents),
+    sql: autocompleteSuggestSQL(variable.sql, value ?? q, variable.dialect, parents),
     dialect: variable.dialect,
     maxRows: variable.limit ?? DEFAULT_AUTOCOMPLETE_LIMIT,
     cacheSeconds: DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS,

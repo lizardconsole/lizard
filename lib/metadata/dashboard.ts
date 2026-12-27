@@ -1,6 +1,6 @@
 import type { Expression, ExpressionBuilder, Selectable, SqlBool } from "kysely";
 import type { User } from "@/lib/auth/store";
-import { dashboardPermissionChecker, type DashboardPermissions } from "@/lib/auth/session";
+import { permission } from "@/lib/auth/permission";
 import type { DashboardPatch } from "@/lib/schemas/dashboard";
 import {
   DASHBOARD_AUDIENCE_PRIVATE,
@@ -13,6 +13,7 @@ import {
   type DashboardVariable,
   type DashboardOwner,
   type DashboardSummary,
+  type DashboardUserState,
   type DashboardTeamOption,
   type Panel,
   type PanelWithSpec,
@@ -155,21 +156,18 @@ function rowToDashboardVersion(r: Selectable<DashboardVersionsTable>): Dashboard
   };
 }
 
-function toDashboardSummary(d: Dashboard, pinned: boolean, { canEdit, canManage }: DashboardPermissions): DashboardSummary {
+function toDashboardSummary(d: Dashboard, state: DashboardUserState): DashboardSummary {
   return {
     id: d.id,
     name: d.name,
     refreshSeconds: d.refreshSeconds,
     createdAt: d.createdAt,
-    ownerId: d.ownerId,
     options: d.options,
     shared: d.shared,
     teams: d.teams,
     tags: d.tags,
     panelCount: d.panels.length,
-    pinned,
-    canEdit,
-    canManage,
+    ...state,
   };
 }
 
@@ -445,20 +443,19 @@ export async function listDashboardsFor(
     limit,
     offset,
   });
-  const permissionsFor = await dashboardPermissionChecker(user);
+  const permissionsFor = await permission.dashboard.checker(user);
   const ownerIds = [...new Set(page.rows.map((d) => d.ownerId).filter(Boolean))];
   const owners =
     ownerIds.length === 0 ? [] : await db().selectFrom("users").select(["id", "name", "email"]).where("id", "in", ownerIds).execute();
   const ownerById = new Map(owners.map((o) => [o.id, o]));
   return {
-    rows: page.rows.map((d) => {
-      const owner = ownerById.get(d.ownerId);
-      return {
-        ...toDashboardSummary(d, pinned.has(d.id), permissionsFor(d)),
-        ownerName: owner?.name ?? null,
-        ownerEmail: owner?.email ?? null,
-      };
-    }),
+    rows: page.rows.map((d) =>
+      toDashboardSummary(d, {
+        owner: ownerById.get(d.ownerId) ?? null,
+        permissions: permissionsFor(d),
+        pinned: pinned.has(d.id),
+      }),
+    ),
     total: page.total,
   };
 }
@@ -486,9 +483,9 @@ export async function getDashboardVariables(id: string): Promise<DashboardVariab
   };
 }
 
-export async function getDashboardOwner(id: string): Promise<string | null> {
-  const row = await db().selectFrom("dashboards").select("owner_id").where("id", "=", id).executeTakeFirst();
-  return row?.owner_id ?? null;
+export async function getPanel(dashboardId: string, id: string): Promise<Panel | null> {
+  const row = await db().selectFrom("panels").selectAll().where("id", "=", id).where("dashboard_id", "=", dashboardId).executeTakeFirst();
+  return row ? rowToPanel(row) : null;
 }
 
 export function listDashboardTags(): Promise<string[]> {

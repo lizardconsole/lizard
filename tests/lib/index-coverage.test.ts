@@ -3,7 +3,7 @@ import type { IndexInfo, IndexSuggestion, SchemaTable } from "@/lib/types";
 import {
   buildIndexScript,
   createIndexSql,
-  dropInvalidIndexSql,
+  dropInvalidIndexSQL,
   existingCoveringIndex,
   foldRedundantCandidates,
   indexName,
@@ -115,10 +115,10 @@ describe("foldRedundantCandidates", () => {
 
 describe("dropInvalidIndexSql", () => {
   it("drops a schema-qualified index, concurrently when requested", () => {
-    expect(dropInvalidIndexSql("public", "idx_orders_customer_id", { concurrent: true })).toBe(
+    expect(dropInvalidIndexSQL("public", "idx_orders_customer_id", { concurrent: true })).toBe(
       'DROP INDEX CONCURRENTLY IF EXISTS "public"."idx_orders_customer_id";',
     );
-    expect(dropInvalidIndexSql("public", "idx_orders_customer_id", { concurrent: false })).toBe(
+    expect(dropInvalidIndexSQL("public", "idx_orders_customer_id", { concurrent: false })).toBe(
       'DROP INDEX IF EXISTS "public"."idx_orders_customer_id";',
     );
   });
@@ -137,7 +137,7 @@ describe("createIndexSql", () => {
     expect(createIndexSql("postgres", null, "orders", ["status"], "idx_orders_status")).toBe(
       'CREATE INDEX CONCURRENTLY IF NOT EXISTS "idx_orders_status" ON "public"."orders" ("status");',
     );
-    expect(dropInvalidIndexSql(null, "idx_orders_status", { concurrent: false })).toBe(
+    expect(dropInvalidIndexSQL(null, "idx_orders_status", { concurrent: false })).toBe(
       'DROP INDEX IF EXISTS "public"."idx_orders_status";',
     );
   });

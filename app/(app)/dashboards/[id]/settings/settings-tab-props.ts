@@ -1,4 +1,4 @@
-import type { Dashboard, DashboardOptions, DashboardVariable } from "@/lib/types";
+import type { DashboardOptions, DashboardVariable, EditableDashboard } from "@/lib/types";
 
 export interface DashboardPatch {
   name?: string;
@@ -12,6 +12,6 @@ export interface DashboardPatch {
 }
 
 export interface SettingsTabProps {
-  dash: Dashboard;
+  dash: EditableDashboard;
   patch(fields: DashboardPatch): Promise<void>;
 }

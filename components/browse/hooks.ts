@@ -699,7 +699,7 @@ function buildCompletionSchema(connections: string[], details: (CatalogResponse 
   return { schema: namespace, tables };
 }
 
-export function useSqlCompletionSchema(connections: string[]): SqlCompletionSchema {
+export function useSQLCompletionSchema(connections: string[]): SqlCompletionSchema {
   const scoped = connections.slice(0, Math.max(1, config.SQL_COMPLETION_MAX_CONNECTIONS));
   const results = useQueries({
     queries: scoped.map((connection) => ({

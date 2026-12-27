@@ -1,4 +1,4 @@
-import type { QueryDialect, QueryTarget } from "./query";
+import type { QueryDialect, QueryResult, QueryTarget } from "./query";
 import type { TimeRange } from "@/lib/date";
 import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 
@@ -220,14 +220,63 @@ export interface Dashboard {
   shared: boolean;
   teams: string[];
   tags: string[];
-  pinned?: boolean;
-  canEdit?: boolean;
-  canManage?: boolean;
-  versionId?: number | null;
-  lockedPanelIds?: string[];
-  ownerName?: string | null;
-  ownerEmail?: string | null;
 }
+
+export type DashboardPermission = "edit" | "manage";
+
+export interface DashboardOwner {
+  id: string;
+  name: string | null;
+  email: string;
+}
+
+export interface DashboardUserState {
+  owner: DashboardOwner | null;
+  permissions: DashboardPermission[];
+  pinned: boolean;
+}
+
+export type PanelSpecView = Pick<BlockSpec, "view" | "linkTo">;
+
+export interface PanelView extends PanelLayoutItem {
+  title: string;
+  spec: PanelSpecView;
+  dependsOn: string[];
+}
+
+export interface PanelResult extends QueryResult {
+  connections: string[];
+}
+
+interface OptionListView extends VariableBase {
+  options?: VariableOption[];
+  dependsOn: string[];
+}
+
+export type VariableView =
+  | Exclude<DashboardVariable, { type: "select" | "multiselect" | "autocomplete" }>
+  | (OptionListView & { type: "select"; value: string })
+  | (OptionListView & { type: "multiselect"; values: string[] })
+  | (VariableBase & { type: "autocomplete"; value: string; dependsOn: string[] });
+
+export type VariableState = DashboardVariable | VariableView;
+
+export interface DashboardView extends Omit<Dashboard, "panels" | "variables" | "ownerId">, DashboardUserState {
+  panels: PanelView[];
+  variables: VariableView[];
+  lockedPanelIds: string[];
+}
+
+export interface DashboardDefinition {
+  panels: Panel[];
+  variables: DashboardVariable[];
+  options: DashboardOptions;
+  versionId: number | null;
+}
+
+export type WithPermissionSet<T extends DashboardUserState> = Omit<T, "permissions"> & { permissions: ReadonlySet<DashboardPermission> };
+
+export type EditableDashboard = Omit<WithPermissionSet<DashboardView>, "panels" | "variables"> & DashboardDefinition;
 
 export type DashboardVisibility = "private" | "team" | "public";
 
@@ -236,14 +285,8 @@ export function dashboardVisibility(dashboard: Pick<Dashboard, "shared" | "teams
   return dashboard.teams.length > 0 ? "team" : "private";
 }
 
-export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables"> {
+export interface DashboardSummary extends Omit<Dashboard, "panels" | "variables" | "ownerId">, DashboardUserState {
   panelCount: number;
-}
-
-export interface DashboardOwner {
-  id: string;
-  name: string | null;
-  email: string;
 }
 
 export const DASHBOARD_AUDIENCE_PUBLIC = "public";

@@ -6,6 +6,7 @@ import { getConnection } from "@/lib/metadata/store";
 import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
 import { db } from "@/lib/metadata";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
+import type { Dashboard, DashboardPermission } from "@/lib/types";
 
 const ROLE_RANK: Record<TeamRole, number> = { reader: 0, editor: 1, manager: 2 };
 
@@ -16,6 +17,10 @@ export function hasTeamRole(actual: TeamRole | null, required: TeamRole): boolea
 export type DashboardAccess = "view" | "edit" | "manage";
 
 const DASHBOARD_ACCESS_ROLE: Record<DashboardAccess, TeamRole> = { view: "reader", edit: "editor", manage: "manager" };
+
+const FULL_DASHBOARD_PERMISSIONS: DashboardPermission[] = ["edit", "manage"];
+
+export type DashboardPermissionChecker = (dashboard: Pick<Dashboard, "ownerId" | "teams">) => DashboardPermission[];
 
 export async function permission(): Promise<User> {
   const user = await currentUser();
@@ -156,6 +161,19 @@ export namespace permission {
       .execute();
     if (!roles.some((r) => hasTeamRole(r.role, DASHBOARD_ACCESS_ROLE[access]))) throw denied;
     return user;
+  }
+
+  export namespace dashboard {
+    export async function checker(user: User): Promise<DashboardPermissionChecker> {
+      if (user.isAdmin) return () => FULL_DASHBOARD_PERMISSIONS;
+      const roles = await listTeamRolesForUser(user.id);
+      const editable = new Set(roles.filter((t) => hasTeamRole(t.role, "editor")).map((t) => t.id));
+      const managed = new Set(roles.filter((t) => hasTeamRole(t.role, "manager")).map((t) => t.id));
+      return ({ ownerId, teams }) => {
+        if (ownerId === user.id || teams.some((id) => managed.has(id))) return FULL_DASHBOARD_PERMISSIONS;
+        return teams.some((id) => editable.has(id)) ? ["edit"] : [];
+      };
+    }
   }
 
   export async function manage(idOrName: string): Promise<User> {
