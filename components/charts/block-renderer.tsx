@@ -79,13 +79,7 @@ export const BlockRenderer = memo(function BlockRenderer({
     }
     case "kanban":
       return (
-        <KanbanResultView
-          result={result}
-          height={height}
-          groupBy={spec.view.groupBy}
-          titleField={spec.view.titleField}
-          {...rowClick}
-        />
+        <KanbanResultView result={result} height={height} groupBy={spec.view.groupBy} titleField={spec.view.titleField} {...rowClick} />
       );
     case "gallery":
       return (
