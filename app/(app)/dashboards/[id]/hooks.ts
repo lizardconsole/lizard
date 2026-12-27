@@ -99,4 +99,3 @@ export function useDashboardVariables(dash: Dashboard | undefined): DashboardVar
 
   return { ...state, updateVar, updateDatetime };
 }
-

@@ -948,7 +948,11 @@ function RecordView() {
 
           {pkValue != null &&
             relations.hasMany.map((h) => (
-              <LazyMount key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`} placeholder={RELATED_CARD_PLACEHOLDER} className="min-w-0">
+              <LazyMount
+                key={`${h.connection}.${h.schema}.${h.table}.${h.fkColumn}`}
+                placeholder={RELATED_CARD_PLACEHOLDER}
+                className="min-w-0"
+              >
                 <HasManyCard source={h} fkColumn={h.fkColumn} value={pkValue} />
               </LazyMount>
             ))}

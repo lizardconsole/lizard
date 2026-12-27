@@ -164,7 +164,10 @@ export function loadSavedPanel({ dashboardId, panelId, variables }: SavedPanelRu
   );
 }
 
-export function loadVariableOptions({ dashboardId, name, parents }: VariableOptionsRun, options: LoadQueryOptions): Promise<VariableOption[]> {
+export function loadVariableOptions(
+  { dashboardId, name, parents }: VariableOptionsRun,
+  options: LoadQueryOptions,
+): Promise<VariableOption[]> {
   const values = variableValues(parents);
   return enqueue(
     {

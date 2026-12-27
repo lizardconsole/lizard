@@ -349,7 +349,10 @@ function hasSelection(variable: SelectVariable | MultiselectVariable): boolean {
   return variable.value !== "";
 }
 
-async function loadQueryOptions({ source, variable, parents, dashboardId }: QueryOptionsRun, signal: AbortSignal): Promise<VariableOption[]> {
+async function loadQueryOptions(
+  { source, variable, parents, dashboardId }: QueryOptionsRun,
+  signal: AbortSignal,
+): Promise<VariableOption[]> {
   if (dashboardId && hasSelection(variable)) return loadVariableOptions({ dashboardId, name: variable.name, parents }, { signal });
   if (dashboardId) return fetchVariableOptions({ dashboardId, name: variable.name, parents }, signal);
   const result = await request.post<QueryResult>(
