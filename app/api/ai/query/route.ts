@@ -9,19 +9,28 @@ import {
   LLM_DEFAULT_TEMPERATURE,
   LLM_QUERY_HISTORY_MESSAGES,
 } from "@/config";
-import type { AiQueryEvent, PlanQueryResult } from "@/lib/types";
-import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
+import type { AiQueryEvent, PlanQueryResult, QueryResult } from "@/lib/types";
+import { aiQueryPlanSchema } from "@/lib/schemas/ai-plan";
 import { runGuardedQuery } from "@/lib/execute";
 import { permission } from "@/lib/auth/permission";
+import { connectionNamesById } from "@/lib/metadata/dashboard";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
 import { requestTimezone, todayInZone } from "@/lib/timezone";
 import { capped } from "@/lib/utils";
+import { isDatabaseUnavailable } from "../dashboard/verification";
 import { todayQuestion } from "../prompts";
 
-const MESSAGES_PER_CONVERSATION_LIMIT = 50;
+const historyTurnSchema = z.object({
+  question: z.string(),
+  plan: aiQueryPlanSchema,
+  error: z.string().optional(),
+});
+
+type HistoryTurn = z.infer<typeof historyTurnSchema>;
 
 const bodySchema = z
   .object({
@@ -34,7 +43,7 @@ const bodySchema = z
     schemas: z.array(z.string()).optional(),
     maxExplorationSteps: z.number().int().min(4).max(LLM_MAX_EXPLORATION_STEPS_CEILING).default(LLM_MAX_EXPLORATION_STEPS),
     temperature: z.number().min(0).max(1).default(LLM_DEFAULT_TEMPERATURE),
-    conversation: z.array(z.unknown()).optional(),
+    history: z.array(historyTurnSchema).default([]),
   })
   .refine((b) => !b.schemas?.length || b.connections.length === 1, {
     message: "schemas requires a single connection",
@@ -43,10 +52,34 @@ const bodySchema = z
 
 export const maxDuration = 120;
 
-function summarizePlan(plan: AiQueryPlan): string {
-  const scope = plan.target === "federated" ? `federated: ${plan.connections.join(", ")}` : `${plan.connections[0]} (${plan.dialect})`;
+function summarizeTurn({ plan, error }: HistoryTurn, nameById: Map<string, string>): string {
+  const names = plan.connections.map((id) => nameById.get(id) ?? id);
+  const scope = plan.target === "federated" ? `federated: ${names.join(", ")}` : `${names[0]} (${plan.dialect})`;
   const [label, fence] = plan.dialect === "mongo" ? ["MongoDB", "js"] : ["SQL", "sql"];
-  return `${plan.explanation}\n\n${label} (${scope}):\n\`\`\`${fence}\n${plan.sql}\n\`\`\``;
+  const summary = `${plan.explanation}\n\n${label} (${scope}):\n\`\`\`${fence}\n${plan.sql}\n\`\`\``;
+  return error ? `${summary}\n\nThis query failed: ${error}` : summary;
+}
+
+async function historyMessages(history: HistoryTurn[]): Promise<ModelMessage[]> {
+  const nameById = await connectionNamesById(history.flatMap((t) => t.plan.connections));
+  const messages = history.flatMap((turn): ModelMessage[] => [
+    { role: "user", content: turn.question },
+    { role: "assistant", content: summarizeTurn(turn, nameById) },
+  ]);
+  return capped(messages, LLM_QUERY_HISTORY_MESSAGES, { fromEnd: true });
+}
+
+interface PlanResultOptions {
+  actor: string;
+  signal: AbortSignal;
+}
+
+async function planResult({ plan, execution }: PlanQueryResult, options: PlanResultOptions): Promise<QueryResult> {
+  await permission.connections(plan.connections);
+  if (execution?.failure !== undefined) throw execution.failure;
+  if (execution?.result) return execution.result;
+  const { target, connections, sql, dialect } = plan;
+  return runGuardedQuery({ target, connections, sql, dialect }, options);
 }
 
 async function* runQuery(
@@ -54,18 +87,17 @@ async function* runQuery(
   actorId: string,
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
-  const priorConversation: ModelMessage[] = (body.conversation as ModelMessage[] | undefined) ?? [];
-  const cappedPrior = capped(priorConversation, LLM_QUERY_HISTORY_MESSAGES, { fromEnd: true });
   const today = todayInZone(await requestTimezone());
 
-  let initialMessages: ModelMessage[] | undefined = body.conversation
-    ? [...cappedPrior, { role: "user" as const, content: todayQuestion(today, body.question) }]
-    : undefined;
+  let initialMessages: ModelMessage[] | undefined;
+  if (body.history.length > 0) {
+    initialMessages = [...(await historyMessages(body.history)), { role: "user", content: todayQuestion(today, body.question) }];
+  }
   let attempts = 0;
 
   while (attempts <= LLM_MAX_QUERY_RETRIES) {
     if (signal.aborted) return;
-    const { plan, responseMessages, finalToolCallId }: PlanQueryResult = yield* planQuery(body.question, body.connections, {
+    const planned: PlanQueryResult = yield* planQuery(body.question, body.connections, {
       autoDetectRelations: body.autoDetectRelations,
       signal,
       actor: actorId,
@@ -77,29 +109,14 @@ async function* runQuery(
 
     yield { type: "phase", phase: "executing" };
     try {
-      await permission.connections(plan.connections);
-      const { target, connections, sql, dialect } = plan;
-      const result = await runGuardedQuery({ target, connections, sql, dialect }, { actor: actorId, signal });
-      yield {
-        type: "conversation",
-        messages: capped(
-          [
-            ...priorConversation,
-            { role: "user" as const, content: body.question },
-            { role: "assistant" as const, content: summarizePlan(plan) },
-          ],
-          MESSAGES_PER_CONVERSATION_LIMIT,
-          { fromEnd: true },
-        ),
-      };
-      yield { type: "result", result };
+      yield { type: "result", result: await planResult(planned, { actor: actorId, signal }) };
       return;
     } catch (e) {
       logAiError(e);
       attempts++;
-      const errorMsg = e instanceof Error ? e.message : String(e);
+      const errorMsg = errorMessage(e);
 
-      if (attempts > LLM_MAX_QUERY_RETRIES) {
+      if (attempts > LLM_MAX_QUERY_RETRIES || isDatabaseUnavailable(e)) {
         yield { type: "error", message: errorMsg };
         return;
       }
@@ -114,13 +131,13 @@ async function* runQuery(
       const baseMessages: ModelMessage[] = initialMessages ?? [{ role: "user" as const, content: body.question }];
       initialMessages = [
         ...baseMessages,
-        ...responseMessages,
+        ...planned.responseMessages,
         {
           role: "tool" as const,
           content: [
             {
               type: "tool-result" as const,
-              toolCallId: finalToolCallId,
+              toolCallId: planned.finalToolCallId,
               toolName: "submit_plan",
               output: {
                 type: "json",

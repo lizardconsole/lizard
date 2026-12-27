@@ -121,7 +121,7 @@ export function ConnectionHeader({ connection }: ConnectionHeaderProps) {
           <Button variant="secondary" size="sm" nativeButton={false} render={<Link href={`/browse/${connection.name}`} />}>
             <ArrowUpRight /> Browse data
           </Button>
-          {config.features.ai && !isFile && (
+          {config.features.ai && (
             <Button
               variant="secondary"
               size="sm"

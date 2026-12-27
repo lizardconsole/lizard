@@ -1,10 +1,10 @@
 import { tool } from "ai";
 import { z } from "zod";
 import { Searcher } from "fast-fuzzy";
-import type { Catalog, ColumnOverride, ConnectionCatalog, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
+import type { Catalog, ConnectionCatalog, SchemaTable, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { scopedTables, connectionNameResolver, type FoundTable } from "../catalog-text";
-import { getConnection, listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
+import { getConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionToDBML, schema2prompt, estimateDBMLChars, virtualFkRefs, isMultiConnectionDBML } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
@@ -17,7 +17,6 @@ import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
 
 const SEARCH_MIN_SCORE = 0.65;
 const RELATION_CONTEXT_NOTE = "included for relation context — not a search match";
-const KEY_SEPARATOR = "\u0000";
 
 interface TableEntry {
   key: string;
@@ -39,34 +38,10 @@ interface ConnectionGroup {
   tables: SchemaTable[];
   seen: Set<string>;
   notes: Map<string, string>;
-  columnNotes: Map<string, string>;
-}
-
-interface Metadata {
-  tableOverrides: Map<string, TableOverride[]>;
-  columnOverrides: Map<string, ColumnOverride[]>;
-  resolveConnectionName: (id: string) => string;
-}
-
-async function loadMetadata(catalog: Catalog, connectionIds: string[]): Promise<Metadata> {
-  const ids = [...new Set(connectionIds)];
-  const [tableOverrides, columnOverrides, resolveConnectionName] = await Promise.all([
-    Promise.all(ids.map(async (id) => [id, await listTableOverridesForConnection(id)] as const)),
-    Promise.all(ids.map(async (id) => [id, await listColumnOverridesForConnection(id)] as const)),
-    connectionNameResolver(catalog),
-  ]);
-  return { tableOverrides: new Map(tableOverrides), columnOverrides: new Map(columnOverrides), resolveConnectionName };
-}
-
-function tableOverrideFor(meta: Metadata, connectionId: string, schema: string | null, table: string): TableOverride | undefined {
-  return meta.tableOverrides.get(connectionId)?.find((o) => o.schema === schema && o.table === table);
-}
-
-function columnOverridesFor(meta: Metadata, connectionId: string, schema: string | null, table: string): ColumnOverride[] {
-  return (meta.columnOverrides.get(connectionId) ?? []).filter((o) => o.schema === schema && o.table === table);
 }
 
 interface BuildDBMLResultOptions {
+  resolveConnectionName(id: string): string;
   matchedKeys: string[];
   matchedColumnsByTable: Map<string, Set<string>>;
   bestScore: Map<string, number>;
@@ -76,15 +51,14 @@ interface BuildDBMLResultOptions {
 
 function buildDBMLResult(
   catalog: Catalog,
-  meta: Metadata,
-  { matchedKeys, matchedColumnsByTable, bestScore, tableByKey, charBudget }: BuildDBMLResultOptions,
+  { resolveConnectionName, matchedKeys, matchedColumnsByTable, bestScore, tableByKey, charBudget }: BuildDBMLResultOptions,
 ): string | null {
   const groups = new Map<string, ConnectionGroup>();
 
   const groupFor = (conn: ConnectionCatalog): ConnectionGroup => {
     const existing = groups.get(conn.connectionName);
     if (existing) return existing;
-    const created: ConnectionGroup = { conn, tables: [], seen: new Set(), notes: new Map(), columnNotes: new Map() };
+    const created: ConnectionGroup = { conn, tables: [], seen: new Set(), notes: new Map() };
     groups.set(conn.connectionName, created);
     return created;
   };
@@ -95,13 +69,7 @@ function buildDBMLResult(
     if (group.seen.has(key)) return;
     group.seen.add(key);
     group.tables.push(table);
-
-    const tableLabel = tableOverrideFor(meta, conn.connectionId, table.schema, table.name)?.label;
-    group.notes.set(key, tableLabel ? `${note} — label: "${tableLabel}"` : note);
-
-    for (const override of columnOverridesFor(meta, conn.connectionId, table.schema, table.name)) {
-      if (override.label) group.columnNotes.set(`${key}.${override.column}`, `label: "${override.label}"`);
-    }
+    group.notes.set(key, note);
   };
 
   for (const key of matchedKeys) {
@@ -128,7 +96,6 @@ function buildDBMLResult(
 
   const connectionsById = new Map(catalog.connections.map((c) => [c.connectionId, c]));
   const loaded = new Set(catalog.connections.map((c) => c.connectionName));
-  const { resolveConnectionName } = meta;
   const touched = new Map<string, VirtualFk>();
 
   function relate(vfk: VirtualFk, otherConn: ConnectionCatalog | undefined, other: SchemaTable | undefined): void {
@@ -165,9 +132,7 @@ function buildDBMLResult(
   }
 
   const text = [
-    ...[...groups.values()].map((group) =>
-      connectionToDBML(group.conn, { tables: group.tables, tableNotes: group.notes, columnNotes: group.columnNotes, qualified }),
-    ),
+    ...[...groups.values()].map((group) => connectionToDBML(group.conn, { tables: group.tables, tableNotes: group.notes, qualified })),
     ...(refs ? [refs] : []),
   ].join("\n\n");
   return schema2prompt(text).length > charBudget ? null : text;
@@ -187,28 +152,11 @@ export async function searchTableOrColumn(
   const tableByKey = new Map(
     tables.map((found) => [qualifiedName(found.conn.connectionName, found.table.schema, found.table.name), found]),
   );
-  const meta = await loadMetadata(
-    catalog,
-    catalog.connections.map((c) => c.connectionId),
-  );
-
-  const tagsByConnection = new Map<string, Map<string, string[]>>();
-  const tableTagsFor = (conn: ConnectionCatalog, schema: string | null, table: string): string[] => {
-    let byTable = tagsByConnection.get(conn.connectionId);
-    if (!byTable) {
-      byTable = new Map(
-        (meta.tableOverrides.get(conn.connectionId) ?? [])
-          .filter((o) => o.tags.length > 0)
-          .map((o) => [`${o.schema ?? ""}${KEY_SEPARATOR}${o.table}`, o.tags]),
-      );
-      tagsByConnection.set(conn.connectionId, byTable);
-    }
-    return byTable.get(`${schema ?? ""}${KEY_SEPARATOR}${table}`) ?? [];
-  };
+  const resolveConnectionName = await connectionNameResolver(catalog);
 
   const tableEntries: TableEntry[] = tables.map(({ conn, table: t }) => ({
     key: qualifiedName(conn.connectionName, t.schema, t.name),
-    label: [t.name, t.comment ?? "", ...tableTagsFor(conn, t.schema, t.name)].join(" ").trim(),
+    label: `${t.name} ${t.comment ?? ""}`.trim(),
   }));
   const columnEntries: ColumnEntry[] = tables.flatMap(({ conn, table: t }) =>
     t.columns.map((c) => ({ key: qualifiedName(conn.connectionName, t.schema, t.name), name: c.name })),
@@ -252,7 +200,8 @@ export async function searchTableOrColumn(
   const matchedKeys = [...matchedColumnsByTable.keys()].sort((a, b) => bestScore.get(b)! - bestScore.get(a)!);
 
   for (let shown = matchedKeys.length; shown >= 1; shown = Math.floor(shown / 2)) {
-    const dbml = buildDBMLResult(catalog, meta, {
+    const dbml = buildDBMLResult(catalog, {
+      resolveConnectionName,
       matchedKeys: matchedKeys.slice(0, shown),
       matchedColumnsByTable,
       bestScore,

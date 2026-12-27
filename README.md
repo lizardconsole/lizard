@@ -84,6 +84,8 @@ It settles the plan by calling a terminal `submit_plan` tool, which is validated
 
 By default, the AI only joins tables with a real foreign key or a declared virtual relationship (see below) — it won't guess a join from matching column names. If your schema doesn't have FK constraints declared, an opt-in **"Guess relations without a declared FK"** switch (remembered per connection) lets it infer a join from naming convention (`user_id` → `users`'s primary key) — but only within a single connection; a cross-database join always requires a declared virtual relationship, since there's no way to verify a guessed one across separate databases.
 
+The **AI doctor** on a connection's settings page prepares a database for the AI in three separate steps: **Name tables** (labels and tags), **Describe** (what each table holds and what its unclear columns mean) and **Find relationships** (joins the schema never declared). You review every proposal, and nothing is saved until you apply it. The AI reads the saved descriptions with the schema, and you can edit them in a table's settings and column settings.
+
 ## Security model
 
 The AI can _generate_ SQL but can never act outside the sandbox:

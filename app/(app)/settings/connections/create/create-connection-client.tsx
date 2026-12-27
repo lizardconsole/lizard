@@ -7,9 +7,16 @@ import { useRedirect, useRedirectTarget, withSearchParam } from "@/hooks/redirec
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { config } from "@/config/client";
+import { lakeStorageFormat } from "@/lib/storage-formats";
 import { ConnectionPageForm } from "../connection-page-form";
 import { useConnection } from "../../hooks";
 import type { ConnectionRow } from "../../connection-form-state";
+
+function savedConnectionHref({ id, engine, host }: ConnectionRow): string {
+  const isSingleFile = engine === "duckdb" && !lakeStorageFormat(host);
+  if (!config.features.ai || isSingleFile) return "/settings/connections";
+  return `/settings/connections/${id}/doctor`;
+}
 
 export function CreateConnectionClient() {
   const { isAdmin, loading } = useAuth();
@@ -45,9 +52,7 @@ export function CreateConnectionClient() {
       onCancel={() => redirect("/settings/connections")}
       onSaved={(connection) => {
         if (returnsWithCreated) return router.push(withSearchParam(backHref, "created", connection.id));
-        return redirect(
-          config.features.ai && connection.engine !== "duckdb" ? `/settings/connections/${connection.id}/doctor` : "/settings/connections",
-        );
+        return redirect(savedConnectionHref(connection));
       }}
     />
   );

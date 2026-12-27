@@ -11,6 +11,7 @@ import {
   resolveOptions,
   type Widget,
 } from "./heuristics";
+import { chosenKey } from "./overrides";
 
 export function resolveCatalogTable(
   raw: TableInfo,
@@ -56,7 +57,7 @@ export function resolveCatalogTable(
     rowEstimate: table.rowEstimate,
     sizeBytes: table.sizeBytes,
     columns,
-    primaryKey: !hasRealKey && tableOverride?.primaryKey?.length ? tableOverride.primaryKey : effectiveKey(table),
+    primaryKey: hasRealKey ? effectiveKey(table) : chosenKey(table, tableOverride),
     indexedColumns: table.indexedColumns,
     label: tableOverride?.label || null,
     hidden: tableOverride?.hidden ?? false,

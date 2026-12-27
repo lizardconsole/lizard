@@ -43,6 +43,7 @@ export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, sa
         persisted: !!ov,
         name: cm.col.name,
         label: ov?.label ?? "",
+        help: ov?.help ?? "",
         widget: ov?.widget ?? "",
         hidden: ov?.hidden ?? false,
         hiddenInGrid: ov?.hiddenInGrid ?? false,
@@ -118,7 +119,7 @@ export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, sa
         readonly: c.readonly,
         redacted: c.redacted,
         sortOrder: c.order,
-        help: null,
+        help: c.help.trim() || null,
         options: c.customOptions.length ? c.customOptions : null,
         extra: { virtual: c.virtual },
       });
@@ -171,6 +172,7 @@ export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, sa
                       ...draft,
                       id: v7(),
                       persisted: false,
+                      help: "",
                       nativeOptions: null,
                       customOptions: [],
                       virtual: true,
@@ -284,6 +286,12 @@ export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, sa
                           className="w-full"
                         />
                       </div>
+                      <Input
+                        placeholder={nativeCol?.comment ?? "What this column means"}
+                        aria-label={`Description of ${c.name}`}
+                        value={c.help}
+                        onChange={(e) => setCols((s) => s.map((x, j) => (j === i ? { ...x, help: e.target.value } : x)))}
+                      />
                       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-muted-foreground">
                         <label
                           className="flex items-center gap-1"

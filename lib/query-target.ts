@@ -1,5 +1,10 @@
-import type { DBEngine, QueryTarget, SQLDialect } from "@/lib/types";
+import type { DBEngine, QueryRequest, QueryTarget, SQLDialect } from "@/lib/types";
 import { hasSQLDialect, requiresFederation } from "@/lib/types";
+import { NUL } from "@/lib/utils";
+
+export function isSameQuery(a: QueryRequest, b: QueryRequest): boolean {
+  return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
+}
 
 export class DialectError extends Error {
   constructor(message: string) {

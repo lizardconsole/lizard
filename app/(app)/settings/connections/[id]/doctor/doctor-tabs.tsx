@@ -1,6 +1,6 @@
 "use client";
 
-import { ListTree, Loader2, Tags, Waypoints, type LucideIcon } from "lucide-react";
+import { FileText, ListTree, Loader2, Tags, Waypoints, type LucideIcon } from "lucide-react";
 import { DOCTOR_PHASES, type DoctorPhase } from "@/lib/types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
@@ -10,11 +10,13 @@ export const DOCTOR_TABS: [DoctorTab, ...DoctorTab[]] = ["overview", ...DOCTOR_P
 
 const TASK_TITLES: Record<DoctorPhase, string> = {
   labels: "Name tables",
+  descriptions: "Describe",
   relationships: "Find relationships",
 };
 
 const TASK_ICONS: Record<DoctorPhase, LucideIcon> = {
   labels: Tags,
+  descriptions: FileText,
   relationships: Waypoints,
 };
 

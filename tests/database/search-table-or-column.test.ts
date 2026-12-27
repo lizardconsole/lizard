@@ -8,6 +8,11 @@ process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const { searchTableOrColumn } = await import("@/app/api/ai/tools/search-table-or-column");
 const store = await import("@/lib/metadata/store");
+const { withAnnotations } = await import("@/lib/introspect/descriptions");
+
+async function annotated(raw: Catalog): Promise<Catalog> {
+  return { ...raw, connections: await Promise.all(raw.connections.map(withAnnotations)) };
+}
 
 function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
   return {
@@ -219,7 +224,7 @@ describe("searchTableOrColumn", () => {
       extra: { virtual: false },
     });
 
-    const { format, text } = await searchTableOrColumn(catalog, ["revenue"]);
+    const { format, text } = await searchTableOrColumn(await annotated(catalog), ["revenue"]);
     expect(format).toBe("dbml");
     expect(text).toContain('Table "orders"');
     expect(text).toMatch(/Note: '[^']*label: "Customer Orders"/);
@@ -242,7 +247,7 @@ describe("searchTableOrColumn", () => {
       tags: ["finance-critical"],
     });
 
-    const { format, text } = await searchTableOrColumn(catalog, ["finance-critical"]);
+    const { format, text } = await searchTableOrColumn(await annotated(catalog), ["finance-critical"]);
     expect(format).toBe("dbml");
     expect(text).toContain('Table "revenue_reports"');
   });

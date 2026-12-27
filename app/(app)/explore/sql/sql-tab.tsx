@@ -19,7 +19,7 @@ import { useResultRowClick } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
 import { config } from "@/config/client";
-import { NUL } from "@/lib/utils";
+import { isSameQuery } from "@/lib/query-target";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
 import type { BlockSpec, BlockView, ExploreView, KanbanView, QueryLanguage, QueryRequest, QuerySpec, QueryResult } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
@@ -87,10 +87,6 @@ function ExploreResultView({ view, connections, result, onRowClick }: ExploreRes
   const block = <BlockRenderer spec={{ view }} connections={connections} result={result} />;
   if (!FIXED_HEIGHT_VIEWS.has(view.kind)) return block;
   return <div className="h-[65vh] min-h-85">{block}</div>;
-}
-
-function isSameQuery(a: QueryRequest, b: QueryRequest): boolean {
-  return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
 }
 
 export function SqlTab({ savedView }: SqlTabProps) {

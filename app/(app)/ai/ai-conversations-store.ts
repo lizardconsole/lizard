@@ -1,11 +1,9 @@
 "use client";
 
-import type { ModelMessage } from "ai";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import type { TraceStep } from "@/components/ai/agent-trace";
 import { request } from "@/lib/request";
 import { v7 } from "@/lib/uuid";
-import { capped } from "@/lib/utils";
 
 export interface ConversationTurn {
   id: number;
@@ -37,19 +35,13 @@ export interface ConversationFields {
 
 const INDEX_KEY = "ai.conversations";
 const INDEX_LIMIT = 200;
-const MESSAGES_PER_CONVERSATION_LIMIT = 50;
 const WRITE_DEBOUNCE_MS = 400;
 
 function recordKey(id: string): string {
   return `ai.conversations.${id}`;
 }
 
-function messagesKey(id: string): string {
-  return `ai.conversations.${id}.messages`;
-}
-
 const records = new Map<string, ConversationRecord | null>();
-const messages = new Map<string, ModelMessage[] | null>();
 const pendingWrites = new Map<string, ReturnType<typeof setTimeout>>();
 let index: Promise<ConversationSummary[]> | null = null;
 
@@ -88,9 +80,7 @@ async function writeIndex(update: (current: ConversationSummary[]) => Conversati
     const kept = next.slice(0, INDEX_LIMIT);
     for (const dropped of next.slice(INDEX_LIMIT)) {
       records.delete(dropped.id);
-      messages.delete(dropped.id);
       removeEntry(recordKey(dropped.id));
-      removeEntry(messagesKey(dropped.id));
     }
     scheduleWrite(INDEX_KEY, () => kept);
     return kept;
@@ -118,14 +108,6 @@ export async function loadConversation(id: string): Promise<ConversationRecord |
   return records.get(id) ?? null;
 }
 
-export async function loadConversationMessages(id: string): Promise<ModelMessage[] | undefined> {
-  if (!messages.has(id)) {
-    const loaded = await request.cache.get<ModelMessage[]>(messagesKey(id));
-    if (!messages.has(id)) messages.set(id, loaded);
-  }
-  return messages.get(id) ?? undefined;
-}
-
 function saveRecord(record: ConversationRecord): Promise<void> {
   records.set(record.id, record);
   scheduleWrite(recordKey(record.id), () => records.get(record.id));
@@ -144,15 +126,8 @@ export async function touchConversation(id: string): Promise<void> {
   if (record) await saveRecord({ ...record, updatedAt: Date.now() });
 }
 
-export function saveConversationMessages(id: string, history: ModelMessage[]): void {
-  messages.set(id, capped(history, MESSAGES_PER_CONVERSATION_LIMIT, { fromEnd: true }));
-  scheduleWrite(messagesKey(id), () => messages.get(id));
-}
-
 export async function deleteConversation(id: string): Promise<void> {
   records.delete(id);
-  messages.delete(id);
   removeEntry(recordKey(id));
-  removeEntry(messagesKey(id));
   await writeIndex((current) => current.filter((c) => c.id !== id));
 }

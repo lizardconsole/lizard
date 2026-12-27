@@ -48,6 +48,7 @@ export async function* planQuery(
     schemas,
     maxExplorationSteps,
     temperature,
+    keepResult: true,
   });
 
   let step = await gen.next();

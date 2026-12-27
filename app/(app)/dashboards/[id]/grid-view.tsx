@@ -3,7 +3,7 @@
 import { usePermission } from "@/hooks/permission";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import type { CreatedResponse } from "@/lib/types/route";
-import { useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
+import { useId, useState, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { createQuerySchema } from "@/hooks/query-schema";
@@ -123,6 +123,7 @@ export function GridDashboardView({
   const qc = useQueryClient();
   const dashboardsHref = useDashboardsHref();
   const { canEdit } = usePermission();
+  const filterId = useId();
   const canChange = dash.permissions.has("edit");
   const lockedIds = useMemo(() => new Set(dash.lockedPanelIds), [dash.lockedPanelIds]);
   const [adding, setAdding] = useState(false);
@@ -699,10 +700,14 @@ export function GridDashboardView({
         <div className="flex items-center gap-2 mb-5 flex-wrap">
           {variables.map((v) => (
             <ButtonGroup key={v.name} aria-label={v.label || v.name} className="min-w-0 max-w-full">
-              <ButtonGroupText className="shrink-0 rounded-l-full border-input bg-slate-50 pr-2 text-[12px] font-normal whitespace-nowrap text-muted-foreground dark:bg-card">
+              <ButtonGroupText
+                render={<label htmlFor={`${filterId}-${v.name}`} />}
+                className="shrink-0 rounded-l-full border-input bg-slate-50 pr-2 text-[12px] font-normal whitespace-nowrap text-muted-foreground dark:bg-card"
+              >
                 {v.label || v.name}
               </ButtonGroupText>
               <VariableValueControl
+                id={`${filterId}-${v.name}`}
                 variable={v}
                 variables={[...variables, datetime]}
                 dashboardId={dash.id}

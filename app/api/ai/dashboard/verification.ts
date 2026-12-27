@@ -1,3 +1,4 @@
+import { errorMessage } from "@/lib/errors";
 import { TimeoutError } from "@/lib/promise";
 import { QueryCancelledError } from "@/app/api/database/pool/pools-helper";
 
@@ -23,12 +24,26 @@ export function isTimeout(e: unknown): boolean {
   return e instanceof Error && TIMEOUT_TEXT.test(e.message);
 }
 
+/**
+ * Matches driver messages for a database that can't be reached or signed in to, which no rewritten query can fix:
+ * Node socket codes (`ECONNREFUSED`, `ENOTFOUND`, …), "connection refused", "unable to connect", failed logins.
+ */
+function isConnectionFailure(message: string): boolean {
+  return /\b(ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EHOSTUNREACH|ENETUNREACH|connection refused|connection terminated|(could not|unable to|failed to) connect|(password )?authentication failed|access denied for user)\b/i.test(
+    message,
+  );
+}
+
+export function isDatabaseUnavailable(e: unknown): boolean {
+  return isTimeout(e) || isConnectionFailure(errorMessage(e));
+}
+
 export function warningFor(v: Verification): string {
   if (v.status === "ok") return "";
   return v.status === "unverified" ? `Couldn't verify — ${v.error}` : v.error;
 }
 
 export function verificationFor(e: unknown): Verification {
-  const error = e instanceof Error ? e.message : String(e);
-  return isTimeout(e) ? { status: "unverified", error } : { status: "broken", error };
+  const error = errorMessage(e);
+  return isDatabaseUnavailable(e) ? { status: "unverified", error } : { status: "broken", error };
 }

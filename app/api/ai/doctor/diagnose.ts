@@ -30,9 +30,10 @@ import { Channel } from "@/lib/channel";
 import { mapWithConcurrency } from "@/lib/concurrency";
 import { errorMessage, isAbortError } from "@/lib/errors";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
+import { withAnnotations, withDescriptions } from "@/lib/introspect/descriptions";
 import { tablesToDBML, virtualFkRefs } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
-import { batchTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
+import { batchTables, undescribedTables, unlabelledTables, TableIndex, type DoctorBatch } from "@/lib/ai/doctor-batches";
 import { schemaTables } from "@/lib/introspect/catalog-index";
 import { DoctorFindings, type RawRelationshipFinding } from "@/lib/ai/doctor-findings";
 import { RelationshipVerifier } from "@/lib/ai/relationship-verifier";
@@ -41,7 +42,15 @@ import { getConnection, listTableOverridesForConnection, listVirtualFksForConnec
 import { searchTags } from "@/lib/metadata/tags";
 import { getAiModel } from "../provider";
 import { guidedToolInput, toolInputObject } from "../agent";
-import { LABEL_SYSTEM, RELATIONSHIP_SYSTEM, labelPrompt, relationshipPrompt, type ConnectionReview } from "./prompts";
+import {
+  DESCRIPTION_SYSTEM,
+  LABEL_SYSTEM,
+  RELATIONSHIP_SYSTEM,
+  descriptionPrompt,
+  labelPrompt,
+  relationshipPrompt,
+  type ConnectionReview,
+} from "./prompts";
 
 const tableItemSchema = z.object({
   schema: optional(z.string()),
@@ -54,6 +63,17 @@ const tableItemSchema = z.object({
 const labelsSchema = z.object({
   tables: z.array(tableItemSchema),
   connectionNote: optional(z.string()),
+});
+
+const descriptionItemSchema = z.object({
+  schema: optional(z.string()),
+  table: z.string(),
+  note: optional(z.string()),
+  columns: z.array(z.object({ column: z.string(), help: z.string() })).catch([]),
+});
+
+const descriptionsSchema = z.object({
+  tables: z.array(descriptionItemSchema),
 });
 
 const relationshipItemSchema = z.object({
@@ -72,8 +92,10 @@ const relationshipsSchema = z.object({
 });
 
 const LABELS_TOOL = "report_labels";
+const DESCRIPTIONS_TOOL = "report_descriptions";
 const RELATIONSHIPS_TOOL = "report_relationships";
 const ANSWER_FORMAT_VERSION = 2;
+const DESCRIPTION_BATCH_SHARE = 1 / 3;
 
 interface DoctorJob {
   kind: DoctorBatchKind;
@@ -84,6 +106,7 @@ export interface DiagnoseOptions {
   connectionId: string;
   phases: DoctorPhase[];
   relabelAll?: boolean;
+  describeAll?: boolean;
   fresh?: boolean;
   signal: AbortSignal;
   temperature?: number;
@@ -210,20 +233,14 @@ function droppedWarning(malformed: number, unresolved: number, what: string): st
   return reasons.length > 0 ? `Dropped ${malformed + unresolved} proposed ${what}: ${reasons.join(", ")}.` : null;
 }
 
-async function labelNotes(connectionId: string): Promise<Map<string, string>> {
-  const notes = new Map<string, string>();
-  for (const o of await listTableOverridesForConnection(connectionId)) {
-    const bits = [o.label ? `label: "${o.label}"` : null, o.tags.length ? `tags: ${o.tags.join(", ")}` : null].filter(Boolean).join(" — ");
-    if (bits) notes.set(qualifiedName(o.schema, o.table), bits);
-  }
-  return notes;
+function readableTables(conn: ConnectionCatalog): SchemaTable[] {
+  return schemaTables(conn).filter((t) => t.columns.length > 0);
 }
 
 async function runLabels(
   conn: ConnectionCatalog,
   batch: DoctorBatch,
   findings: DoctorFindings,
-  notes: Map<string, string>,
   knownTags: string[],
   review: ConnectionReview,
   channel: Channel<AiDoctorEvent>,
@@ -236,7 +253,7 @@ async function runLabels(
       description: "Report a label, tags and a note for every table.",
       schema: labelsSchema,
       system: LABEL_SYSTEM,
-      prompt: labelPrompt(conn, { dbml: tablesToDBML(batch.tables, notes), knownTags, review }),
+      prompt: labelPrompt(conn, { dbml: tablesToDBML(batch.tables), knownTags, review }),
       temperature: opts.temperature ?? LLM_DEFAULT_TEMPERATURE,
     },
     signal,
@@ -252,12 +269,39 @@ async function runLabels(
   return reused;
 }
 
+async function runDescriptions(
+  conn: ConnectionCatalog,
+  batch: DoctorBatch,
+  findings: DoctorFindings,
+  channel: Channel<AiDoctorEvent>,
+  signal: AbortSignal,
+  opts: DiagnoseOptions,
+): Promise<boolean> {
+  const { value: raw, reused } = await ask(
+    {
+      tool: DESCRIPTIONS_TOOL,
+      description: "Report what every table holds and what its unclear columns mean.",
+      schema: descriptionsSchema,
+      system: DESCRIPTION_SYSTEM,
+      prompt: descriptionPrompt(conn, tablesToDBML(batch.tables)),
+      temperature: opts.temperature ?? LLM_DEFAULT_TEMPERATURE,
+    },
+    signal,
+    opts.fresh ?? false,
+  );
+  const { items, malformed } = parseItems(raw.tables, descriptionItemSchema);
+  const descriptions = findings.acceptDescriptions(items.map((t) => ({ ...t, schema: t.schema ?? null, note: t.note ?? "" })));
+  channel.push({ type: "descriptions", id: batch.id, descriptions });
+  const warning = droppedWarning(malformed, 0, "descriptions");
+  if (warning) channel.push({ type: "warning", id: batch.id, kind: "descriptions", message: warning });
+  return reused;
+}
+
 async function runRelationships(
   conn: ConnectionCatalog,
   batch: DoctorBatch,
   findings: DoctorFindings,
   index: TableIndex,
-  tableNotes: Map<string, string>,
   virtualFks: VirtualFk[],
   verifier: RelationshipVerifier,
   channel: Channel<AiDoctorEvent>,
@@ -273,7 +317,7 @@ async function runRelationships(
     virtualFks.filter((v) => inScope.has(qualifiedName(v.fromSchema, v.fromTable)) || inScope.has(qualifiedName(v.toSchema, v.toTable))),
     { resolveConnectionName: () => conn.connectionName, inScope: () => true },
   );
-  const dbml = [tablesToDBML(scope, tableNotes), existing].filter(Boolean).join("\n\n");
+  const dbml = [tablesToDBML(scope), existing].filter(Boolean).join("\n\n");
   const sources = batch.tables.map((t) => qualifiedName(t.schema, t.name));
 
   let handled = 0;
@@ -360,20 +404,28 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
 
   const introspected = await getConnectionCatalog(conn);
   if (introspected.error) throw new Error(`Couldn't read the schema for ${conn.name}: ${introspected.error}`);
-  const catalog: ConnectionCatalog = { ...introspected, description: conn.description, tags: conn.tags };
+  const [described, annotated] = await Promise.all([withDescriptions(introspected), withAnnotations(introspected)]);
+  const catalog: ConnectionCatalog = { ...annotated, description: conn.description, tags: conn.tags };
 
-  const tables = schemaTables(catalog).filter((t) => t.columns.length > 0);
+  const tables = readableTables(catalog);
+  const describedTables = readableTables(described);
+  const undescribed = new Set(undescribedTables(describedTables).map((t) => qualifiedName(t.schema, t.name)));
   const overrides = await listTableOverridesForConnection(conn.id);
   const phases = opts.phases.length ? opts.phases : DOCTOR_PHASES;
   const labelTargets = opts.relabelAll ? tables : unlabelledTables(tables, overrides, conn.id);
+  const descriptionTargets = opts.describeAll ? tables : tables.filter((t) => undescribed.has(qualifiedName(t.schema, t.name)));
 
-  function pack(list: SchemaTable[]): DoctorBatch[] {
-    return batchTables(list, LLM_DOCTOR_TABLE_BATCH_SIZE, LLM_DOCTOR_BATCH_CHAR_BUDGET);
+  function pack(list: SchemaTable[], share = 1): DoctorBatch[] {
+    return batchTables(list, LLM_DOCTOR_TABLE_BATCH_SIZE, LLM_DOCTOR_BATCH_CHAR_BUDGET * share);
   }
   const labelBatches = phases.includes("labels") ? pack(labelTargets) : [];
   const relationshipBatches = phases.includes("relationships") ? pack(tables) : [];
   const reviewBatch = phases.includes("labels") && labelBatches.length === 0 ? pack(tables)[0] : undefined;
-  const labelJobs = reviewBatch ? [reviewBatch] : labelBatches;
+  const batches: Record<DoctorPhase, DoctorBatch[]> = {
+    labels: reviewBatch ? [reviewBatch] : labelBatches,
+    descriptions: phases.includes("descriptions") ? pack(descriptionTargets, DESCRIPTION_BATCH_SHARE) : [],
+    relationships: relationshipBatches,
+  };
 
   yield {
     type: "scope",
@@ -381,26 +433,30 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
       schemas: catalog.schemas.flatMap((s) => s.name ?? []),
       tables: tables.length,
       labelTargets: labelTargets.length,
-      labelBatches: labelJobs.length,
-      relationshipBatches: relationshipBatches.length,
+      descriptionTargets: descriptionTargets.length,
+      batches: {
+        labels: batches.labels.length,
+        descriptions: batches.descriptions.length,
+        relationships: batches.relationships.length,
+      },
       phases,
     },
   };
   for (const phase of phases) {
-    const empty = phase === "labels" ? labelJobs.length === 0 : relationshipBatches.length === 0;
-    if (empty) yield { type: "phase_done", phase };
+    if (batches[phase].length === 0) yield { type: "phase_done", phase };
   }
-  if (labelJobs.length === 0 && relationshipBatches.length === 0) return;
+  const jobs: DoctorJob[] = DOCTOR_PHASES.flatMap((kind) => batches[kind].map((batch) => ({ kind, batch })));
+  if (jobs.length === 0) return;
 
   const index = new TableIndex(tables);
   const virtualFks = await listVirtualFksForConnection(conn.id);
-  const findings = new DoctorFindings(index, {
+  const findings = new DoctorFindings(new TableIndex(describedTables), {
     connectionId: conn.id,
     overrides,
     virtualFks,
     maxTagsPerTable: LLM_DOCTOR_MAX_TAGS_PER_TABLE,
+    describeAll: opts.describeAll ?? false,
   });
-  const tableNotes = await labelNotes(conn.id);
   const knownTags = await searchTags();
   const verifier = new RelationshipVerifier(conn, {
     sampleRows: opts.sampleRows,
@@ -410,23 +466,24 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     timezone: await requestTimezone(),
     signal: opts.signal,
   });
-  const firstLabelBatchId = labelJobs[0]?.id;
+  const firstLabelBatchId = batches.labels[0]?.id;
   const reviewFor = (batch: DoctorBatch): ConnectionReview => {
     if (batch.id !== firstLabelBatchId) return "skip";
     return reviewBatch ? "only" : "with-labels";
   };
 
-  const jobs: DoctorJob[] = [
-    ...labelJobs.map((batch) => ({ kind: "labels" as const, batch })),
-    ...relationshipBatches.map((batch) => ({ kind: "relationships" as const, batch })),
-  ];
-  const remaining = new Map<DoctorPhase, number>([
-    ["labels", labelJobs.length],
-    ["relationships", relationshipBatches.length],
-  ]);
+  const remaining = new Map(DOCTOR_PHASES.map((phase) => [phase, batches[phase].length]));
 
   const channel = new Channel<AiDoctorEvent>();
-  const run = mapWithConcurrency(jobs, LLM_DOCTOR_CONCURRENCY, async ({ kind, batch }) => {
+
+  function runBatch({ kind, batch }: DoctorJob, signal: AbortSignal): Promise<boolean> {
+    if (kind === "labels") return runLabels(catalog, batch, findings, knownTags, reviewFor(batch), channel, signal, opts);
+    if (kind === "descriptions") return runDescriptions(catalog, batch, findings, channel, signal, opts);
+    return runRelationships(catalog, batch, findings, index, virtualFks, verifier, channel, signal, opts);
+  }
+
+  const run = mapWithConcurrency(jobs, LLM_DOCTOR_CONCURRENCY, async (job) => {
+    const { kind, batch } = job;
     if (opts.signal.aborted) return;
     channel.push({
       type: "batch_start",
@@ -437,10 +494,7 @@ export async function* diagnoseConnection(opts: DiagnoseOptions): AsyncGenerator
     const timeout = AbortSignal.timeout(LLM_DOCTOR_BATCH_TIMEOUT);
     const signal = AbortSignal.any([opts.signal, timeout]);
     try {
-      const reused =
-        kind === "labels"
-          ? await runLabels(catalog, batch, findings, tableNotes, knownTags, reviewFor(batch), channel, signal, opts)
-          : await runRelationships(catalog, batch, findings, index, tableNotes, virtualFks, verifier, channel, signal, opts);
+      const reused = await runBatch(job, signal);
       if (reused) channel.push({ type: "batch_reused", id: batch.id, kind });
       channel.push({ type: "batch_done", id: batch.id, kind });
     } catch (e) {

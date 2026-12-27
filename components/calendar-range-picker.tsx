@@ -123,7 +123,15 @@ function DateRangeFields({
   );
 }
 
+function rangeText(from: string, to: string): string {
+  if (from && to) return timeRangeLabel({ from, to }) ?? `${from} - ${to}`;
+  if (from) return `From ${from}`;
+  if (to) return `Until ${to}`;
+  return "Pick a range";
+}
+
 export interface CalendarRangePickerProps {
+  id?: string | undefined;
   from: string;
   to: string;
   includeTime: boolean;
@@ -133,6 +141,7 @@ export interface CalendarRangePickerProps {
 }
 
 export function CalendarRangePicker({
+  id,
   from,
   to,
   includeTime,
@@ -145,7 +154,7 @@ export function CalendarRangePicker({
   const [draftFromTime, setDraftFromTime] = useState("");
   const [draftToDate, setDraftToDate] = useState("");
   const [draftToTime, setDraftToTime] = useState("");
-  const relativeLabel = from && to ? timeRangeLabel({ from, to }) : null;
+  const text = rangeText(from, to);
 
   function openChange(next: boolean) {
     if (next) {
@@ -176,6 +185,8 @@ export function CalendarRangePicker({
   return (
     <Popover open={open} onOpenChange={openChange}>
       <PopoverTrigger
+        id={id}
+        aria-description={id ? text : undefined}
         render={
           <Button
             variant="secondary"
@@ -187,7 +198,7 @@ export function CalendarRangePicker({
             )}
           >
             <CalendarDays className="size-3.5 text-muted-foreground" />
-            {relativeLabel ?? (from && to ? `${from} - ${to}` : from ? `From ${from}` : to ? `Until ${to}` : "Pick a range")}
+            {text}
           </Button>
         }
       />

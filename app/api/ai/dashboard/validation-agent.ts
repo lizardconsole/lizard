@@ -4,8 +4,10 @@ import type { AiAgentEvent, BlockSpec, DashboardVariable } from "@/lib/types";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 import { getCatalog } from "@/lib/introspect/catalog";
-import { filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
+import { assertScopeIntrospectable, filterCatalogSchemas, connectionNameResolver } from "../catalog-text";
 import {
+  type ForcedConnection,
+  toolInput,
   resolveForcedConnection,
   canonicalizeAndValidateScope,
   prepareBudgetedStep,
@@ -173,6 +175,21 @@ const fixesSchema = z.object({
   fixes: z.array(fixSchema),
 });
 
+const fixEntriesSchema = toolInput(z.array(z.record(z.string(), z.unknown()))).catch([]);
+
+type FailingItem = QueryItem & { error: string };
+
+function fixedItem(failing: FailingItem[], entry: Record<string, unknown>): FailingItem | undefined {
+  if (failing.length === 1) return failing[0];
+  return failing.find((f) => f.id === entry.id);
+}
+
+function fixConnection(failing: FailingItem[], forced: ForcedConnection | null): ForcedConnection | null {
+  if (forced?.dialect !== "mongo") return forced;
+  if (failing.some((f) => f.query.dialect === "mongo")) return forced;
+  return { name: forced.name, target: "federated", dialect: "duckdb" };
+}
+
 const FINAL_TOOL_NAME = "submit_fixes";
 
 export interface FixAgentOptions {
@@ -186,12 +203,13 @@ export interface FixAgentOptions {
 }
 
 export async function* runFixAgent(
-  failing: (QueryItem & { error: string })[],
+  failing: FailingItem[],
   { scope, schemas, temperature, maxSteps, autoDetectRelations = false, hasVariables, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
   const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
+  assertScopeIntrospectable(catalog, scope);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { autoDetectRelations });
-  const forced = resolveForcedConnection(catalog, scope);
+  const forced = fixConnection(failing, resolveForcedConnection(catalog, scope));
   const resolveConnectionName = await connectionNameResolver(catalog);
 
   const failingContext = failing.map((f) => `${f.title} ${f.query.sql} ${f.error} ${f.requiredColumns?.join(" ") ?? ""}`).join(" ");
@@ -306,23 +324,26 @@ export async function* runFixAgent(
   const fixes = new Map<string, QueryItemQuery>();
   if (!call) return fixes;
   const { fixes: proposed } = toolInputObject(call.input, "fix list");
-  for (const entry of Array.isArray(proposed) ? proposed : []) {
-    const parsed = fixSchema.safeParse(entry);
+  for (const entry of fixEntriesSchema.parse(proposed)) {
+    const item = fixedItem(failing, entry);
+    if (!item || !entry.sql) continue;
+    const draft = { ...item.query, ...entry };
+    if (forced) {
+      draft.target = forced.target;
+      draft.dialect = forced.dialect;
+      draft.connections = [forced.name];
+    }
+    const parsed = runnableQuerySchema.safeParse(draft);
     if (!parsed.success) continue;
-    const f = parsed.data;
-    const candidate = {
-      sql: f.sql,
-      target: forced?.target ?? f.target,
-      dialect: forced?.dialect ?? f.dialect,
-      connections: forced ? [forced.name] : f.connections,
-    };
+    const { sql, target, dialect, connections } = parsed.data;
+    const candidate = { sql, target, dialect, connections };
     try {
       await canonicalizeAndValidateScope(candidate, onDemandCatalog);
     } catch (e) {
       logAiError(e);
       continue;
     }
-    fixes.set(f.id, candidate);
+    fixes.set(item.id, candidate);
   }
   return fixes;
 }

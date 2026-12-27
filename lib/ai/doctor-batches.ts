@@ -57,6 +57,10 @@ export function unlabelledTables(tables: SchemaTable[], overrides: TableOverride
   return tables.filter((t) => !resolveTableOverride(overrides, connectionId, t.schema, t.name)?.label);
 }
 
+export function undescribedTables(tables: SchemaTable[]): SchemaTable[] {
+  return tables.filter((t) => !t.comment || t.columns.every((c) => !c.comment));
+}
+
 export function unresolvedForeignKeyColumns(table: SchemaTable, tableNames: ReadonlySet<string> = new Set()): string[] {
   const declared = new Set(table.foreignKeys.flatMap((fk) => fk.columns));
   return table.columns

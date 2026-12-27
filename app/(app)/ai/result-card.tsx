@@ -37,6 +37,8 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
     const chartType = plan.chartTypeHints[0];
     const yFields = plan.yFields ?? [];
     if (!chartType || chartType === "table" || !plan.xField || yFields.length === 0) return null;
+    const columns = new Set(result.columns.map((c) => c.name));
+    if (![plan.xField, ...yFields].every((field) => columns.has(field))) return null;
     return {
       view: {
         kind: "chart",
@@ -47,7 +49,7 @@ export function ResultCard({ question, plan, result }: ResultCardProps) {
       },
       reason: "AI",
     };
-  }, [plan.chartTypeHints, plan.xField, plan.yFields, plan.seriesField]);
+  }, [plan.chartTypeHints, plan.xField, plan.yFields, plan.seriesField, result.columns]);
 
   const suggestions = useMemo(() => {
     const all = suggestCharts(result);

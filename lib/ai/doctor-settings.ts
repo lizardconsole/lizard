@@ -12,6 +12,14 @@ export const LABEL_DEFAULTS: LabelSettingsValue = {
   temperature: 0.2,
 };
 
+export interface DescriptionSettingsValue {
+  describeAll: boolean;
+}
+
+export const DESCRIPTION_DEFAULTS: DescriptionSettingsValue = {
+  describeAll: false,
+};
+
 export interface RelationshipSettingsValue {
   sampleRows: number;
   minMatchPercent: number;

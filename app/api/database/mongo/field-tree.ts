@@ -253,12 +253,17 @@ export function collectionFieldColumns(docs: Document[], depth: number): ColumnI
     });
 }
 
+function joinNotes(...notes: (string | null | undefined)[]): string {
+  return notes.filter(Boolean).join(" — ");
+}
+
 export function collectionFieldTable<T extends TableInfo>(table: T, docs: Document[], depth: number): T {
   const sampled = `${docs.length} docs sampled, depth ${depth} of ${FIELD_TREE_MAX_DEPTH}; field notes = % of sampled docs that have it`;
+  const commentByField = new Map(table.columns.map((c) => [c.name, c.comment]));
   return {
     ...table,
-    comment: docs.length === 0 ? "empty collection — no fields to show" : sampled,
-    columns: collectionFieldColumns(docs, depth),
+    comment: joinNotes(table.comment, docs.length === 0 ? "empty collection — no fields to show" : sampled),
+    columns: collectionFieldColumns(docs, depth).map((c) => ({ ...c, comment: joinNotes(commentByField.get(c.name), c.comment) })),
     foreignKeys: [],
     uniqueConstraints: [],
     checkConstraints: [],

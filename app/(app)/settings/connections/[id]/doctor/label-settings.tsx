@@ -1,7 +1,7 @@
 "use client";
 
-import { Switch } from "@/components/ui/switch";
 import { SliderField } from "./slider-field";
+import { SwitchField } from "./switch-field";
 import { SettingsPanel } from "./settings-panel";
 import type { LabelSettingsValue } from "@/lib/ai/doctor-settings";
 
@@ -24,28 +24,13 @@ export function LabelSettings({ settings, onChange, disabled, action }: LabelSet
       action={action}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-        <div
-          className={`flex items-start justify-between gap-4 p-3.5 rounded-lg border transition-all ${
-            settings.relabelAll ? "bg-muted/40 border-primary/20" : "bg-card border-border/60"
-          } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
-        >
-          <div className="space-y-1 min-w-0">
-            <label htmlFor="relabel-all-switch" className="text-[13px] font-medium leading-none cursor-pointer block">
-              Re-label all tables
-            </label>
-            <p className="text-[12px] text-muted-foreground leading-relaxed">
-              When enabled, proposes new labels and tags for all tables, including those that already have custom labels.
-            </p>
-          </div>
-          <div className="pt-0.5 shrink-0">
-            <Switch
-              id="relabel-all-switch"
-              checked={settings.relabelAll}
-              disabled={disabled}
-              onCheckedChange={(relabelAll) => patch({ relabelAll })}
-            />
-          </div>
-        </div>
+        <SwitchField
+          label="Re-label all tables"
+          hint="When enabled, proposes new labels and tags for all tables, including those that already have custom labels."
+          checked={settings.relabelAll}
+          disabled={disabled}
+          onChange={(relabelAll) => patch({ relabelAll })}
+        />
 
         <div className="p-3.5 rounded-lg border border-border/60 bg-card flex flex-col justify-center">
           <SliderField

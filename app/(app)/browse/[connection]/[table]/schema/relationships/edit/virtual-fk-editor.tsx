@@ -449,7 +449,7 @@ export function VirtualFkEditor({ meta, fromSchema, fromTable, defaultToSchema, 
               </div>
               <div>
                 <label className="label" htmlFor={`${id}-join-hint`}>
-                  AI join hint (optional)
+                  Join hint (optional)
                 </label>
                 <Input
                   id={`${id}-join-hint`}

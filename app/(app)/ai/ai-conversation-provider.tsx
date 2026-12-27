@@ -65,7 +65,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
   const { data: firstConnection } = useConnections();
   const didDefaultScope = useRef(false);
   useEffect(() => {
-    const first = firstConnection?.[0]?.name;
+    const first = firstConnection?.[0]?.id;
     if (scopeLoading || didDefaultScope.current || !first) return;
     didDefaultScope.current = true;
     if (scope.length === 0) setScope([first]);

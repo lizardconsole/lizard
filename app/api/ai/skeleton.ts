@@ -3,7 +3,7 @@ import { catalogToDBML, schema2prompt, estimateDBMLChars, subgraphToDBML } from 
 import { qualifiedName } from "@/lib/utils";
 import { LLM_SKELETON_CHAR_BUDGET } from "@/config";
 import { lines } from "@/lib/str";
-import { catalogConnectionNameResolver, scopedTables } from "./catalog-text";
+import { catalogConnectionNameResolver, findTable, scopedTables } from "./catalog-text";
 import type { OverviewCovers } from "./tools/describe-table";
 import { findRelevantTableSubgraph } from "@/lib/introspect/relevance";
 
@@ -41,15 +41,12 @@ export function skeletonDetail(skeleton: Skeleton): "complete" | "partial" {
   return skeleton.complete ? "complete" : "partial";
 }
 
-export function skeletonCovers({ skeleton }: SkeletonCoversArgs): OverviewCovers | undefined {
+export function skeletonCovers({ skeleton, catalog }: SkeletonCoversArgs): OverviewCovers | undefined {
   const covered = skeleton.coveredTables;
   if (covered.size === 0) return undefined;
-  return function covers(ref) {
-    return (
-      covered.has(qualifiedName(ref.connection, ref.schema, ref.table)) ||
-      covered.has(qualifiedName(ref.schema, ref.table)) ||
-      covered.has(ref.table)
-    );
+  return function covers({ connection, schema, table }) {
+    const found = catalog && findTable(catalog, connection, schema, table);
+    return covered.has(qualifiedName(connection, found ? found.table.schema : schema, table));
   };
 }
 
@@ -66,13 +63,7 @@ export function buildSkeleton(args: BuildSkeletonArgs): Skeleton {
 }
 
 function collectTableKeys(tables: TableKeySource[]): Set<string> {
-  const keys = new Set<string>();
-  for (const t of tables) {
-    keys.add(qualifiedName(t.connectionName, t.schema, t.name));
-    keys.add(qualifiedName(t.schema, t.name));
-    keys.add(t.name);
-  }
-  return keys;
+  return new Set(tables.map((t) => qualifiedName(t.connectionName, t.schema, t.name)));
 }
 
 function tableLabel(scope: string[] | undefined, conn: ConnectionCatalog, schema: string | null, name: string): string {

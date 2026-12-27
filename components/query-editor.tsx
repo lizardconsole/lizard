@@ -3,7 +3,7 @@
 import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Play } from "lucide-react";
 import type { DashboardVariable, QueryDialect, QueryLanguage, QueryRequest, QueryResult, QueryTarget } from "@/lib/types";
-import { resolveQueryTarget } from "@/lib/query-target";
+import { isSameQuery, resolveQueryTarget } from "@/lib/query-target";
 import { substituteVariables } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
@@ -166,6 +166,11 @@ function QueryEditor({ connections, target, dialect, value, onChange, minRows = 
   );
 }
 
+interface QueryFailure {
+  message: string;
+  query: QueryRequest;
+}
+
 export interface QueryComposerProps extends EditorFieldProps {
   connections: string[];
   language: QueryLanguage;
@@ -204,12 +209,13 @@ export function QueryComposer({
   const query: QueryRequest = { target, connections, sql: editor.value, dialect };
   const canRun = connections.length > 0 && !!editor.value.trim();
   const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<QueryFailure | null>(null);
+  const fixable = config.features.ai && failure && isSameQuery(failure.query, query) ? failure : null;
 
   const run = useAction(async (override: QueryRequest | undefined, signal) => {
     const spec = override ?? query;
     if (spec.connections.length === 0 || !spec.sql.trim()) return;
-    setError(null);
+    setFailure(null);
     try {
       const sql = variables ? substituteVariables(spec.sql, variables, spec.dialect) : spec.sql;
       onResult(
@@ -219,7 +225,7 @@ export function QueryComposer({
     } catch (e) {
       if (isAbortError(e)) return;
       const message = e instanceof Error ? e.message : String(e);
-      setError(message);
+      setFailure({ message, query: spec });
       onError(message, spec);
     }
   });
@@ -240,11 +246,6 @@ export function QueryComposer({
     onLanguageChange(languageOf(fixed.dialect));
     editor.onChange(fixed.sql);
     run(fixed);
-  }
-
-  function onFixError(message: string) {
-    setError(message);
-    onError(message, query);
   }
 
   return (
@@ -277,15 +278,15 @@ export function QueryComposer({
           <span className="text-[10px] ml-1 opacity-60">⌘↵</span>
         </AsyncButton>
         {actions}
-        {error && config.features.ai && (
+        {fixable && (
           <FixQueryButton
             title={title}
             query={query}
-            error={error}
+            error={fixable.message}
             hasVariables={!!variables}
             settings={aiSettings}
             onFixed={onFixed}
-            onError={onFixError}
+            onError={(message) => onError(message, query)}
           />
         )}
       </div>

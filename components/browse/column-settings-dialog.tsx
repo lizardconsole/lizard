@@ -5,6 +5,7 @@ import { Dialog } from "@/components/dialog";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { WidgetSelect, WIDGETS } from "@/components/browse/widget-select";
 import { ColumnOptionsDialog } from "@/components/browse/column-options-dialog";
@@ -34,6 +35,7 @@ export function ColumnSettingsDialog({ meta, column, onClose }: ColumnSettingsDi
 
 interface SettingsDraft {
   label: string;
+  help: string;
   widget: string;
   hidden: boolean;
   hiddenInGrid: boolean;
@@ -70,6 +72,7 @@ const FLAGS: FlagOption[] = [
 
 function ColumnSettingsForm({ meta, column, override, onClose }: ColumnSettingsFormProps) {
   const labelId = useId();
+  const helpId = useId();
   const formId = useId();
   const patchColumn = useColumnPatch(meta, override);
   const name = column.col.name;
@@ -80,6 +83,7 @@ function ColumnSettingsForm({ meta, column, override, onClose }: ColumnSettingsF
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [draft, setDraft] = useState<SettingsDraft>({
     label: override?.label ?? "",
+    help: override?.help ?? "",
     widget: override?.widget ?? "",
     hidden: override?.hidden ?? false,
     hiddenInGrid: override?.hiddenInGrid ?? false,
@@ -96,6 +100,7 @@ function ColumnSettingsForm({ meta, column, override, onClose }: ColumnSettingsF
   async function save() {
     await patchColumn(name, {
       label: draft.label.trim() || null,
+      help: draft.help.trim() || null,
       widget: draft.widget || null,
       hidden: draft.hidden,
       hiddenInGrid: draft.hiddenInGrid,
@@ -142,6 +147,16 @@ function ColumnSettingsForm({ meta, column, override, onClose }: ColumnSettingsF
               placeholder={column.label}
               value={draft.label}
               onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={helpId}>Description</Label>
+            <Textarea
+              id={helpId}
+              rows={2}
+              placeholder={detailColumn?.comment ?? "What this column means"}
+              value={draft.help}
+              onChange={(e) => setDraft((d) => ({ ...d, help: e.target.value }))}
             />
           </div>
           <div className="space-y-1.5">

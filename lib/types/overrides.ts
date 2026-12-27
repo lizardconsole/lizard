@@ -78,6 +78,7 @@ export interface ColumnOverridePatch {
   showOnCard?: boolean | undefined;
   readonly?: boolean | undefined;
   redacted?: boolean | undefined;
+  help?: string | null | undefined;
   options?: ColumnOptionEntry[] | null | undefined;
 }
 

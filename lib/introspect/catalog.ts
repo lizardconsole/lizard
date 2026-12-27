@@ -21,6 +21,7 @@ import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { isPresent } from "@/lib/utils";
 import { supportsSchemas } from "@/lib/connection-files";
+import { withAnnotations } from "./descriptions";
 import { CATALOG_CACHE_TTL, CATALOG_CACHE_MAX_COLUMNS, CATALOG_INTROSPECT_CONCURRENCY, CATALOG_INTROSPECT_TIMEOUT } from "@/config";
 
 const SYSTEM_SCHEMAS = ["pg_catalog", "information_schema", "pg_toast"];
@@ -51,6 +52,8 @@ const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
 
 const SHARED_CATALOG_NAMESPACE = "catalog-v6";
 
+const CATALOG_LOAD_ATTEMPTS = 3;
+
 function sharedCatalogs() {
   return cacheNamespace(SHARED_CATALOG_NAMESPACE);
 }
@@ -63,6 +66,8 @@ async function readSharedCatalog(connectionId: string): Promise<ConnectionCatalo
     return undefined;
   }
 }
+
+const pendingDrops = createGlobal("catalog.pending-drops", () => new Set<Promise<void>>());
 
 const generations = createGlobal("catalog.generations", () => ({ all: 0, byId: new Map<string, number>() }));
 
@@ -77,6 +82,7 @@ function bumpGeneration(connectionId: string | null): void {
 
 async function fetchCatalog(connectionId: string, { conn, refresh }: CatalogFetchContext): Promise<ConnectionCatalog> {
   const generation = catalogGeneration(connectionId);
+  await Promise.all(pendingDrops);
   const shared = refresh ? undefined : await readSharedCatalog(connectionId);
   if (shared) return shared;
   const introspected = await introspectWithTimeout(conn);
@@ -105,15 +111,19 @@ function withoutSchemas(catalog: ConnectionCatalog): ConnectionCatalog {
   };
 }
 
-const cache = new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
-  maxSize: CATALOG_CACHE_MAX_COLUMNS,
-  sizeCalculation: catalogSize,
-  ttl: CATALOG_CACHE_TTL,
-  allowStale: true,
-  allowStaleOnFetchRejection: true,
-  allowStaleOnFetchAbort: true,
-  fetchMethod: (key, _stale, { context }) => fetchCatalog(key, context),
-});
+const cache = createGlobal(
+  "catalog.local-cache",
+  () =>
+    new LRUCache<string, ConnectionCatalog, CatalogFetchContext>({
+      maxSize: CATALOG_CACHE_MAX_COLUMNS,
+      sizeCalculation: catalogSize,
+      ttl: CATALOG_CACHE_TTL,
+      allowStale: true,
+      noDeleteOnFetchRejection: true,
+      allowStaleOnFetchAbort: true,
+      fetchMethod: (key, _stale, { context }) => fetchCatalog(key, context),
+    }),
+);
 
 function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   return timeout(introspect(conn), CATALOG_INTROSPECT_TIMEOUT, {
@@ -139,7 +149,9 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
   assertNotAborted(signal);
   const found = (await getConnections(scope)).filter(isPresent).filter((c) => !c.disabled);
   const conns = [...new Map(found.map((c) => [c.id, c])).values()];
-  const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, (c) => getConnectionCatalog(c, refresh));
+  const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, async (c) =>
+    withAnnotations(await getConnectionCatalog(c, refresh)),
+  );
   assertNotAborted(signal);
   const byId = new Map(conns.map((c) => [c.id, c]));
   return {
@@ -151,11 +163,22 @@ export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
   };
 }
 
+async function loadCatalog(conn: ConnectionConfig, refresh: boolean): Promise<ConnectionCatalog> {
+  for (let attempt = 0; attempt < CATALOG_LOAD_ATTEMPTS; attempt++) {
+    const catalog = await cache.fetch(conn.id, {
+      context: { conn, refresh },
+      forceRefresh: refresh,
+      allowStale: !refresh,
+      allowStaleOnFetchRejection: cache.peek(conn.id, { allowStale: true }) !== undefined,
+    });
+    if (catalog) return catalog;
+  }
+  throw new Error(`The tables of "${conn.name}" kept changing while they were being read. Try again.`);
+}
+
 export async function getConnectionCatalog(conn: ConnectionConfig, refresh = false): Promise<ConnectionCatalog> {
   try {
-    const catalog = await cache.fetch(conn.id, { context: { conn, refresh }, forceRefresh: refresh, allowStale: !refresh });
-    if (catalog) return catalog;
-    throw new Error("Introspection returned no catalog");
+    return await loadCatalog(conn, refresh);
   } catch (e) {
     return {
       connectionId: conn.id,
@@ -207,13 +230,16 @@ export function invalidateCatalog(connectionId?: string): void {
   const id = connectionId ?? null;
   dropLocalCatalog(id);
   for (const listener of invalidateListeners) listener(id);
-  void dropSharedCatalog(id).then(() =>
+  const drop = dropSharedCatalog(id);
+  pendingDrops.add(drop);
+  void drop.then(() => {
+    pendingDrops.delete(drop);
     bus.dispatch(
       new CustomEvent(CATALOG_INVALIDATE_CHANNEL, {
         detail: { connectionId: id, origin: bus.instanceId } satisfies CatalogInvalidation,
       }),
-    ),
-  );
+    );
+  });
 }
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));
@@ -238,6 +264,7 @@ export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]>
 export async function cachedPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
   const allowed = hashKey(conn.allowedSchemas ?? null);
   const namespace = sharedSchemaNames();
+  await Promise.all(pendingDrops);
   const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);
   if (hit?.allowed === allowed) return hit.names;
   const generation = catalogGeneration(conn.id);

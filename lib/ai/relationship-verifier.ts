@@ -7,6 +7,7 @@ import { Semaphore } from "@/lib/federation/semaphore";
 import { TimeoutError, timeout } from "@/lib/promise";
 import { errorMessage } from "@/lib/errors";
 import { logAiError } from "@/lib/logger";
+import { qualifiedName } from "@/lib/utils";
 import { matchRatio, mongoProbePipeline, probeSQL, readSample } from "./relationship-probe";
 
 export interface VerifyOptions {
@@ -124,5 +125,5 @@ function isProbeTimeout(e: unknown): boolean {
 function describe(finding: DoctorRelationshipFinding): string {
   const from = finding.pairs.map((p) => p.from).join(", ");
   const to = finding.pairs.map((p) => p.to).join(", ");
-  return `${finding.fromSchema}.${finding.fromTable}(${from}) → ${finding.toSchema}.${finding.toTable}(${to})`;
+  return `${qualifiedName(finding.fromSchema, finding.fromTable)}(${from}) → ${qualifiedName(finding.toSchema, finding.toTable)}(${to})`;
 }

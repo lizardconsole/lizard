@@ -81,7 +81,8 @@ export default function DDLPage() {
       />
       <h1 className="text-xl font-semibold mb-1">{conn.label} — DDL</h1>
       <p className="text-[13px] mb-4 text-muted-foreground">
-        Built from Lizard&apos;s catalog: tables, columns, keys, indexes and relationships, including virtual ones.
+        Built from Lizard&apos;s catalog: tables, columns, keys, indexes and relationships, including virtual ones. Labels, descriptions,
+        tags and option values are in the notes.
       </p>
 
       <Tabs value={tab} onValueChange={(next) => setParams({ tab: next as DDLTab })} className="mb-4">

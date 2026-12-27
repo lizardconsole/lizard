@@ -2,30 +2,22 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import type { ModelMessage } from "ai";
 import type { AiQueryEvent, QueryResult } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { INITIAL_TRACE, appendTraceStep, traceStepFor, type TraceStep } from "@/components/ai/agent-trace";
 import type { AiSettingsValue } from "@/components/ai/ai-settings";
 import { useConnection } from "@/components/connections/hooks";
 import { SCHEMA_SCOPE_PREF_KEY } from "@/components/ai/hooks";
-import { isAbortError } from "@/lib/errors";
+import { errorMessage, isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { userConnPrefKey } from "@/lib/query-keys";
 import { useSignal } from "@/hooks/signal";
-import {
-  loadConversation,
-  loadConversationMessages,
-  newConversationId,
-  saveConversation,
-  saveConversationMessages,
-  touchConversation,
-  type ConversationTurn,
-} from "./ai-conversations-store";
+import { loadConversation, newConversationId, saveConversation, touchConversation, type ConversationTurn } from "./ai-conversations-store";
 
 const NOT_HYDRATED = Symbol("not-hydrated");
 const TITLE_MAX_LEN = 60;
 const BOTTOM_THRESHOLD_PX = 80;
+export const STOPPED = "Stopped.";
 
 export interface Turn {
   id: number;
@@ -37,6 +29,27 @@ export interface Turn {
   queryRunning: boolean;
   trace: TraceStep[];
   dbml?: string[] | undefined;
+}
+
+interface HistoryTurn {
+  question: string;
+  plan: AiQueryPlan;
+  error?: string;
+}
+
+function historyOf(turns: Turn[]): HistoryTurn[] {
+  const history: HistoryTurn[] = [];
+  for (const { question, plan, error } of turns) {
+    if (!plan) continue;
+    const turn: HistoryTurn = { question, plan };
+    if (error && error !== STOPPED) turn.error = error;
+    history.push(turn);
+  }
+  return history;
+}
+
+function failureText(e: unknown): string {
+  return isAbortError(e) ? STOPPED : errorMessage(e);
 }
 
 export interface AskOptions extends Partial<AiSettingsValue> {
@@ -55,7 +68,6 @@ export interface UseConversationHydrationOptions {
   conversationId: string | null;
   idRef: RefObject<string | null>;
   nextIdRef: RefObject<number>;
-  conversationRef: RefObject<ModelMessage[] | undefined>;
   stop(): void;
   setTurns(turns: Turn[]): void;
   setBusy(busy: boolean): void;
@@ -74,7 +86,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
   const stop = signal.abort;
   const nextId = useRef(0);
   const idRef = useRef(conversationId);
-  const conversationRef = useRef<ModelMessage[] | undefined>(undefined);
 
   const updateTurn = (id: number, updater: (t: Turn) => Turn) => setTurns((ts) => ts.map((t) => (t.id === id ? updater(t) : t)));
 
@@ -101,7 +112,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
         running: false,
         queryRunning: false,
         plan: updatedPlan,
-        error: isAbortError(e) ? "Stopped." : String(e),
+        error: failureText(e),
       }));
     }
   };
@@ -110,7 +121,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     conversationId,
     idRef,
     nextIdRef: nextId,
-    conversationRef,
     stop,
     setTurns,
     setBusy,
@@ -147,10 +157,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
       case "error":
         updateTurn(id, (t) => ({ ...t, error: event.message }));
         return;
-      case "conversation":
-        conversationRef.current = event.messages;
-        if (idRef.current) saveConversationMessages(idRef.current, event.messages);
-        return;
       case "done":
         updateTurn(id, (t) => ({ ...t, running: false }));
         return;
@@ -160,6 +166,7 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
   const ask = async (question: string, options: AskOptions) => {
     const q = question.trim();
     if (!q || busy || options.connections.length === 0) return;
+    const history = idRef.current ? historyOf(turns) : [];
     if (!idRef.current) {
       idRef.current = newConversationId();
       markHydrated(idRef.current);
@@ -192,14 +199,14 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
           maxExplorationSteps: options.maxExplorationSteps,
           temperature: options.temperature,
           schemas: options.schemas,
-          conversation: conversationRef.current,
+          history,
         },
         { signal: signal() },
       )) {
         applyEvent(id, event);
       }
     } catch (e) {
-      applyEvent(id, { type: "error", message: isAbortError(e) ? "Stopped." : String(e) });
+      applyEvent(id, { type: "error", message: failureText(e) });
     } finally {
       applyEvent(id, { type: "done" });
       setBusy(false);
@@ -223,7 +230,6 @@ export function useAiConversation({ conversationId, scope, schemaScope, onConver
     markHydrated(null);
     nextId.current = 0;
     setTurns([]);
-    conversationRef.current = undefined;
   };
 
   return { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope };
@@ -233,7 +239,6 @@ export function useConversationHydration({
   conversationId,
   idRef,
   nextIdRef,
-  conversationRef,
   stop,
   setTurns,
   setBusy,
@@ -253,17 +258,15 @@ export function useConversationHydration({
 
     if (!conversationId) {
       setTurns([]);
-      conversationRef.current = undefined;
       setRestoredScope(null);
       return;
     }
 
     let cancelled = false;
-    void Promise.all([loadConversation(conversationId), loadConversationMessages(conversationId)])
-      .catch(() => [null, undefined] as const)
-      .then(([record, history]) => {
+    void loadConversation(conversationId)
+      .catch(() => null)
+      .then((record) => {
         if (cancelled) return;
-        conversationRef.current = history;
         if (!record || record.turns.length === 0) {
           setTurns([]);
           setRestoredScope(null);

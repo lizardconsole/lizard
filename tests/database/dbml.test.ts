@@ -240,13 +240,13 @@ describe("connectionSchemaDBML", () => {
   };
   const duplicateOfRealFk: VirtualFk = { ...vfk, id: "v2", label: "Same as FK", pairs: [{ from: "customer_id", to: "id" }] };
 
-  it("exports the real structure without the AI-only row counts and guessed enums", () => {
+  it("exports the real structure with enum values but without the AI-only row counts", () => {
     const dbml = connectionSchemaDBML(shop, []);
-    expect(dbml).toContain('// postgres database "shop" (connection "shop")');
+    expect(dbml).toContain('// connection "shop" — postgres database "shop"');
     expect(dbml).toContain('Table "customers"');
     expect(dbml).toContain("Ref");
     expect(dbml).not.toContain("rows");
-    expect(dbml).not.toContain("enum:");
+    expect(dbml).toContain("enum: paid | refunded");
     expect(dbml).not.toContain('"empty"');
   });
 

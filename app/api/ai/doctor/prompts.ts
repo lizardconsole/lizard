@@ -23,6 +23,18 @@ export const LABEL_SYSTEM = lines.dual(
   "Use only the DBML as evidence. One entry per table.",
 );
 
+export const DESCRIPTION_SYSTEM = lines.dual(
+  "Describe database tables and columns, so an AI assistant that writes queries picks the right ones and reads them correctly.",
+  lines(
+    "For every table in the DBML return:",
+    "- note: one or two short sentences — what one row represents, and what the table is used for.",
+    "- columns: {column, help} for columns whose meaning isn't obvious from the name and type. help is one short phrase, max 20 words: what the value means, its unit or format, what it points to, or which similar column to use instead.",
+  ),
+  "Skip self-explanatory columns (id, name, email, quantity, created_at) and columns a `Ref:` line already explains. If help would only restate the column name, omit the column; an empty columns list is fine.",
+  'Never write about data types, or about what is missing, unknown or not specified ("exact values not defined", "currency not specified") — omit the column instead.',
+  "Use only the DBML as evidence. Never invent what a code, status number or abbreviation stands for. Column names must exist verbatim. One entry per table.",
+);
+
 export const RELATIONSHIP_SYSTEM = lines.dual(
   "Find joins the schema implies but never declared.",
   "Every `Ref:` line already exists — propose none of them.",
@@ -68,6 +80,10 @@ function describeTask(conn: ConnectionCatalog): string {
     `Connection description: ${described ? JSON.stringify(described) : "(none set)"}`,
     `If that's missing, or looks like placeholder/junk text (e.g. "lorem", "test", "TBD", "asdf"), set connectionNote to one short sentence saying so and suggesting what a real description should cover for this connection. Otherwise leave connectionNote null.`,
   );
+}
+
+export function descriptionPrompt(conn: ConnectionCatalog, dbml: string): string {
+  return lines.dual(header(conn), schema2prompt(dbml));
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {

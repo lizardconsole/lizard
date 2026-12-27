@@ -26,6 +26,7 @@ export interface LazySelectOption {
 }
 
 interface LazySelectBaseProps {
+  id?: string | undefined;
   queryKey: readonly unknown[];
   load(options: AbortOptions): Promise<LazySelectOption[]>;
   disabled?: boolean;
@@ -106,6 +107,7 @@ function LoadingSpinner() {
 }
 
 export function LazySelect({
+  id,
   queryKey,
   load,
   value,
@@ -129,7 +131,7 @@ export function LazySelect({
       itemToStringLabel={(o) => o.label}
       disabled={disabled}
     >
-      <ComboboxInput placeholder={placeholder} className={className} disabled={disabled} showClear={selected !== null}>
+      <ComboboxInput id={id} placeholder={placeholder} className={className} disabled={disabled} showClear={selected !== null}>
         {loading && (
           <span className="pointer-events-none absolute top-1/2 right-8 -translate-y-1/2">
             <LoadingSpinner />
@@ -145,6 +147,7 @@ export function LazySelect({
 }
 
 export function LazyMultiSelect({
+  id,
   queryKey,
   load,
   values,
@@ -234,7 +237,12 @@ export function LazyMultiSelect({
             <TooltipContent>{hidden.map((o) => o.label).join(", ")}</TooltipContent>
           </Tooltip>
         )}
-        <ComboboxChipsInput placeholder={chosen.length > 0 ? "" : placeholder} className="w-0 min-w-6 bg-transparent" disabled={disabled} />
+        <ComboboxChipsInput
+          id={id}
+          placeholder={chosen.length > 0 ? "" : placeholder}
+          className="w-0 min-w-6 bg-transparent"
+          disabled={disabled}
+        />
         {loading && <LoadingSpinner />}
         {chosen.length > 0 && !disabled && (
           <button

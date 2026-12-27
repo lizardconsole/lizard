@@ -1,4 +1,5 @@
-import type { TableOverride, ColumnOverride } from "@/lib/types";
+import type { TableInfo, TableOverride, ColumnOverride } from "@/lib/types";
+import { effectiveKey, hasColumn } from "./heuristics";
 import { matchesGlob } from "./virtual-fk";
 
 function nameScore(pattern: string | null, value: string | null): number {
@@ -19,6 +20,12 @@ function overrideScore(pattern: OverridePattern, schema: string | null, table: s
   const tc = nameScore(pattern.table, table);
   if (tc < 0) return -1;
   return sc + tc;
+}
+
+export function chosenKey(table: TableInfo, override: TableOverride | null): string[] {
+  if (effectiveKey(table).length > 0) return [];
+  const chosen = override?.primaryKey ?? [];
+  return chosen.every((name) => hasColumn(table, name)) ? chosen : [];
 }
 
 export function resolveTableOverride(

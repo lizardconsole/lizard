@@ -1,6 +1,8 @@
 import { tool, hasToolCall, jsonSchema, stepCountIs, zodSchema, type ModelMessage, type Schema, type ToolSet } from "ai";
 import { z } from "zod";
-import type { AiAgentEvent, Catalog, QueryDialect, QueryTarget } from "@/lib/types";
+import type { AiAgentEvent, Catalog, PlanExecution, QueryDialect, QueryRequest, QueryTarget } from "@/lib/types";
+import { errorMessage } from "@/lib/errors";
+import { isDatabaseUnavailable } from "./dashboard/verification";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { catalogIndex } from "@/lib/introspect/catalog-index";
@@ -40,6 +42,7 @@ interface PlanningResult<TPlan> {
   plan: TPlan;
   responseMessages: ModelMessage[];
   finalToolCallId: string;
+  execution: PlanExecution | undefined;
 }
 
 interface PlanExtras {
@@ -114,6 +117,7 @@ interface RunPlanningAgentOptions<TPlan> {
   maxExplorationSteps: number;
   temperature: number | undefined;
   prepareSQL?: PrepareSQL;
+  keepResult?: boolean;
 }
 
 export function withCacheBreakpoint(messages: ModelMessage[]): ModelMessage[] {
@@ -166,6 +170,12 @@ export function prepareBudgetedStep<NAME extends string>(finalToolName: NAME, ma
 interface ValidationResult {
   ok: boolean;
   error?: string;
+  execution?: PlanExecution;
+}
+
+function validationSummary({ execution }: ValidationResult): string {
+  if (execution?.failure === undefined) return "Query passed database validation check";
+  return `Couldn't check the query: ${errorMessage(execution.failure)}`;
 }
 
 export type PrepareSQL = (sql: string, dialect: QueryDialect) => string;
@@ -175,6 +185,7 @@ interface SpeculativelyValidateOptions {
   actor: string | undefined;
   catalog: Catalog;
   prepareSQL: PrepareSQL | undefined;
+  keepResult: boolean;
 }
 
 interface EmptyResultHintsOptions {
@@ -195,29 +206,33 @@ async function emptyResultHints(plan: BasePlan, sql: string, { catalog, signal }
 
 async function speculativelyValidate(
   plan: BasePlan,
-  { signal, actor, catalog, prepareSQL }: SpeculativelyValidateOptions,
+  { signal, actor, catalog, prepareSQL, keepResult }: SpeculativelyValidateOptions,
 ): Promise<ValidationResult> {
   try {
     const trimmed = plan.sql.trim().replace(/;+$/, "");
     const rawSql = prepareSQL ? prepareSQL(trimmed, plan.dialect) : trimmed;
     const filledByVariables = rawSql !== trimmed;
-    const request = { target: plan.target, connections: plan.connections, sql: rawSql, dialect: plan.dialect, maxRows: 1 };
+    const request: QueryRequest = { target: plan.target, connections: plan.connections, sql: rawSql, dialect: plan.dialect };
+    if (!keepResult) request.maxRows = 1;
     const explained = await explainGuardedQuery(request, { signal });
     if (explained && (filledByVariables || literalComparisons(rawSql).length === 0)) return { ok: true };
 
     const result = await runGuardedQuery(request, { signal, ...(actor !== undefined && { actor }) });
     if (filledByVariables) return { ok: true };
+    const passed: ValidationResult = { ok: true };
+    if (keepResult) passed.execution = { result };
     const [first] = result.rows;
     const allZero = !!first && Object.values(first).every((v) => v === null || Number(v) === 0);
     const empty = result.rowCount === 0 || (result.rowCount === 1 && allZero);
-    if (!empty) return { ok: true };
+    if (!empty) return passed;
     const hints = await emptyResultHints(plan, rawSql, { catalog, signal }).catch((): string[] => []);
+    if (hints.length === 0) return passed;
     const noun = plan.dialect === "mongo" ? "documents" : "rows";
-    return hints.length ? { ok: false, error: [`The query ran but matched no ${noun}.`, ...hints].join(" ") } : { ok: true };
+    return { ok: false, error: [`The query ran but matched no ${noun}.`, ...hints].join(" ") };
   } catch (e) {
     if (signal.aborted) throw e;
-    const errStr = e instanceof Error ? e.message : String(e);
-    return { ok: false, error: errStr };
+    if (isDatabaseUnavailable(e)) return { ok: true, execution: { failure: e } };
+    return { ok: false, error: errorMessage(e) };
   }
 }
 
@@ -255,6 +270,7 @@ export interface HealPlanOptions<TPlan> {
   forcedConnection: ForcedConnection | null;
   onDemandCatalog: OnDemandCatalog;
   prepareSQL?: PrepareSQL | undefined;
+  keepResult?: boolean;
 }
 
 export async function* healPlan<TPlan extends BasePlan>(
@@ -275,20 +291,29 @@ export async function* healPlan<TPlan extends BasePlan>(
     forcedConnection,
     onDemandCatalog,
     prepareSQL,
+    keepResult = false,
   } = opts;
+  let execution: PlanExecution | undefined;
 
   const maxRetries = Math.min(LLM_MAX_QUERY_RETRIES, 2);
   for (let retry = 0; retry <= maxRetries; retry++) {
     await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
-    const validation = await speculativelyValidate(plan, { signal, actor, catalog: onDemandCatalog.catalog, prepareSQL });
+    const validation = await speculativelyValidate(plan, {
+      signal,
+      actor,
+      catalog: onDemandCatalog.catalog,
+      prepareSQL,
+      keepResult,
+    });
     if (validation.ok) {
+      execution = validation.execution;
       yield {
         type: "tool_result",
         id: `validation_pass_${retry}`,
         name: "speculative_validation",
-        summary: "Query passed database validation check",
-        output: { valid: true },
+        summary: validationSummary(validation),
+        output: { valid: execution?.failure === undefined },
       };
       break;
     }
@@ -392,7 +417,7 @@ export async function* healPlan<TPlan extends BasePlan>(
     finalToolCallId = healCall.toolCallId;
   }
 
-  return { plan, responseMessages, finalToolCallId };
+  return { plan, responseMessages, finalToolCallId, execution };
 }
 
 export async function* runPlanningAgent<TPlan extends BasePlan>(
@@ -411,6 +436,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     maxExplorationSteps,
     temperature,
     prepareSQL,
+    keepResult = false,
   } = opts;
   const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
@@ -536,7 +562,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
   }
   const initialPlan = finalTool.schema.parse(rawInput);
 
-  const { plan, responseMessages, finalToolCallId } = yield* healPlan({
+  const { plan, responseMessages, finalToolCallId, execution } = yield* healPlan({
     plan: initialPlan,
     responseMessages: result.responseMessages,
     finalToolCallId: finalCall.toolCallId,
@@ -551,17 +577,8 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     forcedConnection,
     onDemandCatalog,
     prepareSQL,
+    keepResult,
   });
-
-  if (forcedConnection) {
-    const namePattern = RegExp.escape(forcedConnection.name);
-    const federatedQualification = new RegExp(`\\b${namePattern}\\.[\\w"\`]+\\.[\\w"\`]+`, "i");
-    if (forcedConnection.target === "single" && federatedQualification.test(plan.sql)) {
-      throw new Error(
-        `AI generated federated-style table qualification ("${forcedConnection.name}.schema.table") for a single-connection query — try rephrasing the question.`,
-      );
-    }
-  }
 
   await canonicalizeAndValidateScope(plan, onDemandCatalog);
 
@@ -588,5 +605,6 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     plan,
     responseMessages,
     finalToolCallId,
+    execution,
   };
 }

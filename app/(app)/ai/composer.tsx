@@ -23,7 +23,7 @@ export function Composer({ disabled, busy, onAsk, onStop, onNewConversation, his
 
   const submit = (fresh: boolean) => {
     const q = question.trim();
-    if (!q || disabled) return;
+    if (!q || disabled || busy) return;
     setQuestion("");
     setHistoryIndex(null);
     if (fresh) onNewConversation();

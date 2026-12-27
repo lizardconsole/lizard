@@ -16,6 +16,7 @@ import { loadVariableOptions } from "@/app/(app)/dashboards/[id]/query-batch-loa
 import { cn } from "@/lib/utils";
 
 interface SearchableSelectProps<T> {
+  id?: string | undefined;
   items: T[];
   value: T | null;
   onChange(item: T | null): void;
@@ -29,6 +30,7 @@ interface SearchableSelectProps<T> {
 }
 
 export function SearchableSelect<T>({
+  id,
   items,
   value,
   onChange,
@@ -51,6 +53,7 @@ export function SearchableSelect<T>({
       disabled={disabled || loading}
     >
       <ComboboxInput
+        id={id}
         placeholder={loading ? "Loading…" : placeholder}
         className={className}
         disabled={disabled || loading}
@@ -76,13 +79,14 @@ const CONTENT_WIDTH =
   "w-auto min-w-24 max-w-64 [&_[data-slot=input-group-control]]:flex-initial [&_[data-slot=input-group-control]]:min-w-0 [&_[data-slot=input-group-control]]:field-sizing-content";
 
 interface TextVariableInputProps {
+  id: string | undefined;
   value: string;
   onChange(value: string): void;
   className: string;
   type?: "text" | "number";
 }
 
-function TextVariableInput({ value, onChange, className, type = "text" }: TextVariableInputProps) {
+function TextVariableInput({ id, value, onChange, className, type = "text" }: TextVariableInputProps) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = () => {
@@ -90,6 +94,7 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
   };
   return (
     <Input
+      id={id}
       type={type}
       className={cn("field-sizing-content min-w-24 max-w-64 px-2.5", CONTROL_BASE, className)}
       value={draft}
@@ -101,6 +106,7 @@ function TextVariableInput({ value, onChange, className, type = "text" }: TextVa
 }
 
 export interface VariableValueControlProps {
+  id?: string | undefined;
   variable: VariableView;
   dashboardId: string;
   onChange(patch: Partial<VariableView>): void;
@@ -112,19 +118,26 @@ function parentsOf(dependsOn: string[], variables: VariableView[]): VariableView
   return variables.filter((v) => dependsOn.includes(v.name));
 }
 
-export function VariableValueControl({ variable, dashboardId, onChange, className = "", variables = [] }: VariableValueControlProps) {
+export function VariableValueControl({ id, variable, dashboardId, onChange, className = "", variables = [] }: VariableValueControlProps) {
   if (variable.type === "text" || variable.type === "number") {
     return (
-      <TextVariableInput type={variable.type} value={variable.value} onChange={(value) => onChange({ value })} className={className} />
+      <TextVariableInput
+        id={id}
+        type={variable.type}
+        value={variable.value}
+        onChange={(value) => onChange({ value })}
+        className={className}
+      />
     );
   }
   if (variable.type === "daterange") {
     const RangePicker = variable.includeTime ? DatetimeRangePicker : DateRangePicker;
-    return <RangePicker from={variable.from} to={variable.to} onChange={(patch) => onChange(patch)} triggerClassName={className} />;
+    return <RangePicker id={id} from={variable.from} to={variable.to} onChange={(patch) => onChange(patch)} triggerClassName={className} />;
   }
   if (variable.type === "autocomplete") {
     return (
       <AutocompleteVariableSelect
+        id={id}
         variable={variable}
         parents={parentsOf(variable.dependsOn, variables)}
         dashboardId={dashboardId}
@@ -138,6 +151,7 @@ export function VariableValueControl({ variable, dashboardId, onChange, classNam
     if (variable.type === "multiselect") {
       return (
         <LazyMultiSelect
+          id={id}
           queryKey={["dashboard-var-static-options", variable.name, options]}
           load={async () => options}
           values={variable.values}
@@ -148,6 +162,7 @@ export function VariableValueControl({ variable, dashboardId, onChange, classNam
     }
     return (
       <SearchableSelect
+        id={id}
         items={options}
         value={variable.value ? knownOption(options, variable.value) : null}
         onChange={(o) => onChange({ value: o?.value ?? "" })}
@@ -158,6 +173,7 @@ export function VariableValueControl({ variable, dashboardId, onChange, classNam
   }
   return (
     <QueryBackedSelect
+      id={id}
       variable={variable}
       parents={parentsOf(variable.dependsOn, variables)}
       dashboardId={dashboardId}
@@ -194,6 +210,7 @@ function fetchVariableOptions(
 type AutocompleteView = Extract<VariableView, { type: "autocomplete" }>;
 
 interface AutocompleteVariableSelectProps {
+  id: string | undefined;
   variable: AutocompleteView;
   parents: VariableView[];
   dashboardId: string;
@@ -201,7 +218,7 @@ interface AutocompleteVariableSelectProps {
   className: string;
 }
 
-function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, className }: AutocompleteVariableSelectProps) {
+function AutocompleteVariableSelect({ id, variable, parents, dashboardId, onChange, className }: AutocompleteVariableSelectProps) {
   const [search, setSearch] = useState("");
   const debouncedSearch = useDebounced(search, 250);
   const [open, setOpen] = useState(false);
@@ -241,7 +258,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
       filter={null}
       itemToStringLabel={(o) => o.label}
     >
-      <ComboboxInput placeholder="Search…" className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)} showClear>
+      <ComboboxInput id={id} placeholder="Search…" className={cn(CONTENT_WIDTH, "min-w-40 max-w-72", CONTROL_BASE, className)} showClear>
         {isFetching && (
           <Loader2 className="pointer-events-none absolute top-1/2 right-8 size-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
         )}
@@ -266,6 +283,7 @@ function AutocompleteVariableSelect({ variable, parents, dashboardId, onChange, 
 type SelectView = Extract<VariableView, { type: "select" | "multiselect" }>;
 
 interface QueryBackedSelectProps {
+  id: string | undefined;
   variable: SelectView;
   parents: VariableView[];
   dashboardId: string;
@@ -280,7 +298,7 @@ function hasSelection(variable: SelectView): boolean {
   return variable.value !== "";
 }
 
-function QueryBackedSelect({ variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
+function QueryBackedSelect({ id, variable, parents, dashboardId, onChange, className }: QueryBackedSelectProps) {
   const { name } = variable;
   const queryKey = ["dashboard-var-options", dashboardId, name, variableValues(parents)];
 
@@ -292,6 +310,7 @@ function QueryBackedSelect({ variable, parents, dashboardId, onChange, className
   if (variable.type === "multiselect") {
     return (
       <LazyMultiSelect
+        id={id}
         queryKey={queryKey}
         load={load}
         values={variable.values}
@@ -304,6 +323,7 @@ function QueryBackedSelect({ variable, parents, dashboardId, onChange, className
 
   return (
     <LazySelect
+      id={id}
       queryKey={queryKey}
       load={load}
       value={variable.value}

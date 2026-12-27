@@ -36,10 +36,16 @@ export interface AiPromptVariable {
   to?: string;
 }
 
+export interface PlanExecution {
+  result?: QueryResult;
+  failure?: unknown;
+}
+
 export interface PlanQueryResult {
   plan: AiQueryPlan;
   responseMessages: ModelMessage[];
   finalToolCallId: string;
+  execution: PlanExecution | undefined;
 }
 
 export interface PlanChartResult {
@@ -57,11 +63,7 @@ export type AiAgentEvent<TPlan> =
   | { type: "error"; message: string };
 
 export type AiStreamEvent<TPlan> =
-  | AiAgentEvent<TPlan>
-  | { type: "phase"; phase: "executing" }
-  | { type: "result"; result: QueryResult }
-  | { type: "conversation"; messages: ModelMessage[] }
-  | { type: "done" };
+  AiAgentEvent<TPlan> | { type: "phase"; phase: "executing" } | { type: "result"; result: QueryResult } | { type: "done" };
 
 export type AiQueryEvent = AiStreamEvent<AiQueryPlan>;
 
@@ -102,6 +104,18 @@ export interface DoctorTableFinding {
   note: string;
 }
 
+export interface DoctorColumnDescription {
+  column: string;
+  help: string;
+}
+
+export interface DoctorDescriptionFinding {
+  schema: string | null;
+  table: string;
+  note: string;
+  columns: DoctorColumnDescription[];
+}
+
 export interface RelationshipPair {
   from: string;
   to: string;
@@ -124,17 +138,17 @@ export interface DoctorRelationshipFinding {
   sample: RelationshipSample | null;
 }
 
-export type DoctorPhase = "labels" | "relationships";
+export type DoctorPhase = "labels" | "descriptions" | "relationships";
 export type DoctorBatchKind = DoctorPhase;
 
-export const DOCTOR_PHASES: DoctorPhase[] = ["labels", "relationships"];
+export const DOCTOR_PHASES: DoctorPhase[] = ["labels", "descriptions", "relationships"];
 
 export interface DoctorScope {
   schemas: string[];
   tables: number;
   labelTargets: number;
-  labelBatches: number;
-  relationshipBatches: number;
+  descriptionTargets: number;
+  batches: Record<DoctorPhase, number>;
   phases: DoctorPhase[];
 }
 
@@ -146,6 +160,7 @@ export type AiDoctorEvent =
   | { type: "batch_reused"; id: string; kind: DoctorPhase }
   | { type: "batch_done"; id: string; kind: DoctorPhase }
   | { type: "tables"; id: string; tables: DoctorTableFinding[] }
+  | { type: "descriptions"; id: string; descriptions: DoctorDescriptionFinding[] }
   | { type: "relationships"; id: string; relationships: DoctorRelationshipFinding[] }
   | { type: "rejected"; id: string; count: number; minMatchRatio: number }
   | { type: "connection_note"; note: string }

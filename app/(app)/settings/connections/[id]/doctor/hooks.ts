@@ -8,6 +8,7 @@ import { useState } from "@/hooks/immer";
 import {
   DOCTOR_PHASES,
   type AiDoctorEvent,
+  type DoctorDescriptionFinding,
   type DoctorPhase,
   type DoctorRelationshipFinding,
   type DoctorScope,
@@ -18,15 +19,17 @@ import { useConnectionSchemas } from "@/components/browse/hooks";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { useConnections } from "../../../hooks";
-import { relationshipKey, tableKey } from "./finding-rows";
+import { descriptionKey, relationshipKey, tableKey } from "./finding-rows";
 
 export interface ApplySelection {
-  tables: DoctorTableFinding[];
-  relationships: DoctorRelationshipFinding[];
+  tables?: DoctorTableFinding[];
+  descriptions?: DoctorDescriptionFinding[];
+  relationships?: DoctorRelationshipFinding[];
 }
 
 export interface ApplyResult {
   tables: number;
+  descriptions: number;
   relationships: number;
 }
 
@@ -36,12 +39,12 @@ export interface DoctorScanState {
   phases: DoctorPhase[];
   running: DoctorPhase[];
   scope: DoctorScope | null;
-  labelsDone: number;
-  relationshipsDone: number;
+  done: Record<DoctorPhase, number>;
   completed: DoctorPhase[];
   rejected: number;
   reused: number;
   tables: DoctorTableFinding[];
+  descriptions: DoctorDescriptionFinding[];
   relationships: DoctorRelationshipFinding[];
   warnings: string[];
   failures: string[];
@@ -52,6 +55,7 @@ export interface DoctorScanState {
 export interface StartOptions {
   phases?: DoctorPhase[] | undefined;
   relabelAll?: boolean | undefined;
+  describeAll?: boolean | undefined;
   fresh?: boolean | undefined;
   temperature?: number | undefined;
   relationships: RelationshipSettingsValue;
@@ -61,12 +65,12 @@ const EMPTY: DoctorScanState = {
   phases: [],
   running: [],
   scope: null,
-  labelsDone: 0,
-  relationshipsDone: 0,
+  done: { labels: 0, descriptions: 0, relationships: 0 },
   completed: [],
   rejected: 0,
   reused: 0,
   tables: [],
+  descriptions: [],
   relationships: [],
   warnings: [],
   failures: [],
@@ -77,6 +81,7 @@ const EMPTY: DoctorScanState = {
 function summarize(result: ApplyResult): string {
   const bits: string[] = [];
   if (result.tables) bits.push(`${result.tables} ${result.tables === 1 ? "label" : "labels"}`);
+  if (result.descriptions) bits.push(`${result.descriptions} ${result.descriptions === 1 ? "description" : "descriptions"}`);
   if (result.relationships) {
     bits.push(`${result.relationships} ${result.relationships === 1 ? "relationship" : "relationships"}`);
   }
@@ -88,19 +93,20 @@ export function useApplyFindings(connectionId: string): [Set<string>, ApplyFn] {
   const [applied, setApplied] = useReactState<Set<string>>(new Set());
 
   const apply = useCallback(
-    async (selection: ApplySelection, signal: AbortSignal) => {
+    async ({ tables = [], descriptions = [], relationships = [] }: ApplySelection, signal: AbortSignal) => {
       const result = await request.post<ApplyResult>(
         "/api/ai/doctor/apply",
         {
           connectionId,
-          tables: selection.tables.map((t) => ({
+          descriptions,
+          tables: tables.map((t) => ({
             schema: t.schema,
             table: t.table,
             label: t.label,
             tags: t.tags,
             note: t.note,
           })),
-          relationships: selection.relationships.map((r) => ({
+          relationships: relationships.map((r) => ({
             fromSchema: r.fromSchema,
             fromTable: r.fromTable,
             toSchema: r.toSchema,
@@ -114,8 +120,9 @@ export function useApplyFindings(connectionId: string): [Set<string>, ApplyFn] {
       );
       setApplied((prev) => {
         const next = new Set(prev);
-        for (const t of selection.tables) next.add(tableKey(t));
-        for (const r of selection.relationships) next.add(relationshipKey(r));
+        for (const t of tables) next.add(tableKey(t));
+        for (const d of descriptions) next.add(descriptionKey(d));
+        for (const r of relationships) next.add(relationshipKey(r));
         return next;
       });
       useConnections.invalidate(qc);
@@ -145,12 +152,14 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
     case "tables":
       state.tables = mergeBy(state.tables, event.tables, tableKey);
       return;
+    case "descriptions":
+      state.descriptions = mergeBy(state.descriptions, event.descriptions, descriptionKey);
+      return;
     case "relationships":
       state.relationships = mergeBy(state.relationships, event.relationships, relationshipKey);
       return;
     case "batch_done":
-      if (event.kind === "labels") state.labelsDone += 1;
-      if (event.kind === "relationships") state.relationshipsDone += 1;
+      state.done[event.kind] += 1;
       return;
     case "rejected":
       state.rejected += event.count;
@@ -165,8 +174,7 @@ function reduce(state: Draft<DoctorScanState>, event: AiDoctorEvent): void {
       state.warnings.push(event.message);
       return;
     case "batch_error":
-      if (event.kind === "labels") state.labelsDone += 1;
-      if (event.kind === "relationships") state.relationshipsDone += 1;
+      state.done[event.kind] += 1;
       state.failures.push(event.message);
       return;
     case "phase_done":
@@ -198,7 +206,14 @@ export function useDoctorScan(connectionId: string) {
   }, []);
 
   const start = useCallback(
-    async ({ phases = DOCTOR_PHASES, relabelAll = false, fresh = false, temperature, relationships }: StartOptions) => {
+    async ({
+      phases = DOCTOR_PHASES,
+      relabelAll = false,
+      describeAll = false,
+      fresh = false,
+      temperature,
+      relationships,
+    }: StartOptions) => {
       controller.current?.abort();
       const ac = new AbortController();
       controller.current = ac;
@@ -213,13 +228,13 @@ export function useDoctorScan(connectionId: string) {
         s.failures = [];
         s.reused = 0;
         s.scope = null;
+        for (const phase of phases) s.done[phase] = 0;
         if (phases.includes("labels")) {
-          s.labelsDone = 0;
           s.connectionNote = null;
           s.tables = [];
         }
+        if (phases.includes("descriptions")) s.descriptions = [];
         if (phases.includes("relationships")) {
-          s.relationshipsDone = 0;
           s.relationships = [];
           s.rejected = 0;
         }
@@ -232,6 +247,7 @@ export function useDoctorScan(connectionId: string) {
             connectionId,
             phases,
             relabelAll,
+            describeAll,
             fresh,
             temperature,
             sampleRows: relationships.sampleRows,

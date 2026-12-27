@@ -4,7 +4,7 @@ import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { z } from "zod";
 import { Info, Sparkles, Square } from "lucide-react";
-import type { DoctorPhase, DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
+import type { DoctorDescriptionFinding, DoctorPhase, DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -17,9 +17,10 @@ import { search } from "@/lib/query-string";
 import type { ConnectionRow } from "../../../connection-form-state";
 import { useApplyFindings, useDoctorScan, type DoctorScan } from "./hooks";
 import { useSchemaMeta } from "@/components/browse/use-table-meta";
-import { relationshipKey, tableKey } from "./finding-rows";
+import { descriptionKey, relationshipKey, tableKey } from "./finding-rows";
 import { DOCTOR_TABS, DoctorTabs, type DoctorTab, type TaskProgress } from "./doctor-tabs";
 import { OverviewPanel } from "./overview-panel";
+import { DescriptionsPanel } from "./descriptions-panel";
 import { LabelsPanel } from "./labels-panel";
 import { RelationshipsPanel } from "./relationships-panel";
 import { ScanNotices } from "./scan-notices";
@@ -27,6 +28,8 @@ import {
   normalizeLabelSettings,
   LABEL_DEFAULTS,
   type LabelSettingsValue,
+  DESCRIPTION_DEFAULTS,
+  type DescriptionSettingsValue,
   normalizeRelationshipSettings,
   RELATIONSHIP_DEFAULTS,
   type RelationshipSettingsValue,
@@ -35,13 +38,14 @@ import {
 const useTabParam = createQuerySchema({ tab: z.enum(DOCTOR_TABS).default("overview") });
 
 const DOCTOR_LABEL_SETTINGS_KEY = genKey("ai", "doctor", "label-settings");
+const DOCTOR_DESCRIPTION_SETTINGS_KEY = genKey("ai", "doctor", "description-settings");
 const DOCTOR_RELATIONSHIP_SETTINGS_KEY = genKey("ai", "doctor", "relationship-settings");
 
 function taskProgress(phase: DoctorPhase, scan: DoctorScan): TaskProgress {
   return {
     running: scan.isRunning(phase),
-    done: phase === "labels" ? scan.labelsDone : scan.relationshipsDone,
-    total: (phase === "labels" ? scan.scope?.labelBatches : scan.scope?.relationshipBatches) ?? 0,
+    done: scan.done[phase],
+    total: scan.scope?.batches[phase] ?? 0,
   };
 }
 
@@ -56,6 +60,11 @@ export function DoctorClient({ connection }: DoctorClientProps) {
   const showTab = useCallback((next: DoctorTab) => setTabParam({ tab: next }), [setTabParam]);
   const [labelSettings, setLabelSettings] = useConnPref<LabelSettingsValue>(connection.id, DOCTOR_LABEL_SETTINGS_KEY, LABEL_DEFAULTS);
   const labels = normalizeLabelSettings(labelSettings);
+  const [descriptions, setDescriptionSettings] = useConnPref<DescriptionSettingsValue>(
+    connection.id,
+    DOCTOR_DESCRIPTION_SETTINGS_KEY,
+    DESCRIPTION_DEFAULTS,
+  );
   const [relationshipSettings, setRelationshipSettings] = useConnPref<RelationshipSettingsValue>(
     connection.id,
     DOCTOR_RELATIONSHIP_SETTINGS_KEY,
@@ -71,6 +80,10 @@ export function DoctorClient({ connection }: DoctorClientProps) {
   const selectedTables = useMemo(
     () => scan.tables.filter((t) => !excluded.has(tableKey(t)) && !applied.has(tableKey(t))),
     [scan.tables, excluded, applied],
+  );
+  const selectedDescriptions = useMemo(
+    () => scan.descriptions.filter((d) => !excluded.has(descriptionKey(d)) && !applied.has(descriptionKey(d))),
+    [scan.descriptions, excluded, applied],
   );
   const selectedRelationships = useMemo(
     () => scan.relationships.filter((r) => !excluded.has(relationshipKey(r)) && !applied.has(relationshipKey(r))),
@@ -97,20 +110,22 @@ export function DoctorClient({ connection }: DoctorClientProps) {
     });
   }, []);
 
-  const applyTable = useCallback(
-    (finding: DoctorTableFinding, signal: AbortSignal) => apply({ tables: [finding], relationships: [] }, signal),
+  const applyTable = useCallback((finding: DoctorTableFinding, signal: AbortSignal) => apply({ tables: [finding] }, signal), [apply]);
+  const applySelectedTables = useCallback((signal: AbortSignal) => apply({ tables: selectedTables }, signal), [apply, selectedTables]);
+  const applyDescription = useCallback(
+    (finding: DoctorDescriptionFinding, signal: AbortSignal) => apply({ descriptions: [finding] }, signal),
     [apply],
   );
-  const applySelectedTables = useCallback(
-    (signal: AbortSignal) => apply({ tables: selectedTables, relationships: [] }, signal),
-    [apply, selectedTables],
+  const applySelectedDescriptions = useCallback(
+    (signal: AbortSignal) => apply({ descriptions: selectedDescriptions }, signal),
+    [apply, selectedDescriptions],
   );
   const applyRelationship = useCallback(
-    (finding: DoctorRelationshipFinding, signal: AbortSignal) => apply({ tables: [], relationships: [finding] }, signal),
+    (finding: DoctorRelationshipFinding, signal: AbortSignal) => apply({ relationships: [finding] }, signal),
     [apply],
   );
   const applySelectedRelationships = useCallback(
-    (signal: AbortSignal) => apply({ tables: [], relationships: selectedRelationships }, signal),
+    (signal: AbortSignal) => apply({ relationships: selectedRelationships }, signal),
     [apply, selectedRelationships],
   );
 
@@ -120,6 +135,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
       phases: [phase],
       fresh,
       relabelAll: phase === "labels" && labels.relabelAll,
+      describeAll: phase === "descriptions" && descriptions.describeAll,
       temperature: phase === "labels" ? labels.temperature : undefined,
       relationships,
     });
@@ -127,6 +143,7 @@ export function DoctorClient({ connection }: DoctorClientProps) {
 
   const progress: Record<DoctorPhase, TaskProgress> = {
     labels: taskProgress("labels", scan),
+    descriptions: taskProgress("descriptions", scan),
     relationships: taskProgress("relationships", scan),
   };
 
@@ -171,8 +188,8 @@ export function DoctorClient({ connection }: DoctorClientProps) {
             AI doctor — {connection.label}
           </h2>
           <p className="text-[13px] mt-1 max-w-2xl text-muted-foreground">
-            Proposes a human label and grouping tags for every table, and the relationships the schema implies but never declared as foreign
-            keys. Each task runs on its own, and nothing is written until you apply it.
+            Proposes a human label and grouping tags for every table, descriptions the AI uses to answer questions, and the relationships
+            the schema implies but never declared as foreign keys. Each task runs on its own, and nothing is written until you apply it.
           </p>
         </div>
         <Button variant="secondary" nativeButton={false} render={<Link href="/settings/connections" />}>
@@ -192,6 +209,9 @@ export function DoctorClient({ connection }: DoctorClientProps) {
                   </Badge>
                 )}
                 {scan.scope.phases.includes("labels") && <Badge variant="secondary">{scan.scope.labelTargets} unlabelled</Badge>}
+                {scan.scope.phases.includes("descriptions") && (
+                  <Badge variant="secondary">{scan.scope.descriptionTargets} to describe</Badge>
+                )}
               </div>
             )}
             {scan.connectionNote && (
@@ -235,6 +255,27 @@ export function DoctorClient({ connection }: DoctorClientProps) {
               onToggleMany={toggleMany}
               onApplyOne={applyTable}
               onApplySelected={applySelectedTables}
+            />
+          )}
+          {tab === "descriptions" && (
+            <DescriptionsPanel
+              settings={descriptions}
+              onSettingsChange={setDescriptionSettings}
+              busy={scan.busy}
+              action={taskAction("descriptions")}
+              notices={notices("descriptions")}
+              findings={scan.descriptions}
+              selected={selectedDescriptions}
+              excluded={excluded}
+              applied={applied}
+              emptyMessage={emptyMessage(
+                "descriptions",
+                scan.scope?.descriptionTargets === 0 ? "Every table is already described." : "No new descriptions came back for this run.",
+              )}
+              onToggle={toggle}
+              onToggleMany={toggleMany}
+              onApplyOne={applyDescription}
+              onApplySelected={applySelectedDescriptions}
             />
           )}
           {tab === "relationships" && (

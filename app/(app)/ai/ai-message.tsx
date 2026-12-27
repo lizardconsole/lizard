@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
 import { Sparkles } from "lucide-react";
+import type { QueryRequest } from "@/lib/types";
 import type { AiQueryPlan } from "@/lib/schemas/ai-plan";
+import { FixQueryButton } from "@/components/ai/fix-query-button";
 import { EditQueryDialog } from "./edit-query-dialog";
-import type { Turn } from "./hooks";
+import { STOPPED, type Turn } from "./hooks";
 
 export interface AiMessageProps {
   turn: Turn;
@@ -44,8 +47,40 @@ function PlanSummary({ plan }: PlanSummaryProps) {
   );
 }
 
+interface FixFailedQueryProps {
+  question: string;
+  plan: AiQueryPlan;
+  error: string;
+  onRun: AiMessageProps["onRun"];
+}
+
+function FixFailedQuery({ question, plan, error, onRun }: FixFailedQueryProps) {
+  const [fixError, setFixError] = useState<string | null>(null);
+  const { target, connections, sql, dialect } = plan;
+
+  function onFixed(fixed: QueryRequest) {
+    setFixError(null);
+    void onRun(fixed.sql, { target: fixed.target, connections: fixed.connections, dialect: fixed.dialect });
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <FixQueryButton
+        title={question}
+        query={{ target, connections, sql, dialect }}
+        error={error}
+        settings={undefined}
+        onFixed={onFixed}
+        onError={setFixError}
+      />
+      {fixError && <p className="w-full text-destructive">{fixError}</p>}
+    </div>
+  );
+}
+
 export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps) {
   if (!turn.plan && !turn.error) return null;
+  const failure = !turn.running && turn.error !== STOPPED ? turn.error : undefined;
 
   return (
     <div className="flex items-start gap-2">
@@ -60,6 +95,7 @@ export function AiMessage({ turn, onRun, onUpdatePlan, onStop }: AiMessageProps)
             {turn.error}
           </p>
         )}
+        {turn.plan && failure && <FixFailedQuery question={turn.question} plan={turn.plan} error={failure} onRun={onRun} />}
         {turn.plan && <EditQueryDialog turn={turn} plan={turn.plan} onRun={onRun} onUpdatePlan={onUpdatePlan} onStop={onStop} />}
       </div>
     </div>

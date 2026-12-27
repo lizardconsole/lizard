@@ -1,4 +1,12 @@
-import type { DoctorRelationshipFinding, DoctorTableFinding, SchemaTable, TableOverride, VirtualFk } from "@/lib/types";
+import type {
+  DoctorColumnDescription,
+  DoctorDescriptionFinding,
+  DoctorRelationshipFinding,
+  DoctorTableFinding,
+  SchemaTable,
+  TableOverride,
+  VirtualFk,
+} from "@/lib/types";
 import { qualifiedName } from "@/lib/utils";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import type { TableIndex } from "./doctor-batches";
@@ -9,6 +17,13 @@ export interface RawTableFinding {
   label: string;
   tags: string[];
   note: string;
+}
+
+export interface RawDescriptionFinding {
+  schema: string | null;
+  table: string;
+  note: string;
+  columns: DoctorColumnDescription[];
 }
 
 export interface RawPair {
@@ -33,6 +48,7 @@ export interface DoctorFindingsOptions {
   virtualFks: VirtualFk[];
   maxTagsPerTable: number;
   maxPairs?: number;
+  describeAll?: boolean;
 }
 
 const DEFAULT_MAX_PAIRS = 4;
@@ -54,6 +70,7 @@ function sameColumns(a: string[], b: string[]): boolean {
 
 export class DoctorFindings {
   private readonly seenTables = new Set<string>();
+  private readonly seenDescriptions = new Set<string>();
   private readonly seenRelationships = new Set<string>();
 
   constructor(
@@ -87,6 +104,39 @@ export class DoctorFindings {
       });
     }
     return accepted;
+  }
+
+  acceptDescriptions(raw: RawDescriptionFinding[]): DoctorDescriptionFinding[] {
+    const accepted: DoctorDescriptionFinding[] = [];
+    for (const finding of raw) {
+      const table = this.index.get(finding.schema, finding.table);
+      if (!table) continue;
+      const key = qualifiedName(table.schema, table.name);
+      if (this.seenDescriptions.has(key)) continue;
+
+      const note = this.canDescribe(table.comment) ? clean(finding.note, MAX_NOTE_LENGTH) : "";
+      const columns = this.columnDescriptions(table, finding.columns);
+      if (!note && columns.length === 0) continue;
+
+      this.seenDescriptions.add(key);
+      accepted.push({ schema: table.schema, table: table.name, note, columns });
+    }
+    return accepted;
+  }
+
+  private canDescribe(existing: string | null): boolean {
+    return Boolean(this.options.describeAll) || !existing;
+  }
+
+  private columnDescriptions(table: SchemaTable, raw: DoctorColumnDescription[]): DoctorColumnDescription[] {
+    const helpByColumn = new Map(raw.map((c) => [c.column, clean(c.help, MAX_NOTE_LENGTH)]));
+    const described: DoctorColumnDescription[] = [];
+    for (const { name, comment } of table.columns) {
+      const help = helpByColumn.get(name);
+      if (!help || !this.canDescribe(comment)) continue;
+      described.push({ column: name, help });
+    }
+    return described;
   }
 
   acceptRelationships(raw: RawRelationshipFinding[]): DoctorRelationshipFinding[] {

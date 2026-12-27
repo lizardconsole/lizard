@@ -4,6 +4,7 @@ import { filterReadablePanels } from "@/lib/auth/session";
 import { connectionNamesById, listDashboards } from "@/lib/metadata/dashboard";
 import { listExploreViews } from "@/lib/metadata/views";
 import { lines } from "@/lib/str";
+import { templateVariables } from "@/lib/template";
 
 const MAX_EXAMPLES = 3;
 const MAX_DASHBOARDS = 50;
@@ -31,7 +32,7 @@ function words(text: string): Set<string> {
 
 function exampleBlock({ title, connections, query }: SavedQuery): string {
   const fence = query.dialect === "mongo" ? "js" : "sql";
-  return `\`\`\`${fence}\n// ${title || "untitled"} — connections: ${connections.join(", ")}\n${query.sql.trim()}\n\`\`\``;
+  return `${title || "untitled"} — connections: ${connections.join(", ")}\n\`\`\`${fence}\n${query.sql.trim()}\n\`\`\``;
 }
 
 export async function savedQueryExamples(actorId: string | undefined, scope: string[], question: string): Promise<string> {
@@ -57,7 +58,7 @@ export async function savedQueryExamples(actorId: string | undefined, scope: str
   for (const source of sources) {
     const sql = source.query.sql.trim();
     const connections = source.connections.flatMap((id) => nameById.get(id) ?? []);
-    if (!sql || seen.has(sql) || connections.length === 0) continue;
+    if (!sql || seen.has(sql) || connections.length === 0 || templateVariables(sql).length > 0) continue;
     if (!connections.every((c) => inScope.has(c))) continue;
     seen.add(sql);
     const score = [...words(`${source.title} ${sql}`)].filter((w) => asked.has(w)).length;

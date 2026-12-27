@@ -110,10 +110,10 @@ The database total comes from `/api/catalog/[connection]/size`, bounded by `LIZA
 
 **DBML** (`lib/introspect/dbml.ts`, through `@dbml/core`):
 
-- **For the AI**, with `hints` (row estimates and guessed enums as notes).
+- **For the AI**, with `hints` (row estimates as notes). `getCatalog` runs every catalog through `withAnnotations` (`lib/introspect/descriptions.ts`), which puts the saved descriptions, labels, tags and option values into the notes and uses a chosen primary key when the table has no key.
   - When more than one readable connection is in scope (`isMultiConnectionDBML`), tables are written `"conn.schema"."table"`, like federated SQL.
   - Single-connection output is never prefixed.
-- **Schema export** (`/api/connections/[connection]/dbml`, `connectionSchemaDBML`, the DDL page) has no hints and is never prefixed. The connection's virtual relationships become ordinary `Ref`s; their constants are dropped, and those that repeat a real FK are skipped.
+- **Schema export** (`/api/connections/[connection]/dbml`, `connectionSchemaDBML`, the DDL page) has no hints and is never prefixed. It is meant to be handed to other AIs, so it reads the same `getCatalog` and renders through the same `connectionToDBML` as the AI schema, header included (connection name, description and tags as comments). The connection's virtual relationships become ordinary `Ref`s, and those that repeat a real FK are skipped. Their constants and join hints go into the source table's note.
 - **Diagrams.** `/api/ai/dbml-graph` takes a list of DBML pieces (the AI streams several) and parses each with the library. Tables are merged by id and the version with the most columns wins. Refs to missing tables are dropped, and duplicate refs are merged. An unparsable piece is logged and skipped; only an all-invalid list is a 400. No regex or hand parsing.
 
 ## Overrides and relationships
@@ -173,6 +173,9 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
 
 - Progress streams over SSE, and Stop aborts both the LLM call and the database work.
 - Tool results are cached (`tools/tool-cache.ts`).
+- Follow-ups: the browser sends its earlier turns (question, current plan, error) and the server turns them into messages, so edited SQL counts. No separate message history is stored.
+- Ask AI's check of a plan runs the query in full when it compares text values, and that result is the answer; it isn't run again.
+- An unreachable database or a timeout ends the request with the real error (`isDatabaseUnavailable`); only errors a new query could fix go back to the model.
 - The AI scope and all plans use connection ids. Routes translate them to names for the model and back.
 
 **Connection doctor** (`app/api/ai/doctor/`):
@@ -180,6 +183,8 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
 - The model proposes relationships and labels in batches; `lib/ai/relationship-verifier.ts` test-queries each one.
 - Each batch has its own deadline, concurrency and pool.
 - Each probe is capped by `LIZARD_LLM_DOCTOR_PROBE_TIMEOUT`. A timed-out probe is reported as unchecked, and its permit is released only when it settles.
+- Descriptions are saved as the table override's `note` and the column override's `help`. `getCatalog` adds them to the table and column comments (`lib/introspect/descriptions.ts`), so every AI feature sees them. `getConnectionCatalog` stays raw.
+- A new column override would replace the guessed `redacted` and `readonly` flags, so applying a description saves the guessed values with it.
 - Applying findings writes to the metadata store only.
 
 **Index doctor** (per dashboard):

@@ -1,8 +1,9 @@
 "use client";
 
-import { memo } from "react";
+import { Fragment, memo } from "react";
 import { ArrowRight } from "lucide-react";
-import type { DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
+import type { DoctorDescriptionFinding, DoctorRelationshipFinding, DoctorTableFinding } from "@/lib/types";
+import { qualifiedName } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { tagChipStyle } from "@/lib/data/tag-colors";
@@ -10,7 +11,11 @@ import { ApplyButton } from "./apply-button";
 import { MatchBadge } from "./match-badge";
 
 export function tableKey(t: DoctorTableFinding): string {
-  return `${t.schema}.${t.table}`;
+  return qualifiedName(t.schema, t.table);
+}
+
+export function descriptionKey(d: DoctorDescriptionFinding): string {
+  return `describe:${qualifiedName(d.schema, d.table)}`;
 }
 
 export function relationshipKey(r: DoctorRelationshipFinding): string {
@@ -60,6 +65,42 @@ export const TableFindingRow = memo(function TableFindingRow({
   );
 });
 
+export const DescriptionFindingRow = memo(function DescriptionFindingRow({
+  finding,
+  checked,
+  applied,
+  onToggle,
+  onApply,
+}: RowProps<DoctorDescriptionFinding>) {
+  const key = descriptionKey(finding);
+  return (
+    <div className={ROW_CLASS}>
+      <label className={LABEL_CLASS}>
+        <Checkbox className="mt-0.5" checked={checked} onCheckedChange={(next) => onToggle(key, next)} />
+        <div className="min-w-0 flex-1">
+          <span className="text-[13px] code font-medium">{qualifiedName(finding.schema, finding.table)}</span>
+          {finding.note && <p className="text-[12.5px] mt-0.5 text-foreground">{finding.note}</p>}
+          {finding.columns.length > 0 && (
+            <dl className="mt-1.5 grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+              {finding.columns.map(({ column, help }) => (
+                <Fragment key={column}>
+                  <dt className="code truncate text-muted-foreground-faint" title={column}>
+                    {column}
+                  </dt>
+                  <dd className="text-muted-foreground">{help}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
+        </div>
+      </label>
+      <div className="shrink-0">
+        <ApplyButton size="sm" variant="ghost" label="Apply" applied={applied} onApply={(signal) => onApply(finding, signal)} />
+      </div>
+    </div>
+  );
+});
+
 export const RelationshipFindingRow = memo(function RelationshipFindingRow({
   finding,
   checked,
@@ -74,13 +115,9 @@ export const RelationshipFindingRow = memo(function RelationshipFindingRow({
         <Checkbox className="mt-0.5" checked={checked} onCheckedChange={(next) => onToggle(key, next)} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap text-[13px]">
-            <span className="code">
-              {finding.fromSchema}.{finding.fromTable}
-            </span>
+            <span className="code">{qualifiedName(finding.fromSchema, finding.fromTable)}</span>
             <ArrowRight className="size-3.5 shrink-0 text-muted-foreground-faint" />
-            <span className="code">
-              {finding.toSchema}.{finding.toTable}
-            </span>
+            <span className="code">{qualifiedName(finding.toSchema, finding.toTable)}</span>
             <span className="text-[12px] text-muted-foreground-faint">
               on {finding.pairs.map((p) => `${p.from} = ${p.to}`).join(" AND ")}
             </span>

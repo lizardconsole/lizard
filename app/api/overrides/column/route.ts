@@ -12,6 +12,7 @@ const patchSchema = z.object({
   showOnCard: z.boolean().optional(),
   readonly: z.boolean().optional(),
   redacted: z.boolean().optional(),
+  help: z.string().trim().max(4000).nullable().optional(),
   options: z
     .array(z.union([z.string(), z.object({ name: z.string(), label: z.string() })]))
     .nullable()

@@ -16,6 +16,8 @@ import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
 import { sse } from "@/lib/sse";
 import { fail } from "@/lib/api";
+import { errorMessage } from "@/lib/errors";
+import { isDatabaseUnavailable } from "../dashboard/verification";
 
 const variableSchema = z.object({
   name: z.string(),
@@ -85,9 +87,9 @@ async function* runChart(
       }
       logAiError(e);
       attempts++;
-      const errorMsg = e instanceof Error ? e.message : String(e);
+      const errorMsg = errorMessage(e);
 
-      if (attempts > LLM_MAX_QUERY_RETRIES) {
+      if (attempts > LLM_MAX_QUERY_RETRIES || isDatabaseUnavailable(e)) {
         yield { type: "error", message: errorMsg };
         return;
       }

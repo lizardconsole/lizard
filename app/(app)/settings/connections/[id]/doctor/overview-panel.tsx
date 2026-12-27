@@ -47,12 +47,14 @@ export function OverviewPanel({ scope, schemaMeta, findings, onViewLabels }: Ove
               </StatCard>
             )}
             <StatCard label="Unlabelled tables">{scope.labelTargets}</StatCard>
+            <StatCard label="Undescribed tables">{scope.descriptionTargets}</StatCard>
           </div>
         ) : (
           <div className="text-[12.5px] text-muted-foreground leading-relaxed p-3 rounded-lg border border-border bg-muted/20">
             Open a task on the left and run it. <span className="font-medium text-foreground">Name tables</span> proposes human names and
-            tags; <span className="font-medium text-foreground">Find relationships</span> proposes joins the schema never declared. They are
-            independent — run either one, or both.
+            tags; <span className="font-medium text-foreground">Describe</span> explains tables and columns so the AI answers better;{" "}
+            <span className="font-medium text-foreground">Find relationships</span> proposes joins the schema never declared. They are
+            independent — run any of them.
           </div>
         )}
       </SettingsPanel>

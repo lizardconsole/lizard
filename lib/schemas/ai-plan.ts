@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CHART_TYPE_HINTS, type ChartTypeHint } from "@/lib/types/ai";
+import { optional } from "@/lib/zod";
 import { queryDialectSchema } from "./dashboard";
 
 export const aiQueryPlanSchema = z.object({
@@ -12,9 +13,9 @@ export const aiQueryPlanSchema = z.object({
   filtersApplied: z.array(z.string()).catch([]).default([]),
   assumptions: z.array(z.string()).catch([]).default([]),
   chartTypeHints: z.array(z.enum(CHART_TYPE_HINTS as unknown as readonly [ChartTypeHint, ...ChartTypeHint[]])).catch([]),
-  xField: z.string().optional(),
+  xField: optional(z.string()),
   yFields: z.array(z.string()).catch([]),
-  seriesField: z.string().optional(),
+  seriesField: optional(z.string()),
 });
 
 export type AiQueryPlan = z.infer<typeof aiQueryPlanSchema>;

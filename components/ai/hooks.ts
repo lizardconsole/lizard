@@ -6,14 +6,14 @@ import { useConnection, type ConnectionOption } from "@/components/connections/h
 
 export const SCHEMA_SCOPE_PREF_KEY = "schema.scope";
 
-export interface AiScopePrefs {
+export interface LLMScopePrefs {
   singleConnection: string | null;
   singleConnectionInfo: ConnectionOption | null;
   schemaScope: string[];
   setSchemaScope(next: string[]): void;
 }
 
-export function useLLMScopePrefs(scope: string[]): AiScopePrefs {
+export function useLLMScopePrefs(scope: string[]): LLMScopePrefs {
   const singleConnection = scope.length === 1 ? (scope[0] ?? null) : null;
   const { connection: singleConnectionInfo } = useConnection(singleConnection ?? undefined);
   const connectionId = singleConnectionInfo?.id ?? null;
