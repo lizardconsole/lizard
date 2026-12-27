@@ -35,8 +35,9 @@ describe.skipIf(!SERVER_URL)("concurrent sessions on a remote DuckDB server", ()
     for (let i = 0; i < 20; i++) {
       await (async () => {
         using session = await openServerSession(DUCKDB_TARGET, new AbortController().signal);
-        const running = session.bounded(session.conn.runAndReadAll(SLOW_SQL), new AbortController().signal, "timed out");
-        session.interrupt();
+        const cancel = new AbortController();
+        const running = session.bounded(session.conn.runAndReadAll(SLOW_SQL), { signal: cancel.signal, message: "timed out" });
+        cancel.abort();
         await running.catch(() => {});
       })();
       expect(await runOnServer("SELECT 42 AS n")).toEqual({ n: 42 });

@@ -119,61 +119,50 @@ export async function runFederated(
   using session = serverTarget ? await openServerSession(serverTarget, signal) : await openLocalSession();
   const db = session.conn;
 
-  const interrupt = () => session.interrupt();
-  const attachMs = connections.some((c) => c.engine === "duckdb")
+  const attachTimeout = connections.some((c) => c.engine === "duckdb")
     ? Math.max(FEDERATED_QUERY_TIMEOUT, STORAGE_TIMEOUT)
     : FEDERATED_QUERY_TIMEOUT;
-  let timer = setTimeout(interrupt, attachMs);
-  signal.addEventListener("abort", interrupt);
 
-  try {
-    if (signal.aborted) throw new Error("Query cancelled");
-    const access = await session.bounded(
-      attachConnections(db, connections, remote, { signal }),
-      signal,
-      "Timed out attaching connections",
-      attachMs,
-    );
-    clearTimeout(timer);
-    timer = setTimeout(interrupt, FEDERATED_QUERY_TIMEOUT);
-    if (remote) {
-      const names = connections.map((c) => c.name);
-      await session.bounded(assertAllowedOnServer(db, wrappedSql, names), signal, "Timed out checking the query");
-    }
-
-    const only = connections.length === 1 ? connections[0] : undefined;
-    if (only) await db.run(`USE ${ident(only.name, "duckdb")}.${ident(sqlSchema(only, null), "duckdb")}`);
-
-    const zone = timezone ?? (remote ? "UTC" : undefined);
-    if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);
-
-    if (!remote) {
-      const lockdown = lockdownSQL(access);
-      if (lockdown.length > 0) {
-        for (const statement of lockdown) await db.run(statement);
-        await db.run("SET enable_external_access=false");
-      } else {
-        await db.run("SET disabled_filesystems='LocalFileSystem'");
-      }
-      await db.run("SET lock_configuration=true");
-    }
-
-    if (signal.aborted) throw new Error("Query cancelled");
-    const reader = await session.bounded(readAll(db, wrappedSql, params, remote), signal, "Federated query timed out");
-    const columnNames = reader.columnNames();
-    const columnTypes = reader.columnTypes().map((t) => String(t));
-    const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];
-    const truncated = rawRows.length > MAX_ROWS;
-    const rows = truncated ? rawRows.slice(0, MAX_ROWS) : rawRows;
-    return {
-      columns: columnNames.map((name, i) => ({ name, type: columnTypes[i]?.toLowerCase() ?? "unknown" })),
-      rows,
-      rowCount: rows.length,
-      truncated,
-      duration: Date.now() - started,
-    };
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", interrupt);
+  if (signal.aborted) throw new Error("Query cancelled");
+  const access = await session.bounded(attachConnections(db, connections, remote, { signal }), {
+    signal,
+    message: "Timed out attaching connections",
+    timeout: attachTimeout,
+  });
+  if (remote) {
+    const names = connections.map((c) => c.name);
+    await session.bounded(assertAllowedOnServer(db, wrappedSql, names), { signal, message: "Timed out checking the query" });
   }
+
+  const only = connections.length === 1 ? connections[0] : undefined;
+  if (only) await db.run(`USE ${ident(only.name, "duckdb")}.${ident(sqlSchema(only, null), "duckdb")}`);
+
+  const zone = timezone ?? (remote ? "UTC" : undefined);
+  if (zone) await db.run(`SET SESSION TimeZone = ${quote(zone, "duckdb")}`);
+
+  if (!remote) {
+    const lockdown = lockdownSQL(access);
+    if (lockdown.length > 0) {
+      for (const statement of lockdown) await db.run(statement);
+      await db.run("SET enable_external_access=false");
+    } else {
+      await db.run("SET disabled_filesystems='LocalFileSystem'");
+    }
+    await db.run("SET lock_configuration=true");
+  }
+
+  if (signal.aborted) throw new Error("Query cancelled");
+  const reader = await session.bounded(readAll(db, wrappedSql, params, remote), { signal, message: "Federated query timed out" });
+  const columnNames = reader.columnNames();
+  const columnTypes = reader.columnTypes().map((t) => String(t));
+  const rawRows = reader.getRowObjectsJson() as Record<string, unknown>[];
+  const truncated = rawRows.length > MAX_ROWS;
+  const rows = truncated ? rawRows.slice(0, MAX_ROWS) : rawRows;
+  return {
+    columns: columnNames.map((name, i) => ({ name, type: columnTypes[i]?.toLowerCase() ?? "unknown" })),
+    rows,
+    rowCount: rows.length,
+    truncated,
+    duration: Date.now() - started,
+  };
 }

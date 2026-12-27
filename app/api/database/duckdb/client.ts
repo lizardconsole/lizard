@@ -3,7 +3,7 @@ import { sqlSchema, type ConnectionConfig, type AbortOptions } from "@/lib/types
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { timeout } from "@/lib/promise";
 import { ident } from "@/lib/database/query";
-import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
+import { interruptOnAbort } from "@/lib/database/duckdb/session";
 import { QueryCancelledError, type DBClient } from "../pool/pools-helper";
 import { acquireFileInstance } from "./pool";
 

@@ -9,7 +9,7 @@ import {
 } from "@/lib/types";
 import { FEDERATED_QUERY_TIMEOUT } from "@/config";
 import { timeout } from "@/lib/promise";
-import { interruptOnAbort } from "@/lib/federation/duckdb-runtime";
+import { interruptOnAbort } from "@/lib/database/duckdb/session";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { acquireFileInstance } from "./pool";
 

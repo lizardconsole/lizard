@@ -252,7 +252,7 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
 
 A query spanning connections, or touching MongoDB, runs on DuckDB. Each connection the actor can read is `ATTACH`ed read-only with its read credentials (MongoDB through the `mongo` extension), and filters are pushed down. `@duckdb/node-api` is pinned to `2.0.0-r.1` because 2.0.1 shipped without `mongo`.
 
-`LIZARD_DUCKDB_URL` is parsed by `lib/federation/duckdb-target.ts` and applied by `duckdb-runtime.ts`:
+`LIZARD_DUCKDB_URL` is parsed by `lib/federation/duckdb-target.ts` and applied by `duckdb-runtime.ts`, which opens a `LocalSession` or a `ServerSession` (`lib/database/duckdb/`):
 
 - `memory://`: embedded, private per query;
 - `file:///dir`: embedded, spills to `temp_directory`;
@@ -264,7 +264,8 @@ A query spanning connections, or touching MongoDB, runs on DuckDB. Each connecti
 - Local hosts default to HTTP and others to HTTPS. `DISABLE_SSL true` on `ATTACH` is the only override.
 - After `CONNECT`, `INSTALL` and `ATTACH` are server-wide, visible to every session.
 - Bound parameters aren't carried, so `readAll` uses `PREPARE` / `EXECUTE(<literals>)` / `DEALLOCATE` with `toDuckDBLiteral`.
-- Client interrupts don't stop server work.
+- Client interrupts and disconnecting don't stop server work. `quack_cancel` does, so `DuckDBSession.bounded` sends it from a second client connection when its signal aborts or its timeout passes. Callers never cancel by hand.
+- Every session sets `max_execution_time` to `LIZARD_FEDERATED_QUERY_TIMEOUT`, so a query also ends when Lizard is gone. The setting applies to that session only.
 - There is no per-session sandbox, hence `assertAllowedOnServer`: it parses with `json_serialize_sql` and rejects other catalogs and file, environment and remote functions.
 
 **How the server is used:**

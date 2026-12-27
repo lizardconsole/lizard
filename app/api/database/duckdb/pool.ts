@@ -1,5 +1,6 @@
 import type { DuckDBInstance } from "@duckdb/node-api";
-import { createLocalInstance, interruptOnAbort } from "@/lib/federation/duckdb-runtime";
+import { interruptOnAbort } from "@/lib/database/duckdb/session";
+import { createLocalInstance } from "@/lib/federation/duckdb-runtime";
 import type { AbortOptions, ConnectionConfig } from "@/lib/types";
 import { DUCKDB_MAX_INSTANCES, FILE_CACHE_BUILD_TIMEOUT, STORAGE_TIMEOUT } from "@/config";
 import { onColumnOverrideChange, onConnectionChange } from "@/lib/metadata/store";

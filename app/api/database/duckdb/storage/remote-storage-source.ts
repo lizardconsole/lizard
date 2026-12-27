@@ -4,7 +4,7 @@ import type { DuckDBConnection } from "@duckdb/node-api";
 import type { AbortOptions, DataStorage } from "@/lib/types";
 import { prepareStorage } from "./helpers";
 import { FileRangeReader, type RangeReader } from "../file/range-reader";
-import { interruptOnAbort, openLocalSession } from "@/lib/federation/duckdb-runtime";
+import { openLocalSession } from "@/lib/federation/duckdb-runtime";
 import { quote } from "@/lib/database/query";
 import { FILE_CACHE_BUILD_TIMEOUT, STORAGE_TIMEOUT } from "@/config";
 import { describeErrors, tempFilePath, type FileSource } from "../file/helpers";
@@ -16,13 +16,16 @@ interface BlobRow {
 
 async function remoteVersion(storage: DataStorage, url: string, { signal }: AbortOptions): Promise<string> {
   using session = await openLocalSession();
-  await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
-  const reader = await session.bounded(
-    session.conn.runAndReadAll(`SELECT size, last_modified FROM read_blob(${quote(url, "duckdb")})`),
+  await session.bounded(prepareStorage(session.conn, storage), {
     signal,
-    "Timed out reading the file",
-    STORAGE_TIMEOUT,
-  );
+    message: "Timed out preparing the storage",
+    timeout: STORAGE_TIMEOUT,
+  });
+  const reader = await session.bounded(session.conn.runAndReadAll(`SELECT size, last_modified FROM read_blob(${quote(url, "duckdb")})`), {
+    signal,
+    message: "Timed out reading the file",
+    timeout: STORAGE_TIMEOUT,
+  });
   const row = reader.getRowObjectsJS()[0] as BlobRow | undefined;
   if (!row) throw new Error("no files found");
   return `${row.size}:${String(row.last_modified)}`;
@@ -31,14 +34,15 @@ async function remoteVersion(storage: DataStorage, url: string, { signal }: Abor
 async function download(storage: DataStorage, url: string, { signal }: AbortOptions): Promise<string> {
   const target = tempFilePath(path.extname(url));
   using session = await openLocalSession();
-  using _interrupt = interruptOnAbort(session, signal);
   try {
-    await session.bounded(prepareStorage(session.conn, storage), signal, "Timed out preparing the storage", STORAGE_TIMEOUT);
+    await session.bounded(prepareStorage(session.conn, storage), {
+      signal,
+      message: "Timed out preparing the storage",
+      timeout: STORAGE_TIMEOUT,
+    });
     await session.bounded(
       session.conn.run(`COPY (SELECT content FROM read_blob(${quote(url, "duckdb")})) TO ${quote(target, "duckdb")} (FORMAT blob)`),
-      signal,
-      "Timed out downloading the file",
-      FILE_CACHE_BUILD_TIMEOUT,
+      { signal, message: "Timed out downloading the file", timeout: FILE_CACHE_BUILD_TIMEOUT },
     );
     return target;
   } catch (e) {
