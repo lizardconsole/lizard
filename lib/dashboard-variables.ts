@@ -1,16 +1,28 @@
 import { format, subDays } from "date-fns";
-import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-fns/constants";
-import type { DashboardVariable, QueryDialect, QueryResult, SQLDialect, VariableOption, VariableState } from "@/lib/types";
+import type {
+  DashboardVariable,
+  DateRangeVariable,
+  DateVariable,
+  QueryDialect,
+  QueryResult,
+  SQLDialect,
+  VariableOption,
+  VariableState,
+} from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { template, templateVariables, TemplateVariableError, type TemplateData } from "@/lib/template";
 import { ident, quote } from "@/lib/database/query";
 import {
   DEFAULT_RANGE,
-  dayEnd,
-  dayStart,
-  isDateOnly,
+  intervalUnit,
+  parseDate,
+  rangeDates,
+  rangeLowerBound,
+  rangeUpperBound,
+  resolveMoment,
   resolveTimeRange,
   toTimeRange,
+  withoutTime,
   type DatetimeDefault,
   type TimeRange,
 } from "@/lib/date";
@@ -40,27 +52,26 @@ interface DateRangeParamKeys {
   toKey: string;
 }
 
-export function defaultDatetimeVariable(stored?: DatetimeDefault | null): Extract<DashboardVariable, { type: "daterange" }> {
+export function defaultDatetimeVariable(stored?: DatetimeDefault | null): DateRangeVariable {
   const range = toTimeRange(stored ?? DEFAULT_RANGE);
   return {
     name: DATETIME_VARIABLE_NAME,
     label: DATETIME_VARIABLE_LABEL,
-    type: "daterange",
+    type: "datetimerange",
     ...range,
-    includeTime: true,
   };
 }
 
 export function applySearchParamsToDatetime(
-  dt: Extract<DashboardVariable, { type: "daterange" }>,
+  dt: DateRangeVariable,
   params: URLSearchParams,
-): Extract<DashboardVariable, { type: "daterange" }> {
+): DateRangeVariable {
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
 export function sameVariableValue(a: VariableState, b: VariableState | undefined): boolean {
   if (!b || a.type !== b.type) return false;
-  if (a.type === "daterange" && b.type === "daterange") return a.from === b.from && a.to === b.to;
+  if (isDateRange(a) && isDateRange(b)) return a.from === b.from && a.to === b.to;
   if (a.type === "multiselect" && b.type === "multiselect") {
     return a.values.length === b.values.length && a.values.every((value, i) => value === b.values[i]);
   }
@@ -70,8 +81,8 @@ export function sameVariableValue(a: VariableState, b: VariableState | undefined
 
 export function withDatetimeInSearchParams(
   base: URLSearchParams,
-  dt: Extract<DashboardVariable, { type: "daterange" }>,
-  defaultDt: Extract<DashboardVariable, { type: "daterange" }>,
+  dt: DateRangeVariable,
+  defaultDt: DateRangeVariable,
 ): URLSearchParams {
   const params = new URLSearchParams(base);
   if (sameVariableValue(dt, defaultDt)) {
@@ -93,6 +104,14 @@ export function referencesVariable(sql: string, name: string): boolean {
 export type SelectVariable = Extract<DashboardVariable, { type: "select" }>;
 export type MultiselectVariable = Extract<DashboardVariable, { type: "multiselect" }>;
 export type AutocompleteVariable = Extract<DashboardVariable, { type: "autocomplete" }>;
+
+export function isDate(v: VariableState): v is DateVariable {
+  return v.type === "date" || v.type === "datetime";
+}
+
+export function isDateRange(v: VariableState): v is DateRangeVariable {
+  return v.type === "daterange" || v.type === "datetimerange";
+}
 
 export function hasOptionList(v: DashboardVariable): v is SelectVariable | MultiselectVariable {
   return v.type === "select" || v.type === "multiselect";
@@ -209,7 +228,7 @@ export function optionsFromResult(
 }
 
 export function clearedVariable<T extends VariableState>(v: T): T {
-  if (v.type === "daterange") return v;
+  if (isDateRange(v)) return v;
   if (v.type === "multiselect") return { ...v, values: [] };
   return { ...v, value: "" };
 }
@@ -287,51 +306,34 @@ export function withVariableConnections(v: DashboardVariable, connections: strin
   return v;
 }
 
+export function variableToken({ type, name }: Pick<DashboardVariable, "type" | "name">): string {
+  if (type === "daterange" || type === "datetimerange") return `\${${name}.from}`;
+  return `\${${name}}`;
+}
+
 function isEmptyVariable(v: DashboardVariable): boolean {
-  if (v.type === "daterange") return !v.from && !v.to;
+  if (isDateRange(v)) return !v.from && !v.to;
   if (v.type === "multiselect") return v.values.length === 0;
   if (v.type === "number") return numberLiteral(v.value) === null;
   return !v.value;
 }
 
+function datetimeText(v: DateRangeVariable): TimeRange {
+  const range = resolveTimeRange(v);
+  return { from: rangeLowerBound(range.from), to: rangeUpperBound(range.to) };
+}
+
 function scopeValue(v: DashboardVariable): unknown {
-  if (v.type === "daterange") {
-    const range = resolveTimeRange(v);
-    return { from: rangeLowerBound(range.from), to: rangeUpperBound(range.to) };
-  }
+  if (isDateRange(v)) return v.name === DATETIME_VARIABLE_NAME ? datetimeText(v) : rangeDates(v);
+  if (v.type === "date") return parseDate(rangeLowerBound(resolveMoment(withoutTime(v.value))));
+  if (v.type === "datetime") return parseDate(rangeLowerBound(resolveMoment(v.value)));
   if (v.type === "multiselect") return v.values;
   if (v.type === "number") return Number(numberLiteral(v.value));
   return v.value;
 }
 
-function rangeDate(value: string): Date {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) throw new Error(`"${value}" is not a date`);
-  return date;
-}
-
-interface IntervalStep {
-  max: number;
-  unit: string;
-}
-
-const INTERVAL_STEPS: IntervalStep[] = [
-  { max: 2 * millisecondsInHour, unit: "minute" },
-  { max: 4 * millisecondsInDay, unit: "hour" },
-  { max: 120 * millisecondsInDay, unit: "day" },
-  { max: 104 * millisecondsInWeek, unit: "week" },
-  { max: 3650 * millisecondsInDay, unit: "month" },
-];
-
-function intervalUnit(from: Date, to: Date): string {
-  const span = to.getTime() - from.getTime();
-  return INTERVAL_STEPS.find((step) => span <= step.max)?.unit ?? "year";
-}
-
-function addRangeDates(data: TemplateData, v: Extract<DashboardVariable, { type: "daterange" }>): void {
-  const range = resolveTimeRange(v);
-  const from = range.from ? rangeDate(rangeLowerBound(range.from)) : null;
-  const to = range.to ? rangeDate(rangeUpperBound(range.to)) : null;
+function addRangeDates(data: TemplateData, v: DateRangeVariable): void {
+  const { from, to } = rangeDates(v);
   if (from) data[FROM_VARIABLE_NAME] = from;
   if (to) data[TO_VARIABLE_NAME] = to;
   if (from && to) data[INTERVAL_VARIABLE_NAME] = intervalUnit(from, to);
@@ -344,7 +346,7 @@ function templateData(variables: DashboardVariable[]): TemplateData {
     data[v.name] = scopeValue(v);
   }
   const datetime = variables.find((v) => v.name === DATETIME_VARIABLE_NAME);
-  if (datetime?.type === "daterange" && !isEmptyVariable(datetime)) addRangeDates(data, datetime);
+  if (datetime && isDateRange(datetime) && !isEmptyVariable(datetime)) addRangeDates(data, datetime);
   if (SEARCH_VARIABLE_NAME in data) data[BUILT_IN_SEARCH_VARIABLE_NAME] = data[SEARCH_VARIABLE_NAME];
   data[NOW_VARIABLE_NAME] = new Date();
   return data;
@@ -385,16 +387,15 @@ export function withAiValidationProbes(variables: DashboardVariable[]): Dashboar
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,
-      type: "daterange",
+      type: "datetimerange",
       from: format(subDays(today, 7), "yyyy-MM-dd"),
       to: format(today, "yyyy-MM-dd"),
-      includeTime: true,
     },
   ];
 }
 
 function isClearable(v: DashboardVariable): boolean {
-  return v.type === "text" || v.type === "number" || v.type === "select" || v.type === "autocomplete";
+  return !isDateRange(v) && v.type !== "multiselect";
 }
 
 export function withEmptyValidationProbes(variables: DashboardVariable[]): DashboardVariable[] {
@@ -405,10 +406,9 @@ export function withEmptyValidationProbes(variables: DashboardVariable[]): Dashb
     {
       name: DATETIME_VARIABLE_NAME,
       label: DATETIME_VARIABLE_LABEL,
-      type: "daterange",
+      type: "datetimerange",
       from: format(subDays(today, 7), "yyyy-MM-dd"),
       to: format(today, "yyyy-MM-dd"),
-      includeTime: true,
     },
   ];
 }
@@ -428,32 +428,35 @@ export type VariableValue = string | string[] | TimeRange;
 export type VariableValues = Record<string, VariableValue>;
 
 export function variableValues(variables: VariableState[]): VariableValues {
-  return Object.fromEntries(
-    variables.map((v): [string, VariableValue] => {
-      if (v.type === "daterange") return [v.name, { from: v.from, to: v.to }];
-      if (v.type === "multiselect") return [v.name, v.values];
-      return [v.name, v.value];
-    }),
-  );
+  const values: VariableValues = {};
+  for (const v of variables) {
+    if (isDateRange(v) && v.name === DATETIME_VARIABLE_NAME) {
+      values[FROM_VARIABLE_NAME] = v.from;
+      values[TO_VARIABLE_NAME] = v.to;
+    } else if (isDateRange(v)) values[v.name] = { from: v.from, to: v.to };
+    else if (v.type === "multiselect") values[v.name] = v.values;
+    else values[v.name] = v.value;
+  }
+  return values;
+}
+
+function withDatetimeValues(datetime: DateRangeVariable, values: VariableValues): DateRangeVariable {
+  const from = values[FROM_VARIABLE_NAME];
+  const to = values[TO_VARIABLE_NAME];
+  if (typeof from !== "string" || typeof to !== "string") return datetime;
+  return { ...datetime, from, to };
 }
 
 export function withVariableValues(definitions: DashboardVariable[], values: VariableValues): DashboardVariable[] {
   return definitions.map((def): DashboardVariable => {
+    if (isDateRange(def) && def.name === DATETIME_VARIABLE_NAME) return withDatetimeValues(def, values);
     const value = values[def.name];
     if (value === undefined) return def;
-    if (def.type === "daterange")
+    if (isDateRange(def))
       return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
     if (def.type === "multiselect") return Array.isArray(value) ? { ...def, values: value } : def;
     return typeof value === "string" ? { ...def, value } : def;
   });
-}
-
-function rangeLowerBound(value: string): string {
-  return isDateOnly(value) ? dayStart(value) : value;
-}
-
-function rangeUpperBound(value: string): string {
-  return isDateOnly(value) ? dayEnd(value) : value;
 }
 
 const VAR_PREFIX = "var-";
@@ -462,14 +465,14 @@ function daterangeParamKeys(name: string): DateRangeParamKeys {
   return { fromKey: `${VAR_PREFIX}${name}-from`, toKey: `${VAR_PREFIX}${name}-to` };
 }
 
-function daterangeFromParams(v: Extract<DashboardVariable, { type: "daterange" }>, params: URLSearchParams): TimeRange {
+function daterangeFromParams(v: DateRangeVariable, params: URLSearchParams): TimeRange {
   const { fromKey, toKey } = daterangeParamKeys(v.name);
   return { from: params.get(fromKey) ?? v.from, to: params.get(toKey) ?? v.to };
 }
 
 export function applySearchParamsToVariables<T extends VariableState>(variables: T[], params: URLSearchParams): T[] {
   return variables.map((v) => {
-    if (v.type === "daterange") return { ...v, ...daterangeFromParams(v, params) };
+    if (isDateRange(v)) return { ...v, ...daterangeFromParams(v, params) };
     const key = `${VAR_PREFIX}${v.name}`;
     if (!params.has(key)) return v;
     if (v.type === "multiselect") return { ...v, values: params.getAll(key).filter(Boolean) };
@@ -484,7 +487,7 @@ export function withVariablesInSearchParams(base: URLSearchParams, variables: Va
   }
   const defaultsByName = new Map(defaults.map((d) => [d.name, d]));
   for (const v of variables) {
-    if (v.type === "daterange") {
+    if (isDateRange(v)) {
       const { fromKey, toKey } = daterangeParamKeys(v.name);
       params.delete(fromKey);
       params.delete(toKey);

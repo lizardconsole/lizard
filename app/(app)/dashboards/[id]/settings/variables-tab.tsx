@@ -5,8 +5,8 @@ import { Pencil, Plus, TriangleAlert, X } from "lucide-react";
 import type { DashboardVariable, Panel } from "@/lib/types";
 import { pluralize } from "@/lib/pluralize";
 import { useCopy } from "@/hooks/copy";
-import { DATETIME_VARIABLE_NAME, referencedVariableNames } from "@/lib/dashboard-variables";
-import { DEFAULT_RANGE, toTimeRange } from "@/lib/date";
+import { DATETIME_VARIABLE_NAME, isDate, isDateRange, referencedVariableNames, variableToken } from "@/lib/dashboard-variables";
+import { DEFAULT_RANGE, momentLabel, timeRangeLabel, toTimeRange } from "@/lib/date";
 import { Button } from "@/components/button";
 import { Card } from "@/components/ui/card";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -17,16 +17,24 @@ import { VariableFormCard } from "@/components/charts/variable-form-card";
 import { useConfirm } from "@/hooks/alert";
 import type { SettingsTabProps } from "./settings-tab-props";
 
-const VAR_TYPE_LABEL: Record<Exclude<DashboardVariable["type"], "daterange">, string> = {
+const VAR_TYPE_LABEL: Record<DashboardVariable["type"], string> = {
   text: "Text",
   number: "Number",
   select: "Select",
   multiselect: "Multi-select",
   autocomplete: "Autocomplete",
+  date: "Date",
+  datetime: "Datetime",
+  daterange: "Date range",
+  datetimerange: "Datetime range",
 };
 
 function variableSummary(v: DashboardVariable): string {
-  if (v.type === "daterange") return `${v.from} → ${v.to}`;
+  if (isDateRange(v)) {
+    if (!v.from && !v.to) return "no default";
+    return `default “${timeRangeLabel(v) ?? `${v.from} → ${v.to}`}”`;
+  }
+  if (isDate(v) && v.value) return `default “${momentLabel(v.value)}”`;
   if (v.type === "select" || v.type === "multiselect") {
     return v.source.kind === "static" ? pluralize(v.source.options.length, "option") : "options from query";
   }
@@ -55,7 +63,7 @@ function panelsByVariable(panels: Panel[]): Map<string, string[]> {
 }
 
 const VariableRow = memo(function VariableRow({ variable, usedBy, onEdit, onRemove }: VariableRowProps) {
-  const token = `\${${variable.name}}`;
+  const token = variableToken(variable);
   const [, copy] = useCopy();
   return (
     <Card className="gap-1 p-3">
@@ -70,7 +78,7 @@ const VariableRow = memo(function VariableRow({ variable, usedBy, onEdit, onRemo
           {token}
         </button>
         <span className="tag" style={{ fontSize: 10 }}>
-          {VAR_TYPE_LABEL[variable.type as keyof typeof VAR_TYPE_LABEL] ?? variable.type}
+          {VAR_TYPE_LABEL[variable.type]}
         </span>
         <span className="text-[11px] text-muted-foreground-faint">{variableSummary(variable)}</span>
         <span className="flex-1" />
@@ -112,8 +120,8 @@ function DateRangeCard({ dash, patch, usesDatetimeToken }: DateRangeCardProps) {
         <div className="min-w-0">
           <div className="text-[13px] font-medium">Date range</div>
           <p className="text-[11.5px] text-muted-foreground-faint">
-            Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${datetime.from}"}</span>{" "}
-            / <span className="code">{"${datetime.to}"}</span>.
+            Adds a range picker to this dashboard. Reference it in a panel&apos;s SQL as <span className="code">{"${_from}"}</span> /{" "}
+            <span className="code">{"${_to}"}</span>, without quotes.
           </p>
         </div>
         <span className="flex-1" />
@@ -146,7 +154,7 @@ function DateRangeCard({ dash, patch, usesDatetimeToken }: DateRangeCardProps) {
 export function VariablesTab({ dash, patch }: SettingsTabProps) {
   const [editing, setEditing] = useState<DashboardVariable | "new" | null>(null);
   const confirmRemove = useConfirm({ confirmLabel: "Remove variable" });
-  const variables = useMemo(() => dash.variables.filter((v) => v.type !== "daterange"), [dash.variables]);
+  const { variables } = dash;
   const usedBy = useMemo(() => panelsByVariable(dash.panels), [dash.panels]);
 
   const latest = useRef({ dash, patch, confirmRemove });

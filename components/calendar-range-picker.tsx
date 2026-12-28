@@ -27,7 +27,7 @@ interface PresetButtonProps {
   active?: boolean;
 }
 
-function PresetButton({ label, onClick, active = false }: PresetButtonProps) {
+export function PresetButton({ label, onClick, active = false }: PresetButtonProps) {
   return (
     <button
       type="button"

@@ -19,7 +19,7 @@ describe("substituteVariables templates", () => {
     { name: "q", label: "Search", type: "text", value: "O'Neil" },
     { name: "region", label: "Region", type: "multiselect", source: { kind: "static", options: [] }, values: ["eu", "us"] },
     { name: "unset", label: "Unset", type: "text", value: "" },
-    { name: "datetime", label: "Date range", type: "daterange", from: "2026-01-01", to: "2026-01-31", includeTime: true },
+    { name: "datetime", label: "Date range", type: "datetimerange", from: "2026-01-01", to: "2026-01-31" },
   ];
 
   it("inserts values as they are, so they can be identifiers too", () => {
@@ -131,21 +131,21 @@ describe("variable values sent by viewers", () => {
   const definitions: DashboardVariable[] = [
     { name: "region", label: "Region", type: "text", value: "eu" },
     { name: "plan", label: "Plan", type: "multiselect", values: [], source: { kind: "static", options: [] } },
-    { name: "period", label: "Period", type: "daterange", from: "now-7d", to: "now", includeTime: true },
+    { name: "period", label: "Period", type: "datetimerange", from: "now-7d", to: "now" },
   ];
 
   it("round-trips only names and values onto the saved definitions", () => {
     const values = variableValues([
       { name: "region", label: "x", type: "text", value: "us" },
       { name: "plan", label: "x", type: "multiselect", values: ["pro", "team"], source: { kind: "static", options: [] } },
-      { name: "period", label: "x", type: "daterange", from: "2026-01-01", to: "2026-01-31", includeTime: false },
+      { name: "period", label: "x", type: "daterange", from: "2026-01-01", to: "2026-01-31" },
     ]);
     expect(values).toEqual({ region: "us", plan: ["pro", "team"], period: { from: "2026-01-01", to: "2026-01-31" } });
 
     const applied = withVariableValues(definitions, values);
     expect(applied[0]).toMatchObject({ label: "Region", value: "us" });
     expect(applied[1]).toMatchObject({ label: "Plan", values: ["pro", "team"] });
-    expect(applied[2]).toMatchObject({ label: "Period", from: "2026-01-01", to: "2026-01-31", includeTime: true });
+    expect(applied[2]).toMatchObject({ label: "Period", type: "datetimerange", from: "2026-01-01", to: "2026-01-31" });
   });
 
   it("ignores values of the wrong shape and unknown names", () => {
@@ -153,12 +153,17 @@ describe("variable values sent by viewers", () => {
     expect(applied).toEqual(definitions);
   });
 
-  it("quotes date-range values like any other string", () => {
-    const sql = substituteVariables(
-      "SELECT * FROM t WHERE at >= ${period.from | quote}",
-      withVariableValues(definitions, { period: { from: "x' OR '1'='1", to: "now" } }),
+  it("inserts date-range bounds as timestamps", () => {
+    const applied = withVariableValues(definitions, { period: { from: "2026-01-01 09:30", to: "2026-01-31" } });
+    expect(substituteVariables("at BETWEEN ${period.from} AND ${period.to}", applied)).toBe(
+      "at BETWEEN TIMESTAMP '2026-01-01T09:30:00' AND TIMESTAMP '2026-01-31T23:59:59'",
     );
-    expect(sql).toBe("SELECT * FROM t WHERE at >= 'x'' OR ''1''=''1'");
+    expect(substituteVariables("{ $gte: ${period.from} }", applied, "mongo")).toBe('{ $gte: ISODate("2026-01-01T09:30:00") }');
+  });
+
+  it("never lets text from a date-range value into the query", () => {
+    const applied = withVariableValues(definitions, { period: { from: "x' OR '1'='1", to: "now" } });
+    expect(substituteVariables("at >= ${period.from}", applied)).toMatch(/^at >= TIMESTAMP '[\dT:-]+'$/);
   });
 });
 

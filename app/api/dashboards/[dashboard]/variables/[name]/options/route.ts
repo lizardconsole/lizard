@@ -19,7 +19,7 @@ import { variableValuesSchema } from "@/lib/schemas/dashboard";
 import { DEFAULT_VARIABLE_OPTIONS_CACHE_SECONDS } from "@/config";
 import { sourceOptions } from "../../source-options";
 
-const getBody = createBody(z.object({ q: z.string().default(""), value: z.string().optional(), variables: variableValuesSchema }));
+const getBody = createBody(z.object({ _q: z.string().default(""), value: z.string().optional(), variables: variableValuesSchema }));
 
 const getRouteParams = createParams({ dashboard: z.string(), name: z.string() });
 
@@ -65,7 +65,7 @@ async function autocompleteOptions({ variable, q, value, definitions, actor, sig
   return optionsFromResult(result, variable.valueField, variable.labelField, variable.descriptionField);
 }
 
-export const POST = handler(getBody, getRouteParams, async function POST(req, { q, value, variables }, { dashboard, name }) {
+export const POST = handler(getBody, getRouteParams, async function POST(req, { _q: q, value, variables }, { dashboard, name }) {
   const user = await permission.dashboard(dashboard);
   const dash = await getDashboardVariables(dashboard);
   const definitions = withVariableValues([...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)], variables);

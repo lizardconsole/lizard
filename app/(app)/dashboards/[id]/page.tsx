@@ -4,6 +4,7 @@ import type { DashboardNamePatch, IdParams } from "@/lib/types";
 import { useMemo } from "react";
 import { useParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
+import { isDateRange } from "@/lib/dashboard-variables";
 import { request } from "@/lib/request";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboard, useDashboards } from "@/components/charts/hooks";
@@ -26,7 +27,7 @@ export default function DashboardPage() {
 
   const crossFilter = (field: string, value: string) => {
     const variable = varValues.find((v) => v.name === field);
-    if (!variable || variable.type === "daterange") return;
+    if (!variable || isDateRange(variable)) return;
     updateVar(field, variable.type === "multiselect" ? { values: [value] } : { value });
   };
 

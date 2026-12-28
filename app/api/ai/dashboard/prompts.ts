@@ -68,18 +68,18 @@ const MONGO_PANEL_RULES = lines(
 );
 
 const SQL_NO_DATE_RANGE_RULE =
-  "The dashboard has no date range filter: never emit ${datetime.from}/${datetime.to} or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when the panel needs a time window.";
+  "The dashboard has no date range filter: never emit ${_from}/${_to} or any other date-range variable. Write fixed date predicates inline (e.g. expense_date >= CURRENT_DATE - INTERVAL '30 days') when the panel needs a time window.";
 
 const MONGO_NO_DATE_RANGE_RULE =
-  "The dashboard has no date range filter: never emit ${datetime.from}/${datetime.to} or any other date-range variable. Write fixed windows inline relative to now, e.g. { $match: { $expr: { $gte: ['$createdAt', { $dateSubtract: { startDate: '$$NOW', unit: 'day', amount: 30 } }] } } }.";
+  "The dashboard has no date range filter: never emit ${_from}/${_to} or any other date-range variable. Write fixed windows inline relative to now, e.g. { $match: { $expr: { $gte: ['$createdAt', { $dateSubtract: { startDate: '$$NOW', unit: 'day', amount: 30 } }] } } }.";
 
 const SQL_DATE_RANGE_USAGE =
-  "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable) — ALWAYS with quote, no exceptions: col BETWEEN ${datetime.from | quote} AND ${datetime.to | quote}. Substitutes as a full datetime, e.g. 2023-10-10 12:00:00 — never bare-date only.";
+  "The dashboard has a date range filter. If a date filter makes sense for this panel, use ${_from}/${_to} (never a custom date variable) — bare, never inside quotes: col BETWEEN ${_from} AND ${_to}. Each substitutes as a complete literal, e.g. TIMESTAMP '2023-10-10T12:00:00'. Column stored as text: format it like the stored values, e.g. ${_from | date: \"%Y-%m-%d\" | quote}.";
 
 const MONGO_DATE_RANGE_USAGE = lines(
-  'The dashboard has a date range filter. If a date filter makes sense for this panel, use ${datetime.from | quote}/${datetime.to | quote} (never a custom date variable). They substitute as JSON strings like "2023-10-10 12:00:00", so:',
-  "- Date-typed field: wrap in ISODate — { $match: { createdAt: { $gte: ISODate(${datetime.from | quote}), $lte: ISODate(${datetime.to | quote}) } } }.",
-  "- Field stored as a date string (check with preview_data): compare as strings — { createdAt: { $gte: ${datetime.from | quote}, $lte: ${datetime.to | quote} } }.",
+  'The dashboard has a date range filter. If a date filter makes sense for this panel, use ${_from}/${_to} (never a custom date variable). Bare, each substitutes as a complete ISODate("2023-10-10T12:00:00"), so:',
+  "- Date-typed field: use them bare, never wrapped in ISODate or quotes — { $match: { createdAt: { $gte: ${_from}, $lte: ${_to} } } }.",
+  '- Field stored as a date string (check with preview_data): format them like the stored values — { createdAt: { $gte: ${_from | date: "%Y-%m-%d %H:%M:%S" | quote}, $lte: ${_to | date: "%Y-%m-%d %H:%M:%S" | quote} } }.',
   "A string compared with a Date never matches — it silently returns nothing.",
 );
 

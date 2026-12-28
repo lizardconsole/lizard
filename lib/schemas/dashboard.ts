@@ -78,10 +78,14 @@ export const dashboardVariableSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     ...variableBaseFields,
-    type: z.literal("daterange"),
+    type: z.enum(["date", "datetime"]),
+    value: z.string(),
+  }),
+  z.object({
+    ...variableBaseFields,
+    type: z.enum(["daterange", "datetimerange"]),
     from: z.string(),
     to: z.string(),
-    includeTime: z.boolean(),
   }),
   z.object({
     ...variableBaseFields,

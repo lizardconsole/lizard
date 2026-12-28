@@ -53,7 +53,7 @@ interface LazyOptionsQuery {
   staleTime: number;
 }
 
-const MAX_VISIBLE_CHIPS = 2;
+const MAX_VISIBLE_CHIPS = 4;
 
 function useLazyOptions({ queryKey, load, eager, disabled, staleTime }: LazyOptionsQuery) {
   const [requested, setRequested] = useState(false);
@@ -217,7 +217,7 @@ export function LazyMultiSelect({
         className={cn("min-h-7 w-auto min-w-24 max-w-64 flex-nowrap gap-1 overflow-hidden bg-card py-0.5 pr-1 dark:bg-input/30", className)}
       >
         {visible.map((o) => (
-          <ComboboxChip key={o.value} className="max-w-24">
+          <ComboboxChip key={o.value} className="min-w-0 max-w-24">
             <span className="truncate">{o.label}</span>
           </ComboboxChip>
         ))}

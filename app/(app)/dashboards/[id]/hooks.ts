@@ -1,6 +1,6 @@
 "use client";
 
-import type { DashboardVariable, DashboardView, VariableView } from "@/lib/types";
+import type { DashboardView, DateRangeVariable, VariableView } from "@/lib/types";
 import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { z } from "zod";
@@ -33,13 +33,11 @@ export const useDashboardDraft = createLocalStorage(
   },
 );
 
-type DatetimeVariable = Extract<DashboardVariable, { type: "daterange" }>;
-
 export type VariablePatch = Partial<VariableView>;
 
 interface VariablesState {
   variables: VariableView[];
-  datetime: DatetimeVariable;
+  datetime: DateRangeVariable;
 }
 
 interface LocalVariablesState {
@@ -49,7 +47,7 @@ interface LocalVariablesState {
 
 export interface DashboardVariablesControls extends VariablesState {
   updateVar(name: string, patch: VariablePatch): void;
-  updateDatetime(patch: Partial<DatetimeVariable>): void;
+  updateDatetime(patch: Partial<DateRangeVariable>): void;
 }
 
 function withDependentsCleared(variables: VariableView[], changed: string): VariableView[] {
@@ -90,7 +88,7 @@ export function useDashboardVariables(dash: Pick<DashboardView, "variables" | "o
     commit({ ...state, variables: patchedVariables(state.variables, name, patch) });
   }
 
-  function updateDatetime(patch: Partial<DatetimeVariable>) {
+  function updateDatetime(patch: Partial<DateRangeVariable>) {
     commit({
       datetime: { ...state.datetime, ...patch },
       variables: withDependentsCleared([...state.variables, state.datetime], state.datetime.name).filter(

@@ -1,5 +1,6 @@
 import type { SystemModelMessage } from "ai";
 import { LLM_PROMPT_CACHE_TTL } from "@/config";
+import { DATETIME_VARIABLE_NAME, FROM_VARIABLE_NAME, TO_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { lines } from "@/lib/str";
 import { schema2prompt } from "@/lib/introspect/dbml";
 import type { AiPromptVariable } from "@/lib/types";
@@ -166,8 +167,14 @@ export function variableRules(variables?: AiPromptVariable[]): string {
   return lines(
     "AVAILABLE DASHBOARD VARIABLES (use Grafana-style ${var_name} token syntax in SQL WHERE clauses when appropriate):",
     variables.map((v) => {
-      if (v.type === "daterange") {
-        return `- Date range variable "${v.label}": use token \${${v.name}.from} for start (${v.from}) and \${${v.name}.to} for end (${v.to})`;
+      if (v.name === DATETIME_VARIABLE_NAME) {
+        return `- Dashboard date range "${v.label}": use \${${FROM_VARIABLE_NAME}} for start (${v.from}) and \${${TO_VARIABLE_NAME}} for end (${v.to}) without quotes, each becomes a complete timestamp literal (ISODate in MongoDB)`;
+      }
+      if (v.type === "daterange" || v.type === "datetimerange") {
+        return `- Date range variable "${v.label}": use token \${${v.name}.from} for start (${v.from}) and \${${v.name}.to} for end (${v.to}) without quotes, each becomes a complete timestamp literal (ISODate in MongoDB)`;
+      }
+      if (v.type === "date" || v.type === "datetime") {
+        return `- Date variable "${v.label}": use token \${${v.name}} without quotes, it becomes a complete timestamp literal (ISODate in MongoDB)`;
       }
       return `- Variable "${v.label}": use token \${${v.name}} (type: ${v.type}${v.value ? `, current value: "${v.value}"` : ""})`;
     }),

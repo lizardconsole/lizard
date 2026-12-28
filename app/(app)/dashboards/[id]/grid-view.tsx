@@ -14,8 +14,8 @@ import "react-grid-layout/css/styles.css";
 import { Settings2, Plus, Copy, Edit, Rows3, ChevronDown, ClipboardPaste, Loader2, Undo2 } from "lucide-react";
 import type {
   DashboardRow,
-  DashboardVariable,
   DashboardView,
+  DateRangeVariable,
   Panel,
   PanelDraft,
   PanelLayoutItem,
@@ -69,6 +69,10 @@ const PRINT_GRID_CLASS =
 const PRINT_ITEM_CLASS =
   "print:relative! print:inset-auto! print:transform-none! print:w-auto! print:h-auto! print:break-inside-avoid print:[grid-column:var(--print-col)/span_var(--print-span)] print:[grid-row:var(--print-row)/span_var(--print-rows)]";
 
+const FILTER_ROW_CLASS = "flex flex-wrap items-center gap-1 mb-5 after:grow-[9999] after:content-['']";
+
+const FILTER_CONTROL_CLASS = "flex-auto max-w-none [&_[data-slot=input-group-control]]:flex-auto";
+
 interface GridItem {
   key: string;
   x: number;
@@ -101,7 +105,7 @@ interface GridDashboardViewProps {
   dash: WithPermissionSet<DashboardView>;
   sortedPanels: PanelView[];
   variables: VariableView[];
-  datetime: DashboardVariable & { type: "daterange" };
+  datetime: DateRangeVariable;
   updateVar(name: string, patch: VariablePatch): void;
   updateDatetime(patch: VariablePatch): void;
   onCrossFilter(field: string, value: string): void;
@@ -508,7 +512,7 @@ export function GridDashboardView({
   });
 
   const renderSaved = (panel: PanelView) => (
-    <SavedPanel {...cardProps(panel.id)} panel={panel} variables={[...variables, datetime]} dashboardId={dash.id} />
+    <SavedPanel {...cardProps(panel.id)} panel={panel} variables={hasDatetime ? [...variables, datetime] : variables} dashboardId={dash.id} />
   );
 
   const renderDraft = (panel: Panel) => {
@@ -627,16 +631,17 @@ export function GridDashboardView({
             </>
           )}
           {canEdit && !canChange && (
-            <Button
-              size="sm"
-              variant="secondary"
-              className="print:hidden"
-              aria-label="Duplicate this dashboard"
-              title="Duplicate this dashboard"
-              onClick={() => setDuplicating(true)}
-            >
-              <Copy className="size-3.5" />
-            </Button>
+            <ButtonGroup className="print:hidden">
+              <Button
+                size="sm"
+                variant="secondary"
+                aria-label="Duplicate this dashboard"
+                title="Duplicate this dashboard"
+                onClick={() => setDuplicating(true)}
+              >
+                <Copy className="size-3.5" />
+              </Button>
+            </ButtonGroup>
           )}
           {canChange && !editMode && (
             <ButtonGroup className="print:hidden">
@@ -697,9 +702,9 @@ export function GridDashboardView({
       </div>
 
       {variables.length > 0 && (
-        <div className="flex items-center gap-2 mb-5 flex-wrap">
+        <div className={FILTER_ROW_CLASS}>
           {variables.map((v) => (
-            <ButtonGroup key={v.name} aria-label={v.label || v.name} className="min-w-0 max-w-full">
+            <ButtonGroup key={v.name} aria-label={v.label || v.name} className="min-w-0 max-w-[min(100%,28rem)] grow">
               <ButtonGroupText
                 render={<label htmlFor={`${filterId}-${v.name}`} />}
                 className="shrink-0 rounded-l-full border-input bg-slate-50 pr-2 text-[12px] font-normal whitespace-nowrap text-muted-foreground dark:bg-card"
@@ -712,6 +717,7 @@ export function GridDashboardView({
                 variables={[...variables, datetime]}
                 dashboardId={dash.id}
                 onChange={(patch) => updateVar(v.name, patch)}
+                className={FILTER_CONTROL_CLASS}
               />
             </ButtonGroup>
           ))}

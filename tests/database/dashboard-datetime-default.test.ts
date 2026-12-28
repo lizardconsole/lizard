@@ -195,7 +195,7 @@ describe("turning a stored range back into a preset", () => {
 describe("what the dashboard opens on", () => {
   it("uses the stored range", () => {
     const v = defaultDatetimeVariable({ value: 30, unit: "days" });
-    expect(v.type).toBe("daterange");
+    expect(v.type).toBe("datetimerange");
     expect(v).toMatchObject({ from: "now-30d", to: "now" });
   });
 
@@ -251,7 +251,6 @@ describe("saving an edited dashboard datetime default", () => {
       ...defaultDatetimeVariable(),
       from: "2024-01-01",
       to: "2024-01-31",
-      includeTime: false,
     };
 
     expect(detectDatetimeDefaultChange(datetime, { value: 7, unit: "days" })).toEqual({

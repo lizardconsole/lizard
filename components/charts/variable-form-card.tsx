@@ -10,7 +10,6 @@ import type { QuerySourceFields } from "@/lib/schemas/dashboard";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { Card } from "@/components/ui/card";
 import { DataSelect } from "@/components/ui/data-select";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -22,11 +21,15 @@ import {
   DEFAULT_AUTOCOMPLETE_LIMIT,
   BUILT_IN_PREFIX,
   hasOptionList,
+  isDate,
+  isDateRange,
   optionsFromResult,
   PREVIEW_ROW_LIMIT,
   variablesProblem,
+  variableToken,
 } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date";
+import { DatePicker } from "@/components/date-picker";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
@@ -38,7 +41,10 @@ const VAR_TYPE_OPTIONS: ValueOption<DashboardVariable["type"]>[] = [
   { value: "select", label: "Select" },
   { value: "multiselect", label: "Multi-select" },
   { value: "autocomplete", label: "Autocomplete" },
+  { value: "date", label: "Date" },
+  { value: "datetime", label: "Datetime" },
   { value: "daterange", label: "Date range" },
+  { value: "datetimerange", label: "Datetime range" },
 ];
 
 const AUTOCOMPLETE_PREVIEW_VARIABLES: DashboardVariable[] = [{ name: "q", label: "Search", type: "text", value: "" }];
@@ -240,9 +246,10 @@ function blankVariable({ name, label }: DashboardVariable, type: DashboardVariab
   if (type === "text") return { name, label, type, value: "" };
   if (type === "number") return { name, label, type, value: "" };
   if (type === "autocomplete") return { name, label, type, ...defaultQuerySourceFields(), value: "" };
-  if (type === "daterange") {
+  if (type === "date" || type === "datetime") return { name, label, type, value: "" };
+  if (type === "daterange" || type === "datetimerange") {
     const range = toCalendarTimeRange(DEFAULT_RANGE);
-    return { name, label, type, from: range.from, to: range.to, includeTime: false };
+    return { name, label, type, from: range.from, to: range.to };
   }
   if (type === "multiselect") return { name, label, type, source: defaultStaticSource(), values: [] };
   return { name, label, type, source: defaultStaticSource(), value: "" };
@@ -271,7 +278,7 @@ function withSource(d: DashboardVariable, source: SelectSource): DashboardVariab
 
 function selectedDefaults(d: DashboardVariable): string[] {
   if (d.type === "multiselect") return d.values;
-  if (d.type === "daterange") return [];
+  if (isDateRange(d)) return [];
   return d.value ? [d.value] : [];
 }
 
@@ -279,7 +286,7 @@ function withDefaultPicked(d: DashboardVariable, value: string): DashboardVariab
   if (d.type === "multiselect") {
     return { ...d, values: d.values.includes(value) ? d.values.filter((v) => v !== value) : [...d.values, value] };
   }
-  if (d.type === "daterange") return d;
+  if (isDateRange(d)) return d;
   return { ...d, value: d.value === value ? "" : value };
 }
 
@@ -329,7 +336,8 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
   const activeFields: QuerySourceFields | null =
     hasOptionList(draft) && draft.source.kind === "query" ? draft.source : draft.type === "autocomplete" ? draft : null;
 
-  const RangePicker = draft.type === "daterange" && draft.includeTime ? DatetimeRangePicker : DateRangePicker;
+  const RangePicker = draft.type === "datetimerange" ? DatetimeRangePicker : DateRangePicker;
+  const token = variableToken({ type: draft.type, name: draft.name || "name" });
 
   const canSave =
     !problem &&
@@ -496,25 +504,36 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
           </div>
         )}
 
-        {draft.type === "daterange" && (
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-            <label className="flex items-center gap-2 text-[12.5px] text-muted-foreground">
-              <Switch
-                size="sm"
-                checked={draft.includeTime}
-                onCheckedChange={(on) => setDraft((d) => (d.type === "daterange" ? { ...d, includeTime: on } : d))}
-              />
-              Include time
-            </label>
-            <Field>
-              <FieldLabel>Default range</FieldLabel>
-              <RangePicker
-                from={draft.from}
-                to={draft.to}
-                onChange={({ from, to }) => setDraft((d) => (d.type === "daterange" ? { ...d, from, to } : d))}
-              />
-            </Field>
-          </div>
+        {isDate(draft) && (
+          <Field>
+            <FieldLabel>Default value</FieldLabel>
+            <DatePicker
+              value={draft.value}
+              includeTime={draft.type === "datetime"}
+              onChange={(value) => setDraft((d) => ({ ...d, value }) as DashboardVariable)}
+              className="w-fit"
+            />
+            <p className="text-[11.5px] text-muted-foreground-faint">
+              Goes in as a complete timestamp, so it needs no quotes. To match a whole day on a timestamp column, compare dates:{" "}
+              <span className="code">{`DATE(created_at) = ${token}`}</span>.
+            </p>
+          </Field>
+        )}
+
+        {isDateRange(draft) && (
+          <Field>
+            <FieldLabel>Default range</FieldLabel>
+            <RangePicker
+              from={draft.from}
+              to={draft.to}
+              onChange={({ from, to }) => setDraft((d) => (isDateRange(d) ? { ...d, from, to } : d))}
+              triggerClassName="w-fit"
+            />
+            <p className="text-[11.5px] text-muted-foreground-faint">
+              Both ends go in as complete timestamps, so they need no quotes:{" "}
+              <span className="code">{`created_at BETWEEN ${token} AND \${${draft.name || "name"}.to}`}</span>.
+            </p>
+          </Field>
         )}
       </FieldGroup>
 
@@ -523,7 +542,7 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
         {hasOptionList(draft) &&
           draft.source.kind === "query" &&
           `Only the first ${config.VARIABLE_OPTIONS_MAX_ROWS} rows become options; use Autocomplete for larger lists. `}
-        Use <span className="code">{`\${${draft.name || "name"}}`}</span> in panel SQL.
+        Use <span className="code">{token}</span> in panel SQL.
       </p>
 
       {problem && <p className="text-[12px] text-destructive">{problem}</p>}

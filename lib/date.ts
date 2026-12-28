@@ -15,6 +15,7 @@ import {
   subWeeks,
   subYears,
 } from "date-fns";
+import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-fns/constants";
 
 const DATE_ONLY = "yyyy-MM-dd";
 
@@ -142,6 +143,80 @@ function resolveDateMath(value: string, roundUp: boolean, now: Date): string {
   if (rounding === "d") resolved = roundUp ? endOfDay(resolved) : startOfDay(resolved);
   if (rounding === "y") resolved = roundUp ? endOfYear(resolved) : startOfYear(resolved);
   return format(resolved, rounding ? DATE_ONLY : "yyyy-MM-dd HH:mm");
+}
+
+export function resolveMoment(value: string, now: Date = new Date()): string {
+  return resolveDateMath(value, false, now);
+}
+
+export function parseDate(value: string): Date {
+  const date = new Date(value);
+  if (!isValid(date)) throw new Error(`"${value}" is not a date`);
+  return date;
+}
+
+export function rangeLowerBound(value: string): string {
+  return isDateOnly(value) ? dayStart(value) : value;
+}
+
+export function rangeUpperBound(value: string): string {
+  return isDateOnly(value) ? dayEnd(value) : value;
+}
+
+export interface RangeDates {
+  from?: Date;
+  to?: Date;
+}
+
+export function rangeDates(value: TimeRange): RangeDates {
+  const range = resolveTimeRange(value);
+  const dates: RangeDates = {};
+  if (range.from) dates.from = parseDate(rangeLowerBound(range.from));
+  if (range.to) dates.to = parseDate(rangeUpperBound(range.to));
+  return dates;
+}
+
+interface IntervalStep {
+  max: number;
+  unit: string;
+}
+
+const INTERVAL_STEPS: IntervalStep[] = [
+  { max: 2 * millisecondsInHour, unit: "minute" },
+  { max: 4 * millisecondsInDay, unit: "hour" },
+  { max: 120 * millisecondsInDay, unit: "day" },
+  { max: 104 * millisecondsInWeek, unit: "week" },
+  { max: 3650 * millisecondsInDay, unit: "month" },
+];
+
+export function intervalUnit(from: Date, to: Date): string {
+  const span = to.getTime() - from.getTime();
+  return INTERVAL_STEPS.find((step) => span <= step.max)?.unit ?? "year";
+}
+
+export interface MomentPreset {
+  label: string;
+  value: string;
+}
+
+export const DAY_PRESETS: MomentPreset[] = [
+  { label: "Today", value: "now/d" },
+  { label: "Yesterday", value: "now-1d/d" },
+  { label: "7 days ago", value: "now-7d/d" },
+  { label: "30 days ago", value: "now-30d/d" },
+  { label: "Start of this year", value: "now/y" },
+];
+
+export const MOMENT_PRESETS: MomentPreset[] = [{ label: "Now", value: "now" }, ...DAY_PRESETS];
+
+export function momentLabel(value: string): string {
+  return MOMENT_PRESETS.find((preset) => preset.value === value)?.label ?? value;
+}
+
+export function withoutTime(value: string): string {
+  if (value === "now") return "now/d";
+  if (isDateMath(value)) return value;
+  return splitDateAndTime(value)[0];
 }
 
 export interface DatePreset {

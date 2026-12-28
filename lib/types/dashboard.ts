@@ -186,12 +186,24 @@ interface VariableBase {
   label: string;
 }
 
+export interface DateVariable extends VariableBase {
+  type: "date" | "datetime";
+  value: string;
+}
+
+export interface DateRangeVariable extends VariableBase {
+  type: "daterange" | "datetimerange";
+  from: string;
+  to: string;
+}
+
 export type DashboardVariable =
   | (VariableBase & { type: "text"; value: string })
   | (VariableBase & { type: "number"; value: string })
   | (VariableBase & { type: "select"; source: SelectSource; value: string })
   | (VariableBase & { type: "multiselect"; source: SelectSource; values: string[] })
-  | (VariableBase & { type: "daterange"; from: string; to: string; includeTime: boolean })
+  | DateVariable
+  | DateRangeVariable
   | (VariableBase &
       QuerySourceFields & {
         type: "autocomplete";

@@ -3,13 +3,14 @@
 import type { ValueOption } from "@/lib/types/options";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2 } from "lucide-react";
+import { Loader2, XIcon } from "lucide-react";
 import { request } from "@/lib/request";
 import type { AbortOptions, VariableOption, VariableView } from "@/lib/types";
-import { variableValues, type VariableValues } from "@/lib/dashboard-variables";
+import { isDate, isDateRange, variableValues, type VariableValues } from "@/lib/dashboard-variables";
 import { useDebounced } from "@/hooks/timer";
 import { Combobox, ComboboxInput, ComboboxContent, ComboboxList, ComboboxItem, ComboboxEmpty } from "@/components/ui/combobox";
-import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { DatePicker } from "@/components/date-picker";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
 import { emptyText, knownOption, LazyMultiSelect, LazySelect } from "@/components/lazy-select";
 import { loadVariableOptions } from "@/app/(app)/dashboards/[id]/query-batch-loader";
@@ -92,16 +93,28 @@ function TextVariableInput({ id, value, onChange, className, type = "text" }: Te
   const commit = () => {
     if (draft !== value) onChange(draft);
   };
+  const clear = () => {
+    setDraft("");
+    if (value !== "") onChange("");
+  };
   return (
-    <Input
-      id={id}
-      type={type}
-      className={cn("field-sizing-content min-w-24 max-w-64 px-2.5", CONTROL_BASE, className)}
-      value={draft}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => e.key === "Enter" && commit()}
-    />
+    <InputGroup className={cn(CONTENT_WIDTH, CONTROL_BASE, className)}>
+      <InputGroupInput
+        id={id}
+        type={type}
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+      />
+      {draft !== "" && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton size="icon-xs" aria-label="Clear" onMouseDown={(e) => e.preventDefault()} onClick={clear}>
+            <XIcon className="pointer-events-none" />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
   );
 }
 
@@ -130,8 +143,19 @@ export function VariableValueControl({ id, variable, dashboardId, onChange, clas
       />
     );
   }
-  if (variable.type === "daterange") {
-    const RangePicker = variable.includeTime ? DatetimeRangePicker : DateRangePicker;
+  if (isDate(variable)) {
+    return (
+      <DatePicker
+        id={id}
+        value={variable.value}
+        includeTime={variable.type === "datetime"}
+        onChange={(value) => onChange({ value })}
+        className={className}
+      />
+    );
+  }
+  if (isDateRange(variable)) {
+    const RangePicker = variable.type === "datetimerange" ? DatetimeRangePicker : DateRangePicker;
     return <RangePicker id={id} from={variable.from} to={variable.to} onChange={(patch) => onChange(patch)} triggerClassName={className} />;
   }
   if (variable.type === "autocomplete") {
@@ -193,7 +217,7 @@ interface VariableOptionsRequest {
 
 interface VariableOptionsBody {
   variables: VariableValues;
-  q?: string;
+  _q?: string;
   value?: string;
 }
 
@@ -202,7 +226,7 @@ function fetchVariableOptions(
   { signal }: AbortOptions,
 ): Promise<VariableOption[]> {
   const body: VariableOptionsBody = { variables: variableValues(parents) };
-  if (q !== undefined) body.q = q;
+  if (q !== undefined) body._q = q;
   if (value !== undefined) body.value = value;
   return request.post<VariableOption[]>(`/api/dashboards/${dashboardId}/variables/${encodeURIComponent(name)}/options`, body, { signal });
 }

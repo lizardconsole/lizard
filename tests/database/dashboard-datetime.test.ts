@@ -1,17 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { substituteVariables, withDatetimeInSearchParams } from "@/lib/dashboard-variables";
 import { resolveTimeRange, toCalendarTimeRange } from "@/lib/date";
-import type { DashboardVariable } from "@/lib/types";
-
-type DateRangeVariable = Extract<DashboardVariable, { type: "daterange" }>;
+import type { DateRangeVariable } from "@/lib/types";
 
 const range = (from: string, to: string): DateRangeVariable => ({
   name: "datetime",
   label: "Date range",
-  type: "daterange",
+  type: "datetimerange",
   from,
   to,
-  includeTime: true,
 });
 
 describe("date-range substitution", () => {
