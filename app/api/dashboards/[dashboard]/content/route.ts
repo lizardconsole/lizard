@@ -7,14 +7,14 @@ import { panelSchema } from "@/lib/schemas/block-spec";
 import { dashboardOptionsSchema, dashboardVariablesSchema } from "@/lib/schemas/dashboard";
 import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
+import { isSameQuery } from "@/lib/query-target";
 
 const MAX_PANELS = 500;
 
 function panelQueryChanged(before: PanelWithSpec, after: PanelWithSpec): boolean {
-  if (JSON.stringify(before.connections) !== JSON.stringify(after.connections)) return true;
-  if (before.spec.query.sql !== after.spec.query.sql) return true;
-  if (before.spec.query.dialect !== after.spec.query.dialect) return true;
-  return before.spec.query.target !== after.spec.query.target;
+  const was = { ...before.spec.query, connections: before.connections };
+  const now = { ...after.spec.query, connections: after.connections };
+  return was.target !== now.target || !isSameQuery(was, now);
 }
 
 const getBody = createBody(

@@ -2,7 +2,9 @@ import type { DBEngine, QueryRequest, QueryTarget, SQLDialect } from "@/lib/type
 import { hasSQLDialect, requiresFederation } from "@/lib/types";
 import { NUL } from "@/lib/utils";
 
-export function isSameQuery(a: QueryRequest, b: QueryRequest): boolean {
+export type ComparableQuery = Pick<QueryRequest, "sql" | "dialect" | "connections">;
+
+export function isSameQuery(a: ComparableQuery, b: ComparableQuery): boolean {
   return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
 }
 

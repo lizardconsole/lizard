@@ -14,6 +14,7 @@ import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
 import { genKey } from "@/lib/gen-key";
+import { isSameQuery } from "@/lib/query-target";
 import { validatePanelSpec } from "./validate-panel-spec";
 
 interface EditPanelModalProps {
@@ -71,8 +72,10 @@ function EditPanelForm({ panel, variables, onClose, onSave }: EditPanelModalProp
 
   const { target, dialect } = useQueryTarget(draft.conns, draft.language);
 
-  const queryDirty =
-    draft.sql !== spec.query.sql || dialect !== spec.query.dialect || JSON.stringify(draft.conns) !== JSON.stringify(ranConnections);
+  const queryDirty = !isSameQuery(
+    { sql: draft.sql, dialect, connections: draft.conns },
+    { sql: spec.query.sql, dialect: spec.query.dialect, connections: ranConnections },
+  );
   const canRun = !!draft.sql.trim() && draft.conns.length > 0;
 
   function applyQuery({ target, sql, dialect, connections }: QueryRequest) {

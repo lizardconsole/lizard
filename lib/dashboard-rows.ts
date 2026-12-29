@@ -32,7 +32,7 @@ export function hiddenPanelIds(rows: DashboardRow[], panels: PanelLayoutItem[], 
   return hidden;
 }
 
-interface GridState {
+export interface GridState {
   rows: DashboardRow[];
   panels: Panel[];
 }

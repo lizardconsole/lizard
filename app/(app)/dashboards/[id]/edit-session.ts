@@ -1,6 +1,39 @@
-import type { DashboardVariable } from "@/lib/types";
+import type { Layout } from "react-grid-layout";
+import type { DashboardRow, DashboardVariable, Panel } from "@/lib/types";
+import type { PanelPosition } from "@/lib/dashboard-layout";
+import { rowLayoutId, type GridState } from "@/lib/dashboard-rows";
 import { isDateRange } from "@/lib/dashboard-variables";
 import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date";
+
+export function nextPanelPosition({ rows, panels }: GridState): PanelPosition {
+  const panelBottom = panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
+  const rowBottom = rows.reduce((m, r) => Math.max(m, r.y + 1), 0);
+  return { x: 0, y: Math.max(panelBottom, rowBottom), w: 6, h: 8 };
+}
+
+export function movePanels(panels: Panel[], layout: Layout): Panel[] {
+  const byId = new Map(layout.map((l) => [l.i, l]));
+  let moved = false;
+  const next = panels.map((p) => {
+    const l = byId.get(p.id);
+    if (!l || (p.x === l.x && p.y === l.y && p.w === l.w && p.h === l.h)) return p;
+    moved = true;
+    return { ...p, x: l.x, y: l.y, w: l.w, h: l.h };
+  });
+  return moved ? next : panels;
+}
+
+export function moveRows(rows: DashboardRow[], layout: Layout): DashboardRow[] {
+  const byId = new Map(layout.map((l) => [l.i, l]));
+  let moved = false;
+  const next = rows.map((r) => {
+    const l = byId.get(rowLayoutId(r.id));
+    if (!l || r.y === l.y) return r;
+    moved = true;
+    return { ...r, y: l.y };
+  });
+  return moved ? next : rows;
+}
 
 function variableCurrentValue(v: DashboardVariable): unknown {
   if (isDateRange(v)) return { from: v.from, to: v.to };
