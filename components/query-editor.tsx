@@ -205,9 +205,9 @@ export function QueryComposer({
   actions,
   ...editor
 }: QueryComposerProps) {
-  const { target, dialect, mongoAvailable } = useQueryTarget(connections, language);
+  const { target, dialect, mongoAvailable, ready } = useQueryTarget(connections, language);
   const query: QueryRequest = { target, connections, sql: editor.value, dialect };
-  const canRun = connections.length > 0 && !!editor.value.trim();
+  const canRun = ready && connections.length > 0 && !!editor.value.trim();
   const [aiSettings, setAiSettings] = useState<AiSettingsValue>();
   const [failure, setFailure] = useState<QueryFailure | null>(null);
   const fixable = config.features.ai && failure && isSameQuery(failure.query, query) ? failure : null;

@@ -5,6 +5,7 @@ import type { ColumnMeta } from "./use-table-meta";
 import type { FilterCondition, FilterOp, FilterSet, Combinator } from "@/lib/data/filters";
 import { isComplete, NO_VALUE_OPS } from "@/lib/data/filters";
 import { isArrayColumn, optionLabel, optionValue } from "@/lib/introspect/heuristics";
+import { isEqual } from "@/lib/is-equal";
 import { ReferencePickerModal } from "./reference-picker-modal";
 import { RefCombobox, RefMultiCombobox } from "./ref-combobox";
 import { TagInput } from "./tag-input";
@@ -422,7 +423,7 @@ export function FilterPanel({ columns, target, indexedColumns = [], value, onCha
   const emit = (s: FilterSet) => onChange(complete(s));
 
   const applied = value;
-  const dirty = JSON.stringify(complete(set)) !== JSON.stringify(complete(applied));
+  const dirty = !isEqual(complete(set), complete(applied));
 
   const addCondition = () => {
     const col = defaultColumn();

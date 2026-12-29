@@ -3,6 +3,7 @@ import type { DashboardRow, DashboardVariable, Panel } from "@/lib/types";
 import type { PanelPosition } from "@/lib/dashboard-layout";
 import { rowLayoutId, type GridState } from "@/lib/dashboard-rows";
 import { isDateRange } from "@/lib/dashboard-variables";
+import { isEqual } from "@/lib/is-equal";
 import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date";
 
 export function nextPanelPosition({ rows, panels }: GridState): PanelPosition {
@@ -43,7 +44,7 @@ function variableCurrentValue(v: DashboardVariable): unknown {
 
 function editedVariable(dv: DashboardVariable, live: DashboardVariable[]): DashboardVariable | null {
   const liveVar = live.find((v) => v.name === dv.name);
-  if (!liveVar || JSON.stringify(variableCurrentValue(liveVar)) === JSON.stringify(variableCurrentValue(dv))) return null;
+  if (!liveVar || isEqual(variableCurrentValue(liveVar), variableCurrentValue(dv))) return null;
   return liveVar;
 }
 

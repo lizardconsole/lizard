@@ -12,6 +12,7 @@ import {
 } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { toDashboardView } from "@/lib/dashboard-view";
+import { isEqual } from "@/lib/is-equal";
 
 const getRouteParams = createParams({ dashboard: z.string() });
 
@@ -39,7 +40,7 @@ export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req,
     const savedVars = new Map(existing.variables.map((v) => [v.name, v]));
     const changedVars = body.variables.filter((v) => {
       const before = savedVars.get(v.name);
-      return !before || JSON.stringify(before) !== JSON.stringify(v);
+      return !before || !isEqual(before, v);
     });
     await assertCanReadVariableConnections(user, changedVars);
   }

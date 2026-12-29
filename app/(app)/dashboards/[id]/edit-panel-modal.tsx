@@ -49,6 +49,18 @@ function PanelPreview({ spec, connections, preview }: PanelPreviewProps) {
   return <Skeleton className="h-full w-full" />;
 }
 
+interface EditSidebarProps {
+  spec: BlockSpec;
+  preview: PreviewState;
+  onChange(spec: BlockSpec): void;
+}
+
+function EditSidebar({ spec, preview, onChange }: EditSidebarProps) {
+  if (preview.result) return <SpecControls spec={spec} result={preview.result} onChange={onChange} />;
+  if (preview.error) return <p className="text-[12px] text-muted-foreground-faint">Field options appear once a preview has run.</p>;
+  return <Skeleton className="h-24 w-full" />;
+}
+
 export function EditPanelModal(props: EditPanelModalProps) {
   return (
     <Dialog open dismissOnEscape={false} onOpenChange={(o) => !o && props.onClose()}>
@@ -70,13 +82,13 @@ function EditPanelForm({ panel, variables, onClose, onSave }: EditPanelModalProp
   });
   const [preview, setPreview] = useImmerState<PreviewState>({ result: null, error: null });
 
-  const { target, dialect } = useQueryTarget(draft.conns, draft.language);
+  const { target, dialect, ready } = useQueryTarget(draft.conns, draft.language);
 
   const queryDirty = !isSameQuery(
-    { sql: draft.sql, dialect, connections: draft.conns },
+    { sql: draft.sql, dialect: ready ? dialect : spec.query.dialect, connections: draft.conns },
     { sql: spec.query.sql, dialect: spec.query.dialect, connections: ranConnections },
   );
-  const canRun = !!draft.sql.trim() && draft.conns.length > 0;
+  const canSave = !!draft.sql.trim() && draft.conns.length > 0 && (ready || !queryDirty);
 
   function applyQuery({ target, sql, dialect, connections }: QueryRequest) {
     setSpec((s) => {
@@ -148,20 +160,16 @@ function EditPanelForm({ panel, variables, onClose, onSave }: EditPanelModalProp
             />
             {queryDirty && (
               <div className="flex justify-end">
-                <span className="text-[12px] text-warning">Query changed — run preview to see updated results</span>
+                <span className="text-[12px] text-warning">
+                  {ready ? "Query changed — run preview to see updated results" : "Query changed — waiting for the connection's details"}
+                </span>
               </div>
             )}
           </>
         }
-        sidebar={
-          preview.result ? (
-            <SpecControls spec={spec} result={preview.result} onChange={(next) => setSpec(() => next)} />
-          ) : (
-            <Skeleton className="h-24 w-full" />
-          )
-        }
+        sidebar={<EditSidebar spec={spec} preview={preview} onChange={(next) => setSpec(() => next)} />}
         save={
-          <Button className="w-full justify-center" disabled={!canRun} onClick={save}>
+          <Button className="w-full justify-center" disabled={!canSave} onClick={save}>
             Save changes
           </Button>
         }

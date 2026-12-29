@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { TagsInput } from "@/components/ui/tags-input";
+import { isEqual } from "@/lib/is-equal";
 import { request } from "@/lib/request";
 import { ADMIN_TEAM } from "@/lib/auth/admin-team";
 
@@ -78,7 +79,7 @@ export default function EditTeamPage() {
       const label = form.label.trim();
       if (!isAdminTeam && name && name !== seeded.name) fields.name = name;
       if (label !== seeded.label) fields.label = label;
-      if (JSON.stringify(form.tags) !== JSON.stringify(seeded.tags)) fields.tags = form.tags;
+      if (!isEqual(form.tags, seeded.tags)) fields.tags = form.tags;
       if (Object.keys(fields).length > 0) {
         await request.patch(`/api/teams/${id}`, fields);
         qc.invalidateQueries({ queryKey: ["teams"] });

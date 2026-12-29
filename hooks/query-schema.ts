@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { produceWithPatches, type Draft } from "@/hooks/immer";
 import { rawParamsFrom, safeParseObject, type Infer, type TolerantParseResult } from "@/lib/zod";
 import { stringify, type QueryParams } from "@/lib/query-string";
+import { isEqual } from "@/lib/is-equal";
 import { rawEquals } from "@/lib/query-param-encoders";
 import { signature } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ function defaultFor(field: z.core.$ZodType): unknown {
 
 function encodeValue(field: z.core.$ZodType, value: unknown): string[] | null {
   if (value === null || value === undefined) return null;
-  if (JSON.stringify(value) === JSON.stringify(defaultFor(field))) return null;
+  if (isEqual(value, defaultFor(field))) return null;
   if (Array.isArray(value)) return value.length > 0 ? value.map(String) : null;
   if (typeof value === "object") return [JSON.stringify(value)];
   return [String(value)];

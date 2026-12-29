@@ -20,6 +20,7 @@ import {
 } from "@/lib/types";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
+import { isEqual } from "@/lib/is-equal";
 import { v7 } from "@/lib/uuid";
 import { CrudError } from "@/lib/errors";
 import { db, jsonArrayHasAny, lockKeys, transaction } from "@/lib/metadata";
@@ -542,7 +543,7 @@ async function recordVersionIfChanged(before: Dashboard, savedBy: string | null)
   const after = await getDashboard(before.id);
   if (!after) return;
   const snapshot = toDashboardExport(after, new Map());
-  if (JSON.stringify(snapshot) === JSON.stringify(toDashboardExport(before, new Map()))) return;
+  if (isEqual(snapshot, toDashboardExport(before, new Map()))) return;
   await addDashboardVersion(before.id, savedBy, snapshot);
 }
 

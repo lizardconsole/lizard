@@ -1,6 +1,6 @@
+import { hashKey as queryKeyHash } from "@tanstack/react-query";
 import { sha256 } from "@/lib/hash";
 import { logger } from "@/lib/logger";
-import { genKey, type KeyInput } from "../gen-key";
 import { cache } from "./keyv";
 
 export { parseCacheUrl, cacheConfig, cacheDirectory, type CacheConfig } from "./config";
@@ -9,7 +9,7 @@ export { cacheNamespace, type CacheNamespace } from "./namespace";
 export { redis } from "./redis";
 
 export type CacheCallback<T> = () => T | Promise<T>;
-export type CacheKey = KeyInput;
+export type CacheKey = readonly unknown[];
 export type CacheTtl<T> = number | ((value: T) => number);
 
 export interface CachedOptions<T = unknown> {
@@ -36,7 +36,7 @@ async function readCache<T>(key: string): Promise<T | undefined> {
 }
 
 export async function cached<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions<T>): Promise<T> {
-  const value = await readCache<T>(genKey(key));
+  const value = await readCache<T>(queryKeyHash(key));
   return value === undefined ? cached.revalidate(key, callback, options) : value;
 }
 
@@ -44,18 +44,18 @@ export namespace cached {
   export async function revalidate<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions<T>): Promise<T> {
     const value = await callback();
     try {
-      await cache.set(genKey(key), value, ttlMs(options, value));
+      await cache.set(queryKeyHash(key), value, ttlMs(options, value));
     } catch (err) {
-      logger.warn({ err, key: genKey(key) }, "cache write failed");
+      logger.warn({ err, key: queryKeyHash(key) }, "cache write failed");
     }
     return value;
   }
 
   export async function invalidate(key: CacheKey): Promise<void> {
     try {
-      await cache.delete(genKey(key));
+      await cache.delete(queryKeyHash(key));
     } catch (err) {
-      logger.warn({ err, key: genKey(key) }, "cache delete failed");
+      logger.warn({ err, key: queryKeyHash(key) }, "cache delete failed");
     }
   }
 }

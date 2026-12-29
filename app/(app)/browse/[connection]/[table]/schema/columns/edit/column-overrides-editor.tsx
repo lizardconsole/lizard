@@ -14,6 +14,7 @@ import { ColumnHeader, ColumnFacts } from "../column-facts";
 import type { TableMeta } from "@/components/browse/use-table-meta";
 import type { ColumnOverride, TableInfo } from "@/lib/types";
 import { WidgetsHelpDialog } from "@/components/browse/widgets-help-dialog";
+import { isEqual } from "@/lib/is-equal";
 import { v7 } from "@/lib/uuid";
 import { useFilterQuery, matchesFilter } from "../../filter-input";
 import { CardList, NoMatch, SortableCard, SortableCards } from "../../card-list";
@@ -101,7 +102,7 @@ export function ColumnOverridesEditor({ meta, detail, columnOverrides, scope, sa
   async function save() {
     const changed = cols.filter((c) => {
       const before = initial.current.find((x) => x.id === c.id);
-      return !before || JSON.stringify(before) !== JSON.stringify(c);
+      return !before || !isEqual(before, c);
     });
     for (const c of changed) {
       await saveOverride({

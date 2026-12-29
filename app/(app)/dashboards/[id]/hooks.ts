@@ -1,7 +1,6 @@
 "use client";
 
 import type {
-  BlockSpec,
   DashboardRow,
   DashboardVariable,
   DashboardView,
@@ -25,7 +24,9 @@ import { createLocalStorage } from "@/hooks/localstorage";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { parsePanelExport } from "@/lib/dashboard-export";
 import { clampPanelSize } from "@/lib/dashboard-layout";
-import { appendRow, insertPanelInRow, removeRow } from "@/lib/dashboard-rows";
+import { appendRow, insertPanelInRow, removeRow, restoreRow, type GridState } from "@/lib/dashboard-rows";
+import { isEqual } from "@/lib/is-equal";
+import { isSamePanelQuery } from "@/lib/query-target";
 import { EMPTY_ARRAY } from "@/lib/empty";
 import { request } from "@/lib/request";
 import { dashboardRowSchema } from "@/lib/schemas/dashboard";
@@ -164,7 +165,7 @@ export interface DashboardEditor {
   layoutDirty: boolean;
   panels: Panel[];
   rows: DashboardRow[];
-  savedSpecs: ReadonlyMap<string, BlockSpec>;
+  usesSavedData(panel: Panel): boolean;
   editingPanel: Panel | null;
   liveVariables: DashboardVariable[];
   hasDatetime: boolean;
@@ -195,7 +196,7 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
   const savedVariables = definition.data?.variables ?? EMPTY_ARRAY;
   const savedPanels = useMemo(() => (definition.data?.panels ?? []).toSorted((a, b) => a.y - b.y || a.x - b.x), [definition.data?.panels]);
   const savedRows = useMemo(() => definition.data?.options.rows ?? [], [definition.data?.options.rows]);
-  const savedSpecs = useMemo(() => new Map(savedPanels.map((p) => [p.id, p.spec])), [savedPanels]);
+  const savedById = useMemo(() => new Map(savedPanels.map((p) => [p.id, p])), [savedPanels]);
   const viewRows = useMemo(() => dash.options.rows ?? [], [dash.options.rows]);
 
   const [draftPanels, setDraftPanels] = useState<Panel[] | null>(null);
@@ -207,6 +208,12 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
   const session = useRef(0);
   const sessionBase = useRef("");
   const baseVersionId = useRef<number | null>(null);
+
+  function usesSavedData(panel: Panel): boolean {
+    const saved = savedById.get(panel.id);
+    if (!saved || !isSamePanelQuery(saved, panel)) return false;
+    return isEqual(saved.spec.view, panel.spec.view);
+  }
 
   function startFresh() {
     setDraftPanels(savedPanels);
@@ -264,9 +271,7 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
 
   const variablesDirty = editMode && variablesChanged(savedVariables, liveVariables);
   const datetimeDefault = hasDatetime ? detectDatetimeDefaultChange(datetime, dash.options.datetimeDefault) : null;
-  const layoutDirty =
-    draftPanels !== null &&
-    (JSON.stringify(draftPanels) !== JSON.stringify(savedPanels) || JSON.stringify(draftRows ?? savedRows) !== JSON.stringify(savedRows));
+  const layoutDirty = draftPanels !== null && !(isEqual(draftPanels, savedPanels) && isEqual(draftRows ?? savedRows, savedRows));
   const dirty = editMode && (layoutDirty || variablesDirty || datetimeDefault !== null);
 
   useEffect(() => {
@@ -317,7 +322,7 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
       if (variablesDirty) body.variables = variablesToPersist(savedVariables, liveVariables);
       await request.put(`/api/dashboards/${dash.id}/content`, body);
       setStoredDraft.remove();
-      const changedPanels = draftPanels.filter((p) => savedSpecs.get(p.id) !== p.spec).map((p) => p.id);
+      const changedPanels = draftPanels.filter((p) => !usesSavedData(p)).map((p) => p.id);
       await useDashboard.invalidate(qc, dash.id, { panels: changedPanels });
       closeDraft();
       setEditParam({ edit: null, panel: null });
@@ -338,7 +343,7 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
     layoutDirty,
     panels,
     rows,
-    savedSpecs,
+    usesSavedData,
     editingPanel: panels.find((p) => p.id === editingPanelId) ?? null,
     liveVariables,
     hasDatetime,
@@ -374,6 +379,8 @@ export interface PanelActions {
 
 export function usePanelActions({ dashboardId, variables, editor }: PanelActionsOptions): PanelActions {
   const { editMode, panels, rows, setPanels, setRows, currentSession } = editor;
+  const latestGrid = useRef<GridState>({ rows, panels });
+  latestGrid.current = { rows, panels };
 
   function insertPanel(panel: Panel, rowId: string | null) {
     if (!rowId) {
@@ -472,6 +479,8 @@ export function usePanelActions({ dashboardId, variables, editor }: PanelActions
   function deleteRow(row: DashboardRow, withPanels: boolean) {
     const session = currentSession();
     const next = removeRow({ rows, panels }, row.id, withPanels);
+    const kept = new Set(next.panels.map((p) => p.id));
+    const removed = panels.filter((p) => !kept.has(p.id));
     setRows(() => next.rows);
     setPanels(() => next.panels);
     toast(`Deleted row "${row.title || "Untitled row"}"`, {
@@ -480,8 +489,9 @@ export function usePanelActions({ dashboardId, variables, editor }: PanelActions
         label: "Undo",
         onClick: () => {
           if (session !== currentSession()) return;
-          setRows(() => rows);
-          setPanels(() => panels);
+          const restored = restoreRow(latestGrid.current, row, removed);
+          setRows(() => restored.rows);
+          setPanels(() => restored.panels);
         },
       },
     });

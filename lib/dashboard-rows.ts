@@ -61,6 +61,16 @@ export function removeRow(state: GridState, rowId: string, withPanels: boolean):
   return { rows: state.rows.filter((r) => r.id !== rowId), panels: state.panels.filter((p) => !removed.has(p.id)) };
 }
 
+export function restoreRow(state: GridState, row: DashboardRow, removed: Panel[]): GridState {
+  if (state.rows.some((r) => r.id === row.id)) return state;
+  const bottom = removed.reduce((m, p) => Math.max(m, p.y + p.h), row.y + 1);
+  const shifted = shiftBelow(state, row.y - 1, bottom - row.y);
+  return {
+    rows: [...shifted.rows, row].toSorted((a, b) => a.y - b.y),
+    panels: [...shifted.panels, ...removed].toSorted((a, b) => a.y - b.y || a.x - b.x),
+  };
+}
+
 export function appendRow(state: GridState, title: string): GridState {
   const bottom = Math.max(0, ...state.rows.map((r) => r.y + 1), ...state.panels.map((p) => p.y + p.h));
   return { ...state, rows: [...state.rows, newRow(title, bottom)] };

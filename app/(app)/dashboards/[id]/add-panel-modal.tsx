@@ -422,7 +422,7 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
                 />
               }
               save={
-                <AsyncButton className="w-full justify-center" onClick={save}>
+                <AsyncButton className="w-full justify-center" disabled={tab === "sql" && !sqlQuery.ready} onClick={save}>
                   Add panel
                 </AsyncButton>
               }

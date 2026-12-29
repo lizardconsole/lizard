@@ -1,4 +1,4 @@
-import type { DashboardDefinition, PanelWithSpec } from "@/lib/types";
+import type { DashboardDefinition } from "@/lib/types";
 import { z } from "zod";
 import { abort, createBody, createParams, handler } from "@/lib/handler";
 import { logAudit } from "@/lib/metadata/audit";
@@ -7,15 +7,10 @@ import { panelSchema } from "@/lib/schemas/block-spec";
 import { dashboardOptionsSchema, dashboardVariablesSchema } from "@/lib/schemas/dashboard";
 import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
-import { isSameQuery } from "@/lib/query-target";
+import { isEqual } from "@/lib/is-equal";
+import { isSamePanelQuery } from "@/lib/query-target";
 
 const MAX_PANELS = 500;
-
-function panelQueryChanged(before: PanelWithSpec, after: PanelWithSpec): boolean {
-  const was = { ...before.spec.query, connections: before.connections };
-  const now = { ...after.spec.query, connections: after.connections };
-  return was.target !== now.target || !isSameQuery(was, now);
-}
 
 const getBody = createBody(
   z.object({
@@ -50,18 +45,18 @@ export const PUT = handler(getBody, getRouteParams, async function PUT(_req, bod
   const incoming = new Map(body.panels.map((p) => [p.id, p]));
   const touched = dash.panels.filter((p) => {
     const next = incoming.get(p.id);
-    return !next || panelQueryChanged(p, next);
+    return !next || !isSamePanelQuery(p, next);
   });
   await assertCanReadPanels(user, touched);
   const saved = new Map(dash.panels.map((p) => [p.id, p]));
   const newSpecs = body.panels.filter((p) => {
     const before = saved.get(p.id);
-    return !before || panelQueryChanged(before, p);
+    return !before || !isSamePanelQuery(before, p);
   });
   const savedVars = new Map(dash.variables.map((v) => [v.name, v]));
   const changedVars = (body.variables ?? []).filter((v) => {
     const before = savedVars.get(v.name);
-    return !before || JSON.stringify(before) !== JSON.stringify(v);
+    return !before || !isEqual(before, v);
   });
   await assertCanReadVariableConnections(user, changedVars);
   await permission.connections([...new Set(newSpecs.flatMap((p) => p.connections))]);

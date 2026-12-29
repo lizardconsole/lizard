@@ -1,4 +1,4 @@
-import type { DBEngine, QueryRequest, QueryTarget, SQLDialect } from "@/lib/types";
+import type { DBEngine, PanelDraft, QueryRequest, QueryTarget, SQLDialect } from "@/lib/types";
 import { hasSQLDialect, requiresFederation } from "@/lib/types";
 import { NUL } from "@/lib/utils";
 
@@ -6,6 +6,11 @@ export type ComparableQuery = Pick<QueryRequest, "sql" | "dialect" | "connection
 
 export function isSameQuery(a: ComparableQuery, b: ComparableQuery): boolean {
   return a.sql.trim() === b.sql.trim() && a.dialect === b.dialect && a.connections.join(NUL) === b.connections.join(NUL);
+}
+
+export function isSamePanelQuery(a: PanelDraft, b: PanelDraft): boolean {
+  if (a.spec.query.target !== b.spec.query.target) return false;
+  return isSameQuery({ ...a.spec.query, connections: a.connections }, { ...b.spec.query, connections: b.connections });
 }
 
 export class DialectError extends Error {
