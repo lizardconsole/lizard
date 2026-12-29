@@ -24,7 +24,7 @@ export interface FileCache {
 
 const CACHE_NAMESPACE = "duckdb";
 const FILE_CACHE_FORMAT = "2";
-const SHARED_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const SHARED_TTL = 7 * 24 * 60 * 60 * 1000;
 
 const runBuild = createGlobal("duckdb.file-cache.builds", () => share.byKey<void>());
 
@@ -110,8 +110,8 @@ async function fetchOrBuild(
   try {
     const previous = await cache.get<string>(latestKey(conn.id));
     if (previous && previous !== key) await cache.delete(previous);
-    await cache.set(key, await readFile(target), SHARED_TTL_MS);
-    await cache.set(latestKey(conn.id), key, SHARED_TTL_MS);
+    await cache.set(key, await readFile(target), SHARED_TTL);
+    await cache.set(latestKey(conn.id), key, SHARED_TTL);
   } catch (err) {
     logger.warn({ err, key }, "failed to share file connection cache");
   }

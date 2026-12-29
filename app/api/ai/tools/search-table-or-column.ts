@@ -11,9 +11,9 @@ import { qualifiedName } from "@/lib/utils";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
 import { LLM_SEARCH_DBML_CHAR_BUDGET, MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
 import { mapWithConcurrency } from "@/lib/concurrency";
-import { cached, hashKey } from "@/lib/cache";
+import { cached } from "@/lib/cache";
 import { collectionFieldColumns, FIELD_TREE_DEFAULT_DEPTH, sampleCollection } from "@/app/api/database/mongo/field-tree";
-import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
+import { AI_TOOL_CACHE_TTL } from "./tool-cache";
 
 const SEARCH_MIN_SCORE = 0.65;
 const RELATION_CONTEXT_NOTE = "included for relation context — not a search match";
@@ -164,14 +164,14 @@ export async function searchTableOrColumn(
   const mongoTables = tables.filter(({ conn }) => conn.engine === "mongo");
   const nestedEntries = await mapWithConcurrency(mongoTables, MONGO_COLLECTION_INTROSPECT_CONCURRENCY, async ({ conn, table: t }) => {
     const paths = await cached(
-      ["ai-mongo-nested-paths", hashKey(conn.connectionId, t.name)],
+      ["ai-mongo-nested-paths", conn.connectionId, t.name],
       async () => {
         const config = await getConnection(conn.connectionName);
         if (!config) return [];
         const columns = collectionFieldColumns(await sampleCollection(config, t.name), FIELD_TREE_DEFAULT_DEPTH);
         return columns.map((c) => c.name).filter((name) => name.includes(".") || name.includes("[]"));
       },
-      { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+      { ttl: AI_TOOL_CACHE_TTL },
     ).catch((): string[] => []);
     return paths.map((name) => ({ key: qualifiedName(conn.connectionName, t.schema, t.name), name }));
   });

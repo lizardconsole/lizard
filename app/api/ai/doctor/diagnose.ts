@@ -13,7 +13,7 @@ import {
 import {
   LLM_DOCTOR_BATCH_CHAR_BUDGET,
   LLM_DOCTOR_BATCH_TIMEOUT,
-  LLM_DOCTOR_CACHE_TTL_SECONDS,
+  LLM_DOCTOR_CACHE_TTL,
   LLM_DOCTOR_CANDIDATE_TABLES,
   LLM_DOCTOR_CONCURRENCY,
   LLM_DOCTOR_MAX_TAGS_PER_TABLE,
@@ -23,7 +23,9 @@ import {
   LLM_DEFAULT_TEMPERATURE,
   llmSettings,
 } from "@/config";
-import { cached, hashKey } from "@/lib/cache";
+import { hashKey } from "@tanstack/react-query";
+import { cached } from "@/lib/cache";
+import { sha256 } from "@/lib/hash";
 import { optional } from "@/lib/zod";
 import { requestTimezone } from "@/lib/timezone";
 import { Channel } from "@/lib/channel";
@@ -157,25 +159,23 @@ function parseItems<T extends z.ZodType>(raw: unknown, schema: T): ParsedItems<z
 }
 
 function answerKey(call: ModelCall): string[] {
-  return [
-    "ai-doctor",
-    hashKey(
-      ANSWER_FORMAT_VERSION,
-      llmSettings?.provider,
-      llmSettings?.api,
-      llmSettings?.model,
-      llmSettings?.baseURL,
-      call.tool,
-      call.system,
-      call.prompt,
-      call.temperature,
-    ),
-  ];
+  const request = hashKey([
+    ANSWER_FORMAT_VERSION,
+    llmSettings?.provider,
+    llmSettings?.api,
+    llmSettings?.model,
+    llmSettings?.baseURL,
+    call.tool,
+    call.system,
+    call.prompt,
+    call.temperature,
+  ]);
+  return ["ai-doctor", sha256(request)];
 }
 
 async function ask(call: ModelCall, signal: AbortSignal, fresh: boolean, onPartial?: PartialAnswerHandler): Promise<Answer> {
   const key = answerKey(call);
-  const options = { ttl: LLM_DOCTOR_CACHE_TTL_SECONDS };
+  const options = { ttl: LLM_DOCTOR_CACHE_TTL };
   let reused = true;
   async function askModel(): Promise<Record<string, unknown>> {
     reused = false;

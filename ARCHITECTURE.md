@@ -318,7 +318,7 @@ A connection can be a file or lake (engine `duckdb`). Uploads need `LIZARD_STORA
 `lib/cache/` is the only cache API.
 
 - **`cache`:** Keyv, namespace `APP_SLUG`. Failures are logged and degrade to a miss.
-- **`cached(key, fn, { ttl })`**, plus `.revalidate` / `.invalidate`. `ttl` may depend on the value. Hash unbounded inputs with `hashKey`.
+- **`cached(key, fn, { ttl })`**, plus `.revalidate` / `.invalidate`. `ttl` is in milliseconds and may depend on the value. A key is an array of any data, turned into text by TanStack's `hashKey`; order matters. Pass large parts (prompts, column comments) through `sha256`.
 - **`cacheNamespace(name)`:** O(1) clear through an epoch in the key.
 - **Invalidation is part of the write path:**
   - `invalidateCatalog` on connection edit or refresh, which also bumps a generation so in-flight introspection can't write back stale data;

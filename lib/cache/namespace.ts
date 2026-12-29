@@ -3,7 +3,7 @@ import { cache } from "./keyv";
 
 export interface CacheNamespace {
   get<T>(key: string): Promise<T | undefined>;
-  set(key: string, value: unknown, ttlMs?: number): Promise<void>;
+  set(key: string, value: unknown, ttl?: number): Promise<void>;
   delete(key: string): Promise<void>;
   clear(): Promise<void>;
 }
@@ -27,8 +27,8 @@ class EpochNamespace implements CacheNamespace {
     return cache.get<T>((await this.#prefix()) + key);
   }
 
-  async set(key: string, value: unknown, ttlMs?: number): Promise<void> {
-    await cache.set((await this.#prefix()) + key, value, ttlMs);
+  async set(key: string, value: unknown, ttl?: number): Promise<void> {
+    await cache.set((await this.#prefix()) + key, value, ttl);
   }
 
   async delete(key: string): Promise<void> {

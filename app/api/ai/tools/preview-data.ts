@@ -9,9 +9,9 @@ import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { normalizeCellValue } from "@/lib/csv-value";
 import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
 import { quoteTableIdent, runReadOnlyQuery } from "./safe-query";
-import { cached, hashKey } from "@/lib/cache";
+import { cached } from "@/lib/cache";
 import { qualifiedName } from "@/lib/utils";
-import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
+import { AI_TOOL_CACHE_TTL } from "./tool-cache";
 import { previewDocuments, topFieldValues, TOP_VALUES_SAMPLE } from "@/app/api/database/mongo/field-tree";
 import { shellLiteral } from "@/lib/mongo";
 import { isMongoScope } from "../mongo";
@@ -64,18 +64,18 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
         try {
           if (onlyColumn && otherColumns.length === 0 && start === 0) {
             return await cached(
-              ["ai-preview-data", "top-values", hashKey(conn.id, s, table, onlyColumn)],
+              ["ai-preview-data", "top-values", conn.id, s, table, onlyColumn],
               async () => {
                 const values = await topFieldValues(mongoConn, table, onlyColumn, { signal });
                 if (values.length === 0) return `No values for ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${table}.`;
                 const lines = values.map(({ value, count }) => `${shellLiteral(value)} ×${count}`);
                 return `Most common stored values of ${onlyColumn} in ${TOP_VALUES_SAMPLE} sampled documents of ${name}:\n${lines.join("\n")}`;
               },
-              { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+              { ttl: AI_TOOL_CACHE_TTL },
             );
           }
           return await cached(
-            ["ai-preview-data", "native", hashKey(conn.id, s, table, columns ?? null, pageSize, start)],
+            ["ai-preview-data", "native", conn.id, s, table, columns, pageSize, start],
             async () => {
               const docs = await previewDocuments(mongoConn, table, { columns, limit: pageSize, skip: start, signal });
               if (docs.length === 0) {
@@ -85,7 +85,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
               }
               return `Rows ${start}-${start + docs.length - 1} from ${name} (one document per line, in shell syntax):\n${docs.map(shellLiteral).join("\n")}`;
             },
-            { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+            { ttl: AI_TOOL_CACHE_TTL },
           );
         } catch (e) {
           return `Failed to preview collection data with database error: ${e instanceof Error ? e.message : String(e)}`;
@@ -101,7 +101,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
 
       try {
         return await cached(
-          ["ai-preview-data", hashKey(conn.id, s, table, columns ?? null, pageSize, start)],
+          ["ai-preview-data", conn.id, s, table, columns, pageSize, start],
           async () => {
             const client = await getClient(conn, "read", "UTC", { signal });
             let dataRows: Record<string, unknown>[];
@@ -119,7 +119,7 @@ export function createPreviewDataTool(catalog: Catalog | OnDemandCatalog) {
             }
             return `Rows ${start}-${start + dataRows.length - 1} from ${name}:\n\`\`\`csv\n${safeSerialize(dataRows)}\n\`\`\``;
           },
-          { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+          { ttl: AI_TOOL_CACHE_TTL },
         );
       } catch (e) {
         return `Failed to preview table data with database error: ${e instanceof Error ? e.message : String(e)}`;

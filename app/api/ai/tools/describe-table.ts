@@ -5,7 +5,9 @@ import { optional } from "@/lib/zod";
 import { qualifiedName } from "@/lib/utils";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { connectionToDBML, isMultiConnectionDBML, schema2prompt } from "@/lib/introspect/dbml";
-import { cached, hashKey } from "@/lib/cache";
+import { hashKey } from "@tanstack/react-query";
+import { cached } from "@/lib/cache";
+import { sha256 } from "@/lib/hash";
 import {
   collectionFieldTable,
   FIELD_TREE_DEFAULT_DEPTH,
@@ -15,7 +17,7 @@ import {
 import { findTable } from "../catalog-text";
 import { isMongoScope } from "../mongo";
 import { resolveScopedConnection, resolveScopedTable } from "./scoped-connection";
-import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
+import { AI_TOOL_CACHE_TTL } from "./tool-cache";
 
 export interface TableRef {
   connection: string;
@@ -85,10 +87,10 @@ async function describeCollection(catalog: Catalog | OnDemandCatalog, ref: Table
   ]);
   const descriptions = [found.table.comment, ...found.table.columns.map((c) => c.comment)];
   return cached(
-    ["ai-describe-collection", hashKey(conn.id, ref.schema, ref.table, depth, descriptions)],
+    ["ai-describe-collection", conn.id, ref.schema, ref.table, depth, sha256(hashKey(descriptions))],
     async () =>
       connectionToDBML(found.conn, { tables: [collectionFieldTable(found.table, await sampleCollection(conn, ref.table), depth)] }),
-    { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+    { ttl: AI_TOOL_CACHE_TTL },
   );
 }
 

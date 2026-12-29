@@ -3,6 +3,7 @@
 import type { ChildrenProps } from "@/lib/types";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { hashKey } from "@tanstack/react-query";
 import { History as HistoryIcon, RotateCcw } from "lucide-react";
 import { usePref } from "@/hooks/pref";
 import { useConnections } from "@/components/connections/hooks";
@@ -13,7 +14,7 @@ import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { SchemaScopePicker } from "@/components/connections/schema-scope-picker";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
+import { SCOPE_PREF_KEY } from "@/lib/ai/scope-pref-key";
 import { EMPTY_ARRAY } from "@/lib/empty";
 import { ActiveTurnTrace } from "./active-turn-trace";
 import { Composer } from "./composer";
@@ -50,7 +51,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
   const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingKey = (name: string) => genKey("ai", name, scope, schemaScope);
+  const settingsKey = hashKey(["llm", "settings", scope.toSorted(), schemaScope.toSorted()]);
   const [settings, setSettings] = useState<AiSettingsValue>();
 
   const { turns, busy, ask, rerun, updateTurnPlan, startNew, stop, restoredScope } = useAiConversation({
@@ -120,7 +121,7 @@ export function AiConversationProvider({ children }: ChildrenProps) {
             onNewConversation={startNew}
             history={questionHistory}
             traces={<ActiveTurnTrace turn={turns.at(-1)} busy={busy} />}
-            settings={<AiSettings prefKey={settingKey("settings")} onChange={setSettings} />}
+            settings={<AiSettings prefKey={settingsKey} onChange={setSettings} />}
           />
         </div>
 

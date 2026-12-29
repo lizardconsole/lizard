@@ -8,9 +8,9 @@ import { optional } from "@/lib/zod";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { resolveScopedConnection, resolveScopedTable, resolveScopedColumns } from "./scoped-connection";
 import { runReadOnlyQuery } from "./safe-query";
-import { cached, hashKey } from "@/lib/cache";
+import { cached } from "@/lib/cache";
 import { qualifiedName } from "@/lib/utils";
-import { AI_TOOL_CACHE_TTL_SECONDS } from "./tool-cache";
+import { AI_TOOL_CACHE_TTL } from "./tool-cache";
 
 export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
   return tool({
@@ -57,7 +57,7 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
 
       try {
         return await cached(
-          ["ai-test-relation", hashKey(conn.id, s1, table1, column1, s2, table2, column2)],
+          ["ai-test-relation", conn.id, s1, table1, column1, s2, table2, column2],
           async () => {
             const client = await getClient(conn, "read", "UTC", { signal });
             try {
@@ -71,7 +71,7 @@ export function createTestRelationTool(catalog: Catalog | OnDemandCatalog) {
               client.release();
             }
           },
-          { ttl: AI_TOOL_CACHE_TTL_SECONDS },
+          { ttl: AI_TOOL_CACHE_TTL },
         );
       } catch (e) {
         return `Hypothesis test failed with database error: ${e instanceof Error ? e.message : String(e)}`;

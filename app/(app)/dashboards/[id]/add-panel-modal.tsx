@@ -1,7 +1,8 @@
 "use client";
 
 import { toast } from "sonner";
-import { useMemo, useState } from "react";
+import { useState } from "react";
+import { hashKey } from "@tanstack/react-query";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Sparkles } from "lucide-react";
 import type {
@@ -36,7 +37,7 @@ import { request } from "@/lib/request";
 import { isAbortError } from "@/lib/errors";
 import { useSignal } from "@/hooks/signal";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
+import { SCOPE_PREF_KEY } from "@/lib/ai/scope-pref-key";
 import { config } from "@/config/client";
 import {
   PanelViewSection,
@@ -193,9 +194,9 @@ export function AddPanelModal({ variables, onAdd, onClose }: AddPanelModalProps)
   const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
   const singleConnectionEngine = singleConnectionInfo?.engine;
 
-  const settingsKey = useMemo(() => genKey("ai", "settings", scope, schemaScope), [scope, schemaScope]);
+  const settingsKey = hashKey(["llm", "settings", scope.toSorted(), schemaScope.toSorted()]);
   const [settings, setSettings] = useState<AiSettingsValue>();
-  const fixSettingsKey = useMemo(() => genKey("ai", "fix-settings", draft.sqlConns), [draft.sqlConns]);
+  const fixSettingsKey = hashKey(["llm", "fix-settings", draft.sqlConns.toSorted()]);
 
   const dialectFor = (conns: string[]): SQLDialect => resolveQueryTarget(conns, sqlConnectionsByName).dialect;
 

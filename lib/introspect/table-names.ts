@@ -16,7 +16,7 @@ interface TableNameRow {
   kind: "table" | "view";
 }
 
-const TABLE_NAMES_TTL_MS = 60_000;
+const TABLE_NAMES_TTL = 60_000;
 
 function tableNamesCache() {
   return cacheNamespace("table-names-v3");
@@ -37,7 +37,7 @@ export async function listTableNames(conn: ConnectionConfig): Promise<TableNameE
     if (stored) return stored;
     const entries = await introspectNames(conn);
     await tableNamesCache()
-      .set(conn.id, entries, TABLE_NAMES_TTL_MS)
+      .set(conn.id, entries, TABLE_NAMES_TTL)
       .catch(() => {});
     return entries;
   } catch {

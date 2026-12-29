@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { hashKey } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useState as useImmerState } from "@/hooks/immer";
 import type { BlockSpec, DashboardVariable, Panel, PanelDraft, QueryLanguage, QueryRequest, QueryResult } from "@/lib/types";
@@ -13,7 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/button";
 import { Input } from "@/components/ui/input";
 import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-editor";
-import { genKey } from "@/lib/gen-key";
 import { isSameQuery } from "@/lib/query-target";
 import { validatePanelSpec } from "./validate-panel-spec";
 
@@ -152,7 +152,7 @@ function EditPanelForm({ panel, variables, onClose, onSave }: EditPanelModalProp
               }
               onResult={onResult}
               onError={onError}
-              aiSettingsKey={genKey("ai", "edit-panel-settings", draft.conns)}
+              aiSettingsKey={hashKey(["llm", "edit-panel-settings", draft.conns.toSorted()])}
               title={title}
               variables={variables}
               runLabel="Run preview"

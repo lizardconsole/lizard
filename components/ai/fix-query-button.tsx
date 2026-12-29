@@ -11,7 +11,7 @@ import { isAbortError } from "@/lib/errors";
 import { config } from "@/config/client";
 
 const FIX_SETTINGS_CONTROLS: Set<AiSettingsControl> = new Set(["temperature", "maxExplorationSteps"]);
-const FIX_SETTINGS_PREF_KEY = "ai-fix-query-settings";
+const FIX_SETTINGS_PREF_KEY = "llm.fix-query-settings";
 const FIX_DEFAULT_STEPS = 6;
 
 export interface FixAiSettingsProps {

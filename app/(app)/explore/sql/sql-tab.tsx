@@ -17,7 +17,7 @@ import { QueryComposer, languageOf, useQueryTarget } from "@/components/query-ed
 import { ResultGrid } from "@/components/charts/result-grid";
 import { useResultRowClick } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
+import { SCOPE_PREF_KEY } from "@/lib/ai/scope-pref-key";
 import { config } from "@/config/client";
 import { isSameQuery } from "@/lib/query-target";
 import { useConsumeRestore, useExplore, type SqlHistoryEntry } from "../explore-context";
@@ -27,7 +27,7 @@ import { blockViewKey } from "@/lib/types/dashboard";
 import { ViewSelector } from "@/components/charts/view-selector";
 import { ExportDialog } from "@/components/export-dialog";
 import { SaveViewDialog } from "../../views/save-view-dialog";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import { canManage, useAuth } from "@/components/auth-context";
 import { useExploreViews } from "@/components/hooks";
@@ -235,7 +235,7 @@ export function SqlTab({ savedView }: SqlTabProps) {
             autoSelectFirst={!saved && !scopeLoading}
             language={language}
             onLanguageChange={setLanguage}
-            aiSettingsKey={genKey("ai", "explore-sql-settings", selectedIds)}
+            aiSettingsKey={hashKey(["llm", "explore-sql-settings", selectedIds.toSorted()])}
             value={text}
             onChange={setText}
             onResult={onResult}

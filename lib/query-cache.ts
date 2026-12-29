@@ -42,9 +42,9 @@ async function readEntry(key: string): Promise<SharedQueryResult | undefined> {
   const local = localCache.get(key);
   if (local) return local;
   const remote = await cache.get<SharedQueryResult>(cacheKey(key)).catch(() => undefined);
-  const remainingMs = remote ? remote.staleUntil - Date.now() : 0;
-  if (!remote || remainingMs <= 0) return undefined;
-  localCache.set(key, remote, { ttl: remainingMs });
+  const ttl = remote ? remote.staleUntil - Date.now() : 0;
+  if (!remote || ttl <= 0) return undefined;
+  localCache.set(key, remote, { ttl });
   return remote;
 }
 
@@ -56,9 +56,9 @@ export async function getCached(key: string): Promise<CachedQueryResult | null> 
 }
 
 export function setCached(key: string, result: QueryResult, ttlSeconds: number): void {
-  const ttlMs = (ttlSeconds + QUERY_STALE_SECONDS) * 1000;
+  const ttl = (ttlSeconds + QUERY_STALE_SECONDS) * 1000;
   const freshUntil = Date.now() + ttlSeconds * 1000;
   const entry: SharedQueryResult = { result, freshUntil, staleUntil: freshUntil + QUERY_STALE_SECONDS * 1000 };
-  localCache.set(key, entry, { ttl: ttlMs });
-  void cache.set(cacheKey(key), entry, ttlMs).catch(() => {});
+  localCache.set(key, entry, { ttl });
+  void cache.set(cacheKey(key), entry, ttl).catch(() => {});
 }

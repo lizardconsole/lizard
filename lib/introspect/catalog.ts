@@ -16,7 +16,8 @@ import { mapWithConcurrency } from "@/lib/concurrency";
 import { NEVER_ABORTED, timeout } from "@/lib/promise";
 import { errorMessage, CrudError } from "@/lib/errors";
 import { bus } from "@/lib/bus";
-import { cacheNamespace, hashKey, type CacheNamespace } from "@/lib/cache";
+import { hashKey } from "@tanstack/react-query";
+import { cacheNamespace, type CacheNamespace } from "@/lib/cache";
 import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { isPresent } from "@/lib/utils";
@@ -244,7 +245,7 @@ export function invalidateCatalog(connectionId?: string): void {
 
 onConnectionChange((connectionId) => invalidateCatalog(connectionId));
 
-const SCHEMA_NAMES_TTL_MS = 60_000;
+const SCHEMA_NAMES_TTL = 60_000;
 
 interface CachedSchemaNames {
   allowed: string;
@@ -262,7 +263,7 @@ export async function listSchemaNames(conn: ConnectionConfig): Promise<string[]>
 }
 
 export async function cachedPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]> {
-  const allowed = hashKey(conn.allowedSchemas ?? null);
+  const allowed = hashKey([conn.allowedSchemas]);
   const namespace = sharedSchemaNames();
   await Promise.all(pendingDrops);
   const hit = await namespace.get<CachedSchemaNames>(conn.id).catch(() => undefined);
@@ -271,7 +272,7 @@ export async function cachedPostgresSchemaNames(conn: ConnectionConfig): Promise
   const names = await listPostgresSchemaNames(conn);
   if (generation === catalogGeneration(conn.id)) {
     await namespace
-      .set(conn.id, { allowed, names } satisfies CachedSchemaNames, SCHEMA_NAMES_TTL_MS)
+      .set(conn.id, { allowed, names } satisfies CachedSchemaNames, SCHEMA_NAMES_TTL)
       .catch((err: unknown) => logger.warn({ err, connectionId: conn.id }, "schema names cache write failed"));
   }
   return names;

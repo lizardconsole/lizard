@@ -1,5 +1,4 @@
-import { hashKey as queryKeyHash } from "@tanstack/react-query";
-import { sha256 } from "@/lib/hash";
+import { hashKey } from "@tanstack/react-query";
 import { logger } from "@/lib/logger";
 import { cache } from "./keyv";
 
@@ -16,16 +15,6 @@ export interface CachedOptions<T = unknown> {
   ttl?: CacheTtl<T>;
 }
 
-export function hashKey(...parts: unknown[]): string {
-  return sha256(JSON.stringify(parts));
-}
-
-function ttlMs<T>(options: CachedOptions<T> | undefined, value: T): number | undefined {
-  const ttl = options?.ttl;
-  if (ttl === undefined) return undefined;
-  return (typeof ttl === "function" ? ttl(value) : ttl) * 1000;
-}
-
 async function readCache<T>(key: string): Promise<T | undefined> {
   try {
     return await cache.get<T>(key);
@@ -36,26 +25,27 @@ async function readCache<T>(key: string): Promise<T | undefined> {
 }
 
 export async function cached<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions<T>): Promise<T> {
-  const value = await readCache<T>(queryKeyHash(key));
+  const value = await readCache<T>(hashKey(key));
   return value === undefined ? cached.revalidate(key, callback, options) : value;
 }
 
 export namespace cached {
   export async function revalidate<T>(key: CacheKey, callback: CacheCallback<T>, options?: CachedOptions<T>): Promise<T> {
     const value = await callback();
+    const ttl = options?.ttl;
     try {
-      await cache.set(queryKeyHash(key), value, ttlMs(options, value));
+      await cache.set(hashKey(key), value, typeof ttl === "function" ? ttl(value) : ttl);
     } catch (err) {
-      logger.warn({ err, key: queryKeyHash(key) }, "cache write failed");
+      logger.warn({ err, key: hashKey(key) }, "cache write failed");
     }
     return value;
   }
 
   export async function invalidate(key: CacheKey): Promise<void> {
     try {
-      await cache.delete(queryKeyHash(key));
+      await cache.delete(hashKey(key));
     } catch (err) {
-      logger.warn({ err, key: queryKeyHash(key) }, "cache delete failed");
+      logger.warn({ err, key: hashKey(key) }, "cache delete failed");
     }
   }
 }

@@ -10,7 +10,6 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EngineIcon } from "@/components/engine-icon";
 import { useConnPref } from "@/hooks/pref";
-import { genKey } from "@/lib/gen-key";
 import { createQuerySchema } from "@/hooks/query-schema";
 import { useCurrentLocation } from "@/hooks/redirect";
 import { search } from "@/lib/query-string";
@@ -37,9 +36,9 @@ import {
 
 const useTabParam = createQuerySchema({ tab: z.enum(DOCTOR_TABS).default("overview") });
 
-const DOCTOR_LABEL_SETTINGS_KEY = genKey("ai", "doctor", "label-settings");
-const DOCTOR_DESCRIPTION_SETTINGS_KEY = genKey("ai", "doctor", "description-settings");
-const DOCTOR_RELATIONSHIP_SETTINGS_KEY = genKey("ai", "doctor", "relationship-settings");
+const DOCTOR_LABEL_SETTINGS_KEY = "llm.doctor.label-settings";
+const DOCTOR_DESCRIPTION_SETTINGS_KEY = "llm.doctor.description-settings";
+const DOCTOR_RELATIONSHIP_SETTINGS_KEY = "llm.doctor.relationship-settings";
 
 function taskProgress(phase: DoctorPhase, scan: DoctorScan): TaskProgress {
   return {

@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { NUL } from "@/lib/utils";
 import { EMPTY_ARRAY } from "@/lib/empty";
 import { useRouter } from "next/navigation";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { Rows3, Sparkles, TriangleAlert } from "lucide-react";
 import { createDashboardFromExport } from "../create-dashboard-from-export";
 import { dashboardExport, readyPanels } from "./draft-export";
@@ -28,7 +28,7 @@ import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useKey } from "@/hooks/key";
 import { usePref } from "@/hooks/pref";
-import { SCOPE_PREF_KEY, genKey } from "@/lib/gen-key";
+import { SCOPE_PREF_KEY } from "@/lib/ai/scope-pref-key";
 import { config } from "@/config/client";
 
 const TRANSIENT_OVERLAY = [
@@ -56,7 +56,7 @@ export default function GenerateDashboardPage() {
 
   const { singleConnection, singleConnectionInfo, schemaScope, setSchemaScope } = useLLMScopePrefs(scope);
 
-  const settingKey = (name: string) => genKey("ai", name, scope, schemaScope);
+  const settingKey = (name: string) => hashKey(["llm", name, scope.toSorted(), schemaScope.toSorted()]);
   const [settings, setSettings] = useState<AiSettingsValue>();
   const [wantsDateRange, setWantsDateRange] = usePref<boolean>(settingKey("dateRange"), true);
 

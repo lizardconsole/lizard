@@ -11,8 +11,9 @@ import {
 import { FILE_TYPES, STORAGE_FILE_EXTENSIONS, fileTypeOf, type FileReader, type FileType, type MatchedFileType } from "@/lib/file-types";
 import { prepareStorage } from "./helpers";
 import { resolveStorageUrl } from "@/lib/data-storage/store";
-import { cache, cached, hashKey, type CacheKey } from "@/lib/cache";
-import { CATALOG_CACHE_TTL, LAKE_SNAPSHOT_TTL_SECONDS, LAKE_TABLES_CACHE_TTL_SECONDS } from "@/config";
+import { hashKey } from "@tanstack/react-query";
+import { cache, cached, type CacheKey } from "@/lib/cache";
+import { CATALOG_CACHE_TTL, LAKE_SNAPSHOT_TTL_SECONDS, LAKE_TABLES_CACHE_TTL } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { invalidateCatalog } from "@/lib/introspect/catalog";
 import { logger } from "@/lib/logger";
@@ -217,7 +218,7 @@ async function lakeTables(
     return { root, tables: uniqueTables(conn, tables) };
   }
   const key = lakeTablesKey(conn, layout);
-  const options = { ttl: LAKE_TABLES_CACHE_TTL_SECONDS };
+  const options = { ttl: LAKE_TABLES_CACHE_TTL };
   const found = await cached(key, discover, options);
   if (found.root === root) return found.tables;
   return (await cached.revalidate(key, discover, options)).tables;
@@ -269,8 +270,8 @@ async function createViews(
 }
 
 async function refreshCatalogOnChange(conn: ConnectionConfig, tables: string[]): Promise<void> {
-  const key = hashKey("storage-tables", conn.id);
-  const current = hashKey([...tables].sort());
+  const key = hashKey(["storage-tables", conn.id]);
+  const current = hashKey(tables.toSorted());
   try {
     const previous = await cache.get<string>(key);
     if (previous === current) return;

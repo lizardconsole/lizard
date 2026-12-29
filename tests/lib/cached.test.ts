@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 const root = await mkdtemp(path.join(tmpdir(), "lizard-cached-"));
 process.env.LIZARD_CACHE_URL = `sqlite://${path.join(root, "cache.sqlite")}`;
 
-const { cache, cacheNamespace, cached, hashKey } = await import("@/lib/cache");
+const { cache, cacheNamespace, cached } = await import("@/lib/cache");
 
 afterAll(async () => {
   await rm(root, { recursive: true, force: true });
@@ -33,10 +33,10 @@ describe("cached", () => {
     expect(await cached(["test", "invalidate"], async () => "second")).toBe("second");
   });
 
-  it("keeps case-sensitive names apart when keyed through hashKey", async () => {
-    expect(hashKey("main", "Orders")).not.toBe(hashKey("main", "orders"));
-    await cached(["test", hashKey("main", "Orders")], async () => "upper");
-    expect(await cached(["test", hashKey("main", "orders")], async () => "lower")).toBe("lower");
+  it("keeps keys apart when only letter case or order differs", async () => {
+    await cached(["test", "main", "Orders"], async () => "upper");
+    expect(await cached(["test", "main", "orders"], async () => "lower")).toBe("lower");
+    expect(await cached(["test", "Orders", "main"], async () => "swapped")).toBe("swapped");
   });
 
   it("clears a namespace without touching the shared cache", async () => {

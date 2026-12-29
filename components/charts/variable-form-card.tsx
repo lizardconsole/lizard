@@ -3,6 +3,7 @@
 import type { ValueOption } from "@/lib/types/options";
 import { config } from "@/config/client";
 import { useEffect, useState } from "react";
+import { hashKey } from "@tanstack/react-query";
 import { useState as useImmerState } from "@/hooks/immer";
 import { Plus, TriangleAlert } from "lucide-react";
 import type { QuerySpec, DashboardVariable, QueryResult, SelectSource, VariableOption } from "@/lib/types";
@@ -31,7 +32,6 @@ import {
 import { DEFAULT_RANGE, toCalendarTimeRange } from "@/lib/date";
 import { DatePicker } from "@/components/date-picker";
 import { DateRangePicker, DatetimeRangePicker } from "@/components/range-pickers";
-import { genKey } from "@/lib/gen-key";
 import { cn } from "@/lib/utils";
 import { slugify } from "@/lib/slug";
 
@@ -180,7 +180,7 @@ function QuerySourceEditor({
           onChange={(sql) => onPatch({ sql })}
           onResult={(result) => onPreview({ result })}
           onError={(error) => onPreview({ error })}
-          aiSettingsKey={genKey("ai", "variable-settings", fields.connections)}
+          aiSettingsKey={hashKey(["llm", "variable-settings", fields.connections.toSorted()])}
           title={title}
           {...(variables && { variables })}
           maxRows={PREVIEW_ROW_LIMIT}
