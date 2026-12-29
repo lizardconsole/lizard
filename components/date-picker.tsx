@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useState } from "react";
 import { CalendarDays, X } from "lucide-react";
 import { DAY_PRESETS, isDateMath, joinDateAndTime, MOMENT_PRESETS, momentLabel, resolveMoment, splitDateAndTime } from "@/lib/date";
-import { PresetButton } from "@/components/calendar-range-picker";
+import { PickerPanel } from "@/components/picker-panel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton } from "@/components/ui/input-group";
@@ -20,7 +20,6 @@ export interface DatePickerProps {
 }
 
 export function DatePicker({ id, value, includeTime, onChange, className }: DatePickerProps) {
-  const dateId = useId();
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
@@ -69,34 +68,28 @@ export function DatePicker({ id, value, includeTime, onChange, className }: Date
         )}
       </InputGroup>
       <PopoverContent className="w-auto p-0" align="start">
-        <div className="flex">
-          <div className="flex w-36 shrink-0 flex-col gap-0.5 border-r p-2">
-            {(includeTime ? MOMENT_PRESETS : DAY_PRESETS).map((preset) => (
-              <PresetButton
-                key={preset.value}
-                label={preset.label}
-                active={preset.value === value}
-                onClick={() => pick(preset.value)}
-              />
-            ))}
+        <PickerPanel
+          stacked
+          presets={(includeTime ? MOMENT_PRESETS : DAY_PRESETS).map((preset) => ({
+            label: preset.label,
+            active: preset.value === value,
+            onSelect: () => pick(preset.value),
+          }))}
+        >
+          <div className="flex items-center gap-2">
+            <Input
+              type="date"
+              aria-label="Date"
+              className="w-36 flex-1"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+            {includeTime && <TimeInput value={time} disabled={!date} emptyHint="start of day" onChange={setTime} />}
+            <Button size="sm" disabled={!date} onClick={() => pick(joinDateAndTime(date, includeTime ? time : ""))}>
+              Apply
+            </Button>
           </div>
-          <div className="flex flex-col gap-2 p-2.5">
-            <div>
-              <label className="label" htmlFor={dateId}>
-                Date
-              </label>
-              <div className="flex items-center gap-2">
-                <Input id={dateId} type="date" className="w-36" value={date} onChange={(e) => setDate(e.target.value)} />
-                {includeTime && <TimeInput value={time} disabled={!date} emptyHint="start of day" onChange={setTime} />}
-              </div>
-            </div>
-            <div className="flex justify-end">
-              <Button size="sm" disabled={!date} onClick={() => pick(joinDateAndTime(date, includeTime ? time : ""))}>
-                Apply
-              </Button>
-            </div>
-          </div>
-        </div>
+        </PickerPanel>
       </PopoverContent>
     </Popover>
   );

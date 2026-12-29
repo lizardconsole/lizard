@@ -2,6 +2,7 @@ import { Liquid, UndefinedVariableError } from "liquidjs";
 import { LRUCache } from "lru-cache";
 import { format, isValid } from "date-fns";
 import type { QueryDialect } from "@/lib/types";
+import { endOfUnit, startOfUnit } from "@/lib/date";
 import { NUL, toArray, toNumber } from "@/lib/utils";
 import { escapeRegex, ident, quote } from "@/lib/database/query";
 
@@ -51,6 +52,11 @@ function toDate(value: unknown): Date {
   return date;
 }
 
+function requireDate(value: unknown): Date {
+  if (value instanceof Date) return value;
+  throw new Error(`"${value}" is not a date`);
+}
+
 function dateLiteral(date: Date, dialect: QueryDialect): string {
   const iso = format(date, ISO_TIMESTAMP);
   if (dialect === "mongo") return `ISODate(${JSON.stringify(iso)})`;
@@ -86,6 +92,8 @@ function createEngine(dialect: QueryDialect): Liquid {
   liquid.registerFilter("number", finiteNumber);
   liquid.registerFilter("int", wholeNumber);
   liquid.registerFilter("timestamp", toDate);
+  liquid.registerFilter("start", (value, unit = "day", shift = 0) => startOfUnit(requireDate(value), unit, wholeNumber(shift)));
+  liquid.registerFilter("end", (value, unit = "day", shift = 0) => endOfUnit(requireDate(value), unit, wholeNumber(shift)));
   return liquid;
 }
 

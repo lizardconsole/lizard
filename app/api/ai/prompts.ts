@@ -174,7 +174,7 @@ export function variableRules(variables?: AiPromptVariable[]): string {
         return `- Date range variable "${v.label}": use token \${${v.name}.from} for start (${v.from}) and \${${v.name}.to} for end (${v.to}) without quotes, each becomes a complete timestamp literal (ISODate in MongoDB)`;
       }
       if (v.type === "date" || v.type === "datetime") {
-        return `- Date variable "${v.label}": use token \${${v.name}} without quotes, it becomes a complete timestamp literal (ISODate in MongoDB)`;
+        return `- Date variable "${v.label}": use token \${${v.name}} without quotes, it becomes a complete timestamp literal (ISODate in MongoDB). To match its whole day: from \${${v.name} | start} up to but not including \${${v.name} | start: 'day', 1}, never wrapping the column in DATE(). Other units: 'hour', 'week', 'month', 'quarter', 'year'`;
       }
       return `- Variable "${v.label}": use token \${${v.name}} (type: ${v.type}${v.value ? `, current value: "${v.value}"` : ""})`;
     }),

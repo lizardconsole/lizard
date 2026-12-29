@@ -1,12 +1,25 @@
 import {
   addDays,
+  addHours,
+  addMonths,
+  addQuarters,
+  addWeeks,
+  addYears,
   endOfDay,
+  endOfHour,
+  endOfISOWeek,
+  endOfMonth,
+  endOfQuarter,
   endOfYear,
   format,
   isValid,
   parse,
   parseISO,
   startOfDay,
+  startOfHour,
+  startOfISOWeek,
+  startOfMonth,
+  startOfQuarter,
   startOfYear,
   subDays,
   subHours,
@@ -163,6 +176,37 @@ export function rangeUpperBound(value: string): string {
   return isDateOnly(value) ? dayEnd(value) : value;
 }
 
+interface CalendarUnit {
+  add(date: Date, amount: number): Date;
+  start(date: Date): Date;
+  end(date: Date): Date;
+}
+
+const CALENDAR_UNITS = new Map<string, CalendarUnit>([
+  ["hour", { add: addHours, start: startOfHour, end: endOfHour }],
+  ["day", { add: addDays, start: startOfDay, end: endOfDay }],
+  ["week", { add: addWeeks, start: startOfISOWeek, end: endOfISOWeek }],
+  ["month", { add: addMonths, start: startOfMonth, end: endOfMonth }],
+  ["quarter", { add: addQuarters, start: startOfQuarter, end: endOfQuarter }],
+  ["year", { add: addYears, start: startOfYear, end: endOfYear }],
+]);
+
+function calendarUnit(name: string): CalendarUnit {
+  const unit = CALENDAR_UNITS.get(name);
+  if (!unit) throw new Error(`"${name}" is not a date unit, use ${[...CALENDAR_UNITS.keys()].join(", ")}`);
+  return unit;
+}
+
+export function startOfUnit(date: Date, name: string, shift: number): Date {
+  const unit = calendarUnit(name);
+  return unit.start(unit.add(date, shift));
+}
+
+export function endOfUnit(date: Date, name: string, shift: number): Date {
+  const unit = calendarUnit(name);
+  return unit.end(unit.add(date, shift));
+}
+
 export interface RangeDates {
   from?: Date;
   to?: Date;
@@ -192,25 +236,6 @@ const INTERVAL_STEPS: IntervalStep[] = [
 export function intervalUnit(from: Date, to: Date): string {
   const span = to.getTime() - from.getTime();
   return INTERVAL_STEPS.find((step) => span <= step.max)?.unit ?? "year";
-}
-
-export interface MomentPreset {
-  label: string;
-  value: string;
-}
-
-export const DAY_PRESETS: MomentPreset[] = [
-  { label: "Today", value: "now/d" },
-  { label: "Yesterday", value: "now-1d/d" },
-  { label: "7 days ago", value: "now-7d/d" },
-  { label: "30 days ago", value: "now-30d/d" },
-  { label: "Start of this year", value: "now/y" },
-];
-
-export const MOMENT_PRESETS: MomentPreset[] = [{ label: "Now", value: "now" }, ...DAY_PRESETS];
-
-export function momentLabel(value: string): string {
-  return MOMENT_PRESETS.find((preset) => preset.value === value)?.label ?? value;
 }
 
 export function withoutTime(value: string): string {
@@ -318,6 +343,37 @@ export const TIME_PRESETS: DatePreset[] = [
   preset(30, "days"),
   ...YEAR_TIER,
 ];
+
+export interface MomentPreset {
+  label: string;
+  value: string;
+}
+
+const CALENDAR_MOMENT_LABELS: Record<string, string> = {
+  today: "Today",
+  this_year: "Start of this year",
+  last_year: "Start of last year",
+};
+
+function momentPreset({ range }: DatePreset): MomentPreset {
+  const { value, unit } = range;
+  const { from } = toTimeRange(range);
+  if (isCalendarUnit(unit)) return { label: CALENDAR_MOMENT_LABELS[unit] ?? unit, value: from };
+  return { label: `${value} ${value === 1 ? unit.replace(/s$/, "") : unit} ago`, value: from };
+}
+
+function dayPreset(preset: DatePreset): MomentPreset {
+  const { label, value } = momentPreset(preset);
+  return { label, value: isCalendarUnit(preset.range.unit) ? value : `${value}/d` };
+}
+
+export const DAY_PRESETS: MomentPreset[] = DATE_PRESETS.map(dayPreset).toSpliced(1, 0, { label: "Yesterday", value: "now-1d/d" });
+
+export const MOMENT_PRESETS: MomentPreset[] = [{ label: "Now", value: "now" }, ...TIME_PRESETS.map(momentPreset)];
+
+export function momentLabel(value: string): string {
+  return [...MOMENT_PRESETS, ...DAY_PRESETS].find((preset) => preset.value === value)?.label ?? value;
+}
 
 export const DEFAULT_RANGE: DatetimeRange = { value: 7, unit: "days" };
 export const DEFAULT_PRESET: DatePreset = preset(DEFAULT_RANGE.value, DEFAULT_RANGE.unit);

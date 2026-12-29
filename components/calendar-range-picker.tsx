@@ -15,109 +15,33 @@ import {
   type DatePreset,
   type TimeRange,
 } from "@/lib/date";
+import { PickerPanel } from "@/components/picker-panel";
 import { Input } from "@/components/ui/input";
 import { TimeInput } from "@/components/ui/time-input";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-interface PresetButtonProps {
+interface RangeEndFieldProps {
   label: string;
-  onClick(): void;
-  active?: boolean;
-}
-
-export function PresetButton({ label, onClick, active = false }: PresetButtonProps) {
-  return (
-    <button
-      type="button"
-      className={cn(
-        "text-left text-[12.5px] px-2.5 py-1.5 rounded-md transition-colors cursor-pointer hover:bg-accent",
-        active && "bg-accent font-medium",
-      )}
-      onClick={onClick}
-    >
-      {label}
-    </button>
-  );
-}
-
-interface PresetListProps {
+  date: string;
+  time: string;
   includeTime: boolean;
-  onSelect(preset: DatePreset): void;
+  emptyHint: string;
+  onDateChange(value: string): void;
+  onTimeChange(value: string): void;
 }
 
-function PresetList({ includeTime, onSelect }: PresetListProps) {
-  return (
-    <div
-      className="flex flex-col gap-0.5 p-2 w-40 shrink-0 max-h-64 overflow-y-auto scrollbar-thin"
-      style={{ borderRight: "1px solid var(--border)" }}
-    >
-      {(includeTime ? TIME_PRESETS : DATE_PRESETS).map((p) => (
-        <PresetButton key={p.label} label={p.label} onClick={() => onSelect(p)} />
-      ))}
-    </div>
-  );
-}
-
-interface DateRangeFieldsProps {
-  fromDate: string;
-  fromTime: string;
-  toDate: string;
-  toTime: string;
-  includeTime: boolean;
-  requireBothEnds: boolean;
-  onFromDateChange(value: string): void;
-  onFromTimeChange(value: string): void;
-  onToDateChange(value: string): void;
-  onToTimeChange(value: string): void;
-  onApply(): void;
-}
-
-function DateRangeFields({
-  fromDate,
-  fromTime,
-  toDate,
-  toTime,
-  includeTime,
-  requireBothEnds,
-  onFromDateChange,
-  onFromTimeChange,
-  onToDateChange,
-  onToTimeChange,
-  onApply,
-}: DateRangeFieldsProps) {
+function RangeEndField({ label, date, time, includeTime, emptyHint, onDateChange, onTimeChange }: RangeEndFieldProps) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-2 p-2.5 w-80">
-      <div>
-        <label className="label" htmlFor={`${id}-from`}>
-          From
-        </label>
-        <div className="flex items-center gap-2">
-          <Input
-            id={`${id}-from`}
-            type="date"
-            className="flex-1 min-w-0"
-            value={fromDate}
-            onChange={(e) => onFromDateChange(e.target.value)}
-          />
-          {includeTime && <TimeInput value={fromTime} disabled={!fromDate} emptyHint="start of day" onChange={onFromTimeChange} />}
-        </div>
-      </div>
-      <div>
-        <label className="label" htmlFor={`${id}-to`}>
-          To
-        </label>
-        <div className="flex items-center gap-2">
-          <Input id={`${id}-to`} type="date" className="flex-1 min-w-0" value={toDate} onChange={(e) => onToDateChange(e.target.value)} />
-          {includeTime && <TimeInput value={toTime} disabled={!toDate} emptyHint="end of day" onChange={onToTimeChange} />}
-        </div>
-      </div>
-      <div className="flex justify-end">
-        <Button size="sm" disabled={requireBothEnds ? !fromDate || !toDate : !fromDate && !toDate} onClick={onApply}>
-          Apply
-        </Button>
+    <div>
+      <label className="label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="flex items-center gap-2">
+        <Input id={id} type="date" className="w-40 flex-1" value={date} onChange={(e) => onDateChange(e.target.value)} />
+        {includeTime && <TimeInput value={time} disabled={!date} emptyHint={emptyHint} onChange={onTimeChange} />}
       </div>
     </div>
   );
@@ -155,6 +79,7 @@ export function CalendarRangePicker({
   const [draftToDate, setDraftToDate] = useState("");
   const [draftToTime, setDraftToTime] = useState("");
   const text = rangeText(from, to);
+  const canApply = requireBothEnds ? !!draftFromDate && !!draftToDate : !!draftFromDate || !!draftToDate;
 
   function openChange(next: boolean) {
     if (next) {
@@ -169,17 +94,17 @@ export function CalendarRangePicker({
     setOpen(next);
   }
 
-  function apply() {
-    onChange({
-      from: draftFromDate ? joinDateAndTime(draftFromDate, draftFromTime) : "",
-      to: draftToDate ? joinDateAndTime(draftToDate, draftToTime) : "",
-    });
+  function pick(range: TimeRange) {
+    onChange(range);
     setOpen(false);
   }
 
-  function applyPreset(preset: DatePreset) {
-    onChange(includeTime ? toTimeRange(preset.range) : toCalendarTimeRange(preset.range));
-    setOpen(false);
+  function apply() {
+    pick({ from: joinDateAndTime(draftFromDate, draftFromTime), to: joinDateAndTime(draftToDate, draftToTime) });
+  }
+
+  function presetRange(preset: DatePreset): TimeRange {
+    return includeTime ? toTimeRange(preset.range) : toCalendarTimeRange(preset.range);
   }
 
   return (
@@ -203,22 +128,39 @@ export function CalendarRangePicker({
         }
       />
       <PopoverContent className="w-auto p-0" align="start">
-        <div className="flex">
-          <PresetList includeTime={includeTime} onSelect={applyPreset} />
-          <DateRangeFields
-            fromDate={draftFromDate}
-            fromTime={draftFromTime}
-            toDate={draftToDate}
-            toTime={draftToTime}
+        <PickerPanel
+          presets={(includeTime ? TIME_PRESETS : DATE_PRESETS).map((preset) => {
+            const range = presetRange(preset);
+            return {
+              label: preset.label,
+              active: range.from === from && range.to === to,
+              onSelect: () => pick(range),
+            };
+          })}
+        >
+          <p className="text-[13px] font-medium">Absolute range</p>
+          <RangeEndField
+            label="From"
+            date={draftFromDate}
+            time={draftFromTime}
             includeTime={includeTime}
-            requireBothEnds={requireBothEnds}
-            onFromDateChange={setDraftFromDate}
-            onFromTimeChange={setDraftFromTime}
-            onToDateChange={setDraftToDate}
-            onToTimeChange={setDraftToTime}
-            onApply={apply}
+            emptyHint="start of day"
+            onDateChange={setDraftFromDate}
+            onTimeChange={setDraftFromTime}
           />
-        </div>
+          <RangeEndField
+            label="To"
+            date={draftToDate}
+            time={draftToTime}
+            includeTime={includeTime}
+            emptyHint="end of day"
+            onDateChange={setDraftToDate}
+            onTimeChange={setDraftToTime}
+          />
+          <Button size="sm" className="self-start" disabled={!canApply} onClick={apply}>
+            Apply range
+          </Button>
+        </PickerPanel>
       </PopoverContent>
     </Popover>
   );
