@@ -118,7 +118,9 @@ function connectionOptionConditions(
   if (opts.engine) conditions.push(eb("connections.engine", "=", opts.engine));
   if (opts.teamId) conditions.push(sql<SqlBool>`connections.id IN (${grantedToTeamSql(opts.teamId, opts.user)})`);
   for (const tag of opts.tags.filter(Boolean)) conditions.push(hasTag(CONNECTION_TAGS, "connections", tag));
-  if (!opts.user.isAdmin) conditions.push(permission.granted(eb, opts.user.id, "read"));
+  const { app, isAdmin, id } = opts.user;
+  if (app) conditions.push(app.connections.length > 0 ? eb("connections.id", "in", app.connections) : sql<SqlBool>`1 = 0`);
+  else if (!isAdmin) conditions.push(permission.granted(eb, id, "read"));
   return conditions;
 }
 
@@ -138,7 +140,7 @@ export async function listConnectionOptions(opts: ConnectionOptionQuery): Promis
     .limit(opts.limit)
     .execute();
   return {
-    rows: rows.map((r) => ({ ...toPickerRow(r), actorCanWrite: opts.user.isAdmin || !!r.can_write })),
+    rows: rows.map((r) => ({ ...toPickerRow(r), actorCanWrite: opts.user.isAdmin || (!opts.user.app && !!r.can_write) })),
     total: Number(counted?.n ?? 0),
   };
 }

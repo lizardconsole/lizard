@@ -52,7 +52,7 @@ const QUICK_LINKS: QuickLink[] = [
     desc: "Every query and write",
   },
   {
-    href: "/settings/connections",
+    href: "/settings",
     icon: Settings,
     label: "Settings",
     desc: "Connections and users",

@@ -1,5 +1,6 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { User } from "@/lib/auth/store";
+import { getAppUser, parseAppCredentials } from "@/lib/auth/apps";
 import { getSessionUser, getTeamById, getUserById, listTeamRolesForUser, listTeamsForUser, readableConnectionIds } from "@/lib/auth/store";
 import { ADMIN_TEAM } from "./admin-team";
 import { getConnection } from "@/lib/metadata/store";
@@ -17,9 +18,18 @@ export class AuthError extends Error {
   }
 }
 
-export async function currentUser(): Promise<User | null> {
+export type AuthType = "session" | "app";
+
+async function sessionUser(): Promise<User | null> {
   const store = await cookies();
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
+}
+
+export async function currentUser(type?: AuthType): Promise<User | null> {
+  if (type === "session") return sessionUser();
+  const credentials = parseAppCredentials((await headers()).get("authorization"));
+  if (credentials) return getAppUser(credentials);
+  return type === "app" ? null : sessionUser();
 }
 
 export async function assertTeamsAssignable(user: User, teams: string[]): Promise<void> {

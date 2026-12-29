@@ -1,7 +1,7 @@
 import "server-only";
 import type { Access, TeamRole, User } from "@/lib/auth/store";
 import { listTeamRolesForUser } from "@/lib/auth/store";
-import { AuthError, currentUser } from "@/lib/auth/session";
+import { AuthError, currentUser, type AuthType } from "@/lib/auth/session";
 import { getConnection } from "@/lib/metadata/store";
 import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
 import { db } from "@/lib/metadata";
@@ -22,21 +22,25 @@ const FULL_DASHBOARD_PERMISSIONS: DashboardPermission[] = ["edit", "manage"];
 
 export type DashboardPermissionChecker = (dashboard: Pick<Dashboard, "ownerId" | "teams">) => DashboardPermission[];
 
-export async function permission(): Promise<User> {
-  const user = await currentUser();
+function appAllows(user: User, required: TeamRole): boolean {
+  return !user.app || hasTeamRole(user.app.role, required);
+}
+
+export async function permission(type?: AuthType): Promise<User> {
+  const user = await currentUser(type);
   if (!user) throw new AuthError("Not authenticated", 401);
   return user;
 }
 
 export namespace permission {
   export async function admin(): Promise<User> {
-    const user = await permission();
+    const user = await permission("session");
     if (!user.isAdmin) throw new AuthError("Admin access required", 403);
     return user;
   }
 
   export async function team(teamName: string, role: TeamRole): Promise<User> {
-    const user = await permission();
+    const user = await permission("session");
     if (user.isAdmin) return user;
     const row = await db()
       .selectFrom("team_members as tm")
@@ -53,7 +57,7 @@ export namespace permission {
   }
 
   export async function teamById(teamId: string, role: TeamRole): Promise<User> {
-    const user = await permission();
+    const user = await permission("session");
     if (user.isAdmin) return user;
     const row = await db()
       .selectFrom("team_members")
@@ -69,8 +73,9 @@ export namespace permission {
   }
 
   export async function anyTeam(role: TeamRole): Promise<User> {
-    const user = await permission();
-    if (user.isAdmin) return user;
+    const user = await permission(role === "manager" ? "session" : undefined);
+    if (!appAllows(user, role)) throw new AuthError(`This app needs the ${role} role`, 403);
+    if (user.isAdmin || user.app?.ownerIsAdmin) return user;
     if (!(await listTeamRolesForUser(user.id)).some((t) => hasTeamRole(t.role, role))) {
       throw new AuthError(`Requires ${role} access in a team`, 403);
     }
@@ -97,6 +102,7 @@ export namespace permission {
 
   async function hasGrant(user: User, connectionId: string, access: Access): Promise<boolean> {
     if (user.isAdmin) return true;
+    if (user.app) return access === "read" && user.app.connections.includes(connectionId);
     const row = await db()
       .selectFrom("connections")
       .select("connections.id")
@@ -149,7 +155,7 @@ export namespace permission {
     const user = await permission();
     const denied = new AuthError(`You do not have ${access} access to this dashboard`, 403);
     const row = await db().selectFrom("dashboards").select(["owner_id", "shared"]).where("id", "=", id).executeTakeFirst();
-    if (!row) throw denied;
+    if (!row || !appAllows(user, DASHBOARD_ACCESS_ROLE[access])) throw denied;
     if (user.isAdmin || row.owner_id === user.id) return user;
     if (access === "view" && row.shared) return user;
     const roles = await db()
@@ -169,15 +175,17 @@ export namespace permission {
       const roles = await listTeamRolesForUser(user.id);
       const editable = new Set(roles.filter((t) => hasTeamRole(t.role, "editor")).map((t) => t.id));
       const managed = new Set(roles.filter((t) => hasTeamRole(t.role, "manager")).map((t) => t.id));
+      const full = FULL_DASHBOARD_PERMISSIONS.filter((p) => appAllows(user, DASHBOARD_ACCESS_ROLE[p]));
+      const edit = full.filter((p) => p === "edit");
       return ({ ownerId, teams }) => {
-        if (ownerId === user.id || teams.some((id) => managed.has(id))) return FULL_DASHBOARD_PERMISSIONS;
-        return teams.some((id) => editable.has(id)) ? ["edit"] : [];
+        if (ownerId === user.id || teams.some((id) => managed.has(id))) return full;
+        return teams.some((id) => editable.has(id)) ? edit : [];
       };
     }
   }
 
   export async function manage(idOrName: string): Promise<User> {
-    const user = await permission();
+    const user = await permission("session");
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     if (user.isAdmin) return user;
@@ -195,7 +203,7 @@ export namespace permission {
   }
 
   export async function metadata(idOrName: string): Promise<User> {
-    const user = await permission();
+    const user = await permission("session");
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     if (user.isAdmin) return user;

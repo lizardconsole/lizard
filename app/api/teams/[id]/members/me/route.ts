@@ -11,7 +11,7 @@ type Params = ParamsProps<IdParams>;
 export async function DELETE(_req: Request, { params }: Params) {
   try {
     const { id } = await params;
-    const user = await permission();
+    const user = await permission("session");
     assertMembershipEditable(user);
     if (!(await isTeamMember(id, user.id))) throw new AuthError("You are not a member of this team", 404);
     const team = await getTeamById(id);

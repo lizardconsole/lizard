@@ -354,6 +354,7 @@ Chosen by `LIZARD_METADATA_URL`. All access goes through Kysely (`lib/metadata/d
   - Audience: Private is `shared = 0` with no teams, Team is `shared = 0` with teams, Public is `shared = 1`.
 - **Access:** `users`, `sessions`, `user_identities` (OIDC issuer + subject), `teams`, `team_members` (`reader | editor | manager`), `team_connections` (`read | write`), `team_labels`, `team_tags`.
   - Admin means membership of the `admin` team; there is no role column. SSO-only users have an empty `password_hash`.
+- **Apps:** `apps` (owner and `role`), `app_connections`, `app_keys` (SHA-256 of the secret, its last four characters, expiry).
 - **Audit:** `audit_log`.
 
 ## Auth and SSO
@@ -367,6 +368,11 @@ User-facing: README § Sign-in and single sign-on.
   - The ID token is verified once, then the user gets an ordinary session, so nothing else knows about SSO.
 - **User matching** (`lib/auth/sso.ts`): match `user_identities`, else link by verified email (never to an account already linked from the same issuer), else create. A racing duplicate first sign-in reuses the winner. Redirect targets are checked against a probe origin.
 - **Roles** (`lib/auth/sso-roles.ts`): `syncTeams` overwrites memberships from the `roles` claim at every sign-in. `lib/auth/auth-mode.ts` blocks password and membership changes that SSO owns.
+- **Apps** (`lib/auth/apps.ts`; user-facing: README § Apps and API keys) call the same routes as people, with HTTP Basic auth.
+  - `permission()` accepts an app or a session, `permission("session")` reads only the cookie, and `permission("app")` reads only the header. Routes that manage users, teams, connections or apps must use the session type.
+  - A Basic header counts as an app only when its username is a UUID, so a proxy's own Basic auth still falls through to the cookie. An app header never falls back to the cookie.
+  - An app signs in as its owner with `isAdmin: false` and `user.app` set. `getAppUser` narrows `user.app.connections` to what the owner can read now, and `appAllows` caps dashboard access at the app's role. Database writes are always refused.
+  - Audit rows carry the owner's id. Expired keys are refused at once and deleted 7 days later, when any app is opened.
 
 ## Configuration and deployment
 

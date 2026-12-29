@@ -45,8 +45,13 @@ import { ConnectionPicker, useConnectionSearch, type ConnectionOption } from "@/
 import { useConnectionSchemas } from "@/components/browse/hooks";
 import { usePref } from "@/hooks/pref";
 import { request } from "@/lib/request";
-import { SIDEBAR_CONNECTION_PREF_KEY, SIDEBAR_PINS_OPEN_PREF_KEY, SIDEBAR_VIEW_PINS_OPEN_PREF_KEY } from "./pref-keys";
-import { useExploreViews } from "@/components/hooks";
+import {
+  SIDEBAR_CONNECTION_PREF_KEY,
+  SIDEBAR_PINS_OPEN_PREF_KEY,
+  SIDEBAR_SETTINGS_PINS_OPEN_PREF_KEY,
+  SIDEBAR_VIEW_PINS_OPEN_PREF_KEY,
+} from "./pref-keys";
+import { useExploreViews, useSettingsPins } from "@/components/hooks";
 import { useDashboards, useDashboardsHref } from "@/components/charts/hooks";
 import { config } from "@/config/client";
 import { ThemeToggle } from "./theme-toggle";
@@ -55,7 +60,7 @@ import { SchemaSection, TableListSkeleton } from "./schema-section";
 const NAV = [
   { href: "/dashboards", label: "Dashboards", icon: <LayoutDashboard className="size-3.5" /> },
   { href: "/views", label: "Views", icon: <Bookmark className="size-3.5" /> },
-  { href: "/settings/connections", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
+  { href: "/settings", label: "Settings", icon: <SettingsIcon className="size-3.5" /> },
 ];
 
 interface PinnedLink {
@@ -67,18 +72,23 @@ interface PinnedLink {
 interface PinnedGroup {
   noun: string;
   items: PinnedLink[];
+  max: number;
   open: boolean;
   setOpen(open: boolean): void;
 }
 
 interface PinnedSubmenuProps {
   group: PinnedGroup;
-  max: number;
   moreHref: string;
   pathname: string;
 }
 
-function PinnedSubmenu({ group, max, moreHref, pathname }: PinnedSubmenuProps) {
+function isPathWithin(pathname: string, href: string): boolean {
+  return pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function PinnedSubmenu({ group, moreHref, pathname }: PinnedSubmenuProps) {
+  const { max } = group;
   if (group.items.length === 0) return null;
   return (
     <>
@@ -92,7 +102,7 @@ function PinnedSubmenu({ group, max, moreHref, pathname }: PinnedSubmenuProps) {
         <SidebarMenuSub>
           {group.items.slice(0, max).map((item) => (
             <SidebarMenuSubItem key={item.id}>
-              <SidebarMenuSubButton size="sm" isActive={pathname === item.href} render={<Link href={item.href} />}>
+              <SidebarMenuSubButton size="sm" isActive={isPathWithin(pathname, item.href)} render={<Link href={item.href} />}>
                 <span>{item.name}</span>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
@@ -151,7 +161,7 @@ export function Sidebar() {
         router.push("/ai");
       } else if (e.key === ",") {
         e.preventDefault();
-        router.push("/settings/connections");
+        router.push("/settings");
       }
     }
     window.addEventListener("keydown", onKeyDown);
@@ -164,18 +174,29 @@ export function Sidebar() {
   const [pinsOpen, setPinsOpen] = usePref<boolean>(SIDEBAR_PINS_OPEN_PREF_KEY, true);
   const [viewPinsOpen, setViewPinsOpen] = usePref<boolean>(SIDEBAR_VIEW_PINS_OPEN_PREF_KEY, true);
   const { data: exploreViews } = useExploreViews();
+  const [settingsPinsOpen, setSettingsPinsOpen] = usePref<boolean>(SIDEBAR_SETTINGS_PINS_OPEN_PREF_KEY, true);
+  const { pins: settingsPins } = useSettingsPins();
   const pinnedGroups: Record<string, PinnedGroup> = {
     "/dashboards": {
       noun: "dashboards",
       items: pinnedDashboards.map((d) => ({ id: d.id, name: d.name, href: `/dashboards/${d.id}` })),
+      max: DASHBOARD_MAX_PINNED,
       open: pinsOpen,
       setOpen: setPinsOpen,
     },
     "/views": {
       noun: "views",
       items: (exploreViews ?? []).filter((v) => v.pinned).map((v) => ({ id: v.id, name: v.name, href: `/views/${v.id}` })),
+      max: DASHBOARD_MAX_PINNED,
       open: viewPinsOpen,
       setOpen: setViewPinsOpen,
+    },
+    "/settings": {
+      noun: "settings",
+      items: settingsPins.map((p) => ({ id: p.href, name: p.label, href: p.href })),
+      max: settingsPins.length,
+      open: settingsPinsOpen,
+      setOpen: setSettingsPinsOpen,
     },
   };
 
@@ -310,24 +331,19 @@ export function Sidebar() {
               </SidebarMenuItem>
             )}
             {NAV.map((item) => {
-              const active =
-                item.href === "/"
-                  ? pathname === "/"
-                  : item.href === "/settings/connections"
-                    ? pathname.startsWith("/settings")
-                    : pathname.startsWith(item.href);
+              const active = pathname.startsWith(item.href);
               const linkHref = item.href === "/dashboards" ? dashboardsHref : item.href;
               return (
                 <SidebarMenuItem key={item.href}>
                   <SidebarMenuButton isActive={active} render={<Link href={linkHref} />}>
                     <span className="w-4 text-center">{item.icon}</span>
                     <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
-                    {item.href === "/settings/connections" && (
+                    {item.href === "/settings" && (
                       <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘,</span>
                     )}
                   </SidebarMenuButton>
                   {pinnedGroups[item.href] && (
-                    <PinnedSubmenu group={pinnedGroups[item.href]!} max={DASHBOARD_MAX_PINNED} moreHref={linkHref} pathname={pathname} />
+                    <PinnedSubmenu group={pinnedGroups[item.href]!} moreHref={linkHref} pathname={pathname} />
                   )}
                 </SidebarMenuItem>
               );

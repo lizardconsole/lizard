@@ -23,7 +23,7 @@ const getQuery = createSearchParams({
 });
 
 export const GET = handler(getQuery, async function GET(_req, { q, limit, offset, tags, engine, team }) {
-  const user = await permission();
+  const user = await permission("session");
   const [readable, managed] = await Promise.all([readableConnectionIds(user), permission.managed(user)]);
   const teamMemberId = user.isAdmin ? undefined : user.id;
   const { rows, total } = await listConnectionsPage({ q, tags, engine, teamId: team, teamMemberId, readable, limit, offset });

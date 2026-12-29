@@ -53,7 +53,7 @@ export const GET = handler(getQuery, async function GET(_req, query) {
 const getBody = createBody(createSchema);
 
 export const POST = handler(getBody, async function POST(_req, body) {
-  const actor = await permission();
+  const actor = await permission("session");
   assertPasswordAuth();
   const isAdmin = actor.isAdmin;
   const managedTeamIds = isAdmin ? null : new Set((await listManagedTeams(actor.id)).map((t) => t.id));

@@ -6,6 +6,7 @@ import { createAdmin } from "../support/admin-user";
 const sessionCookie = vi.hoisted(() => ({ token: "" }));
 
 vi.mock("next/headers", () => ({
+  headers: async () => new Headers(),
   cookies: async () => ({
     get: () => (sessionCookie.token ? { value: sessionCookie.token } : undefined),
   }),

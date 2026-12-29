@@ -8,7 +8,7 @@ import { assertPasswordAuth } from "@/lib/auth/auth-mode";
 const getRouteParams = createParams({ id: z.string() });
 
 export const GET = handler(getRouteParams, async function GET(_req, { id }) {
-  const requester = await permission();
+  const requester = await permission("session");
   if (!requester.isAdmin && (await listManagedTeams(requester.id)).length === 0) {
     abort.forbidden("You do not manage any team");
   }

@@ -165,7 +165,34 @@ export interface ExploreViewPinsTable {
   created_at: Generated<string>;
 }
 
+export interface AppsTable {
+  id: string;
+  name: string;
+  user_id: string;
+  role: Generated<TeamRole>;
+  created_at: Generated<string>;
+}
+
+export interface AppConnectionsTable {
+  app_id: string;
+  connection_id: string;
+}
+
+export interface AppKeysTable {
+  id: string;
+  app_id: string;
+  name: string;
+  key_hash: string;
+  key_hint: string;
+  expires_at: string;
+  last_used_at: string | null;
+  created_at: Generated<string>;
+}
+
 export interface Database {
+  apps: AppsTable;
+  app_connections: AppConnectionsTable;
+  app_keys: AppKeysTable;
   user_identities: UserIdentitiesTable;
   connections: ConnectionsTable;
   storages: StoragesTable;

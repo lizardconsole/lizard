@@ -48,7 +48,7 @@ const PAGES: PaletteItem[] = [
   },
   {
     label: "Settings",
-    href: "/settings/connections",
+    href: "/settings",
     icon: <SettingsIcon className="size-3.5" />,
     keywords: ["settings", "connections", "users", "audit"],
   },

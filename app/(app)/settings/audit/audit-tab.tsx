@@ -97,6 +97,11 @@ const ACTIONS = [
   { value: "user_created", label: "user created" },
   { value: "sso_login", label: "SSO sign-in" },
   { value: "user_role_changed", label: "user role changed" },
+  { value: "app_created", label: "app created" },
+  { value: "app_edited", label: "app edited" },
+  { value: "app_deleted", label: "app deleted" },
+  { value: "app_key_created", label: "app key created" },
+  { value: "app_key_deleted", label: "app key deleted" },
 ];
 
 const useAuditParams = createQuerySchema({

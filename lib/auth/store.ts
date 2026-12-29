@@ -16,6 +16,14 @@ export type Access = "read" | "write";
 
 export { ADMIN_TEAM };
 
+export interface AppAccess {
+  id: string;
+  name: string;
+  role: TeamRole;
+  connections: string[];
+  ownerIsAdmin: boolean;
+}
+
 export interface User {
   id: string;
   email: string;
@@ -25,6 +33,7 @@ export interface User {
   hasPassword: boolean;
   disabled: boolean;
   createdAt: string;
+  app?: AppAccess;
 }
 
 const IS_ADMIN = `EXISTS (SELECT 1 FROM team_members adm_m JOIN teams adm_t ON adm_t.id = adm_m.team_id
@@ -881,6 +890,7 @@ export async function setTeamGrant(teamId: string, connectionId: string, access:
 
 export async function readableConnectionIds(user: User): Promise<"all" | Set<string>> {
   if (user.isAdmin) return "all";
+  if (user.app) return new Set(user.app.connections);
   const rows = await statement(
     `SELECT DISTINCT tc.connection_id FROM team_connections tc JOIN team_members tm ON tm.team_id = tc.team_id
      WHERE tm.user_id = ?`,

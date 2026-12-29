@@ -3,9 +3,32 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { request } from "@/lib/request";
 import type { ExploreView } from "@/lib/types";
+import { usePref } from "@/hooks/pref";
+import { EMPTY_ARRAY } from "@/lib/empty";
+import { SIDEBAR_SETTINGS_PINS_PREF_KEY } from "@/components/sidebar/pref-keys";
 
 const EXPLORE_VIEWS_KEY = ["explore-views"] as const;
 const TAGS_QUERY_KEY = ["tags"] as const;
+
+export interface SettingsPin {
+  href: string;
+  label: string;
+}
+
+export function useSettingsPins() {
+  const [pins, setPins, isPending] = usePref<SettingsPin[]>(SIDEBAR_SETTINGS_PINS_PREF_KEY, EMPTY_ARRAY);
+
+  function isPinned(href: string): boolean {
+    return pins.some((p) => p.href === href);
+  }
+
+  function toggle(pin: SettingsPin): void {
+    if (isPinned(pin.href)) return setPins(pins.filter((p) => p.href !== pin.href));
+    setPins([...pins, pin]);
+  }
+
+  return { pins, isPinned, toggle, isPending };
+}
 
 function exploreViewKey(id: string | undefined) {
   return [...EXPLORE_VIEWS_KEY, id] as const;

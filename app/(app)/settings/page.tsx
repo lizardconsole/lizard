@@ -1,11 +1,8 @@
-import { redirect } from "next/navigation";
-import { search } from "@/lib/query-string";
+import type { Metadata } from "next";
+import { SettingsHome } from "./settings-home";
 
-interface SettingsIndexProps {
-  searchParams?: Promise<Record<string, string | string[]>>;
-}
+export const metadata: Metadata = { title: "Settings" };
 
-export default async function SettingsIndex({ searchParams }: SettingsIndexProps) {
-  const sp = searchParams ? await searchParams : {};
-  redirect(`/settings/connections${search(sp)}`);
+export default function SettingsPage() {
+  return <SettingsHome />;
 }

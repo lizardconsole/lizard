@@ -387,6 +387,26 @@ Other rules: an email the provider marks unverified is refused; an SSO sign-in l
 
 When a sign-in fails, the user sees a short message and the server logs `SSO callback failed` (or `SSO sign-in could not start`) with the details to fix it: the step that failed (`discovery`, `token exchange` or `sign-in`), the issuer and redirect URI used, the provider's error code and description, the claim names in the ID token, the roles it sent and which teams didn't match, and a `cause` with the likely fix. For example, `invalid_grant` usually means the redirect URI registered at the provider doesn't exactly match the logged `redirectUri`.
 
+### Apps and API keys
+
+An app lets a script or another tool call Lizard's API without a person signing in. Anyone can create one under **Settings → Apps**: name it, pick its role and connections, then add a key. The secret is shown only once. Send the app ID and secret as HTTP Basic auth:
+
+```
+curl -u <app-id>:<secret> https://lizard.example.com/api/connections
+```
+
+| Role    | The app can                                                    |
+| ------- | -------------------------------------------------------------- |
+| Reader  | Browse tables, run read-only queries and view dashboards       |
+| Editor  | Everything a reader can, plus create and edit dashboards       |
+| Manager | Everything an editor can, plus share and delete dashboards     |
+
+- An app never does more than its owner can, and only reaches the connections picked for it. If the owner loses access to one, so does the app; if the owner is disabled, the app stops working.
+- Whatever its role, an app can't change table rows or manage users, teams, connections or other apps.
+- Keys expire after 7 to 365 days (90 by default) and stop working as soon as you delete them.
+- The audit log records an app's queries under its owner.
+- Admins can see everyone's apps and delete them or their keys, but only the owner can change an app or create keys.
+
 ### Metadata database
 
 Lizard's own state — connections, users and sessions, teams, overrides, virtual relationships, dashboards, audit log — lives in one metadata database, picked by `LIZARD_METADATA_URL`:

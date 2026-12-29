@@ -28,7 +28,7 @@ const patchBody = createBody(
 );
 
 export const PATCH = handler(patchBody, async function PATCH(_req, { name, currentPassword, newPassword }) {
-  const user = await permission();
+  const user = await permission("session");
   const fields: UpdateUserFields = { name: undefined, disabled: undefined, password: undefined };
 
   if (name !== undefined) fields.name = name?.trim() || null;

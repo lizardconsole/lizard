@@ -2,19 +2,17 @@
 
 import { usePermission, type Permission } from "@/hooks/permission";
 import type { FeatureFlags } from "@/lib/flags";
-import type { BreadcrumbItem } from "@/components/breadcrumbs";
 import type { ChildrenProps } from "@/lib/types";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Breadcrumbs } from "@/components/breadcrumbs";
-import { Database, DatabaseBackup, Eraser, HardDrive, ScrollText, User, Users, type LucideIcon } from "lucide-react";
+import { Breadcrumbs, type BreadcrumbItem, type BreadcrumbMenuItem } from "@/components/breadcrumbs";
+import { Database, DatabaseBackup, Eraser, HardDrive, KeyRound, ScrollText, User, Users, type LucideIcon } from "lucide-react";
 import { config } from "@/config/client";
+import { useApp } from "./apps/hooks";
 import { useConnection } from "./hooks";
 
-interface SettingsTab {
+interface SettingsSection {
   value: string;
   label: string;
   icon: LucideIcon;
@@ -22,11 +20,12 @@ interface SettingsTab {
   feature?: keyof FeatureFlags;
 }
 
-const TABS: SettingsTab[] = [
+const SECTIONS: SettingsSection[] = [
   { value: "connections", label: "Connections", icon: Database },
   { value: "storage", label: "Storage", icon: HardDrive, requires: "isAdmin" },
   { value: "users", label: "Users", icon: User, requires: "canManage" },
   { value: "teams", label: "Teams", icon: Users },
+  { value: "apps", label: "Apps", icon: KeyRound },
   { value: "audit", label: "Audit log", icon: ScrollText, requires: "canManage" },
   { value: "cleanup", label: "Cleanup", icon: Eraser, requires: "isAdmin" },
   { value: "backup", label: "Backup", icon: DatabaseBackup, requires: "isAdmin", feature: "backup" },
@@ -36,6 +35,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   connections: "Connections",
   users: "Users",
   teams: "Teams",
+  apps: "Apps",
   storage: "Storage",
   audit: "Audit log",
   cleanup: "Cleanup",
@@ -53,10 +53,10 @@ function humanize(segment: string): string {
   return segment.replace(/[-_]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function breadcrumbItems(segments: string[], idLabels: Record<number, string> = {}): BreadcrumbItem[] {
+function breadcrumbItems(segments: string[], menu: BreadcrumbMenuItem[], idLabels: Record<number, string> = {}): BreadcrumbItem[] {
   const items: BreadcrumbItem[] = [
     { label: "Home", link: "/" },
-    { label: "Settings", link: "/settings/connections" },
+    { label: "Settings", link: "/settings" },
   ];
   let path = "";
   segments.forEach((segment, i) => {
@@ -65,7 +65,9 @@ function breadcrumbItems(segments: string[], idLabels: Record<number, string> = 
       if (idLabels[i]) items.push({ label: idLabels[i], link: `/settings${path}` });
       return;
     }
-    items.push({ label: SEGMENT_LABELS[segment] ?? humanize(segment), link: `/settings${path}` });
+    const item: BreadcrumbItem = { label: SEGMENT_LABELS[segment] ?? humanize(segment), link: `/settings${path}` };
+    if (i === 0) item.menu = menu;
+    items.push(item);
   });
   return items;
 }
@@ -75,50 +77,26 @@ export default function SettingsLayout({ children }: ChildrenProps) {
   const permission = usePermission();
   const pathname = usePathname();
   const segments = pathname.split("/").filter(Boolean).slice(1);
-  const active = segments[0] ?? "connections";
-  const activeTab = TABS.find((t) => t.value === active);
-  function featureEnabled(t: SettingsTab): boolean {
-    return !t.feature || config.features[t.feature];
+  const active = segments[0];
+  const activeSection = SECTIONS.find((s) => s.value === active);
+  function allowed(s: SettingsSection): boolean {
+    if (s.feature && !config.features[s.feature]) return false;
+    return !s.requires || permission[s.requires];
   }
-  function allowed(t: SettingsTab): boolean {
-    return featureEnabled(t) && (!t.requires || permission[t.requires]);
-  }
-  const isUsersCreateRoute = active === "users" && segments[1] === "create";
-  const routeAllowed = !activeTab || (isUsersCreateRoute ? permission.canManage : allowed(activeTab));
 
-  useRequireAccess(routeAllowed, { loading, fallback: "/settings/connections" });
+  useRequireAccess(!activeSection || allowed(activeSection), { loading, fallback: "/settings" });
 
-  const connectionId = active === "connections" && segments[1] && isOpaqueId(segments[1]) ? segments[1] : undefined;
-  const { data: activeConnection } = useConnection(connectionId, { enabled: Boolean(connectionId) });
-  const idLabels = activeConnection ? { 1: activeConnection.label } : undefined;
+  const openId = segments[1] && isOpaqueId(segments[1]) ? segments[1] : undefined;
+  const { data: activeConnection } = useConnection(active === "connections" ? openId : undefined);
+  const { data: activeApp } = useApp(active === "apps" ? openId : undefined);
+  const openLabel = activeConnection?.label ?? activeApp?.name;
+  const idLabels = openLabel ? { 1: openLabel } : undefined;
+  const menu = SECTIONS.filter(allowed).map((s) => ({ label: s.label, link: `/settings/${s.value}`, icon: s.icon }));
 
   return (
     <div className="container mx-auto">
-      <Breadcrumbs className="mb-4" items={breadcrumbItems(segments, idLabels)} />
-      <Tabs value={active} className="max-w-full">
-        <div className="max-w-full overflow-x-auto overflow-y-hidden scrollbar-thin">
-          <TabsList className="w-max min-w-max">
-            {TABS.filter(featureEnabled).map((t) =>
-              allowed(t) ? (
-                <TabsTrigger
-                  key={t.value}
-                  value={t.value}
-                  nativeButton={false}
-                  className="flex-none"
-                  render={<Link href={`/settings/${t.value}`} />}
-                >
-                  <t.icon className="size-3.5" /> {t.label}
-                </TabsTrigger>
-              ) : (
-                <TabsTrigger key={t.value} value={t.value} disabled className="flex-none">
-                  <t.icon className="size-3.5" /> {t.label}
-                </TabsTrigger>
-              ),
-            )}
-          </TabsList>
-        </div>
-      </Tabs>
-      <div className="w-full mt-6">{children}</div>
+      <Breadcrumbs className="mb-6" items={breadcrumbItems(segments, menu, idLabels)} />
+      {children}
     </div>
   );
 }

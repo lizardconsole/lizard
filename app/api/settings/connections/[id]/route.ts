@@ -17,6 +17,7 @@ import { assertStoredFile, claimStorageKey, deleteStoredFileIfUnused } from "../
 const getRouteParams = createParams({ id: z.string() });
 
 export const GET = handler(getRouteParams, async function GET(_req, { id }) {
+  await permission("session");
   const user = await permission.connection(id, "read");
   const conn = await getConnection(id);
   abort.assert(conn, "Connection not found");

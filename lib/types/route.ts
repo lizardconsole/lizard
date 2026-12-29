@@ -3,6 +3,7 @@ export type TokenParams = { token: string };
 export type ConnectionParams = { connection: string };
 export type ConnectionTableParams = { connection: string; table: string };
 export type DashboardParams = { dashboard: string };
+export type AppParams = { app: string };
 
 export interface ParamsProps<P> {
   params: Promise<P>;
