@@ -36,7 +36,7 @@ const getQuery = createSearchParams({
 });
 
 export const GET = handler(getQuery, async function GET(_req, query) {
-  const user = await permission("session");
+  const user = await permission();
   if (query.mine) {
     const teams = await listTeamsForUser(user.id);
     const membersByTeam = await listTeamMembersFor(teams.map((t) => t.id));

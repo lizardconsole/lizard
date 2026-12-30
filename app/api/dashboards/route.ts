@@ -31,7 +31,7 @@ export const GET = handler(getQuery, async function GET(_req, query) {
     tags: query.tags ?? [],
     ownerId: query.owner,
     audience: query.audience,
-    connectionId: query.connection,
+    connections: query.connection ? [query.connection] : [],
     limit: query.limit,
     offset: query.offset,
     pinnedOnly: query.pinned,
@@ -45,5 +45,6 @@ export const GET = handler(getQuery, async function GET(_req, query) {
 const getBody = createBody(newDashboardSchema);
 
 export const POST = handler(getBody, async function POST(_req, body) {
-  return ok(await createDashboard(body), { status: 201 });
+  const user = await permission.anyTeam("editor");
+  return ok(await createDashboard(user, body), { status: 201 });
 });

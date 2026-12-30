@@ -17,7 +17,7 @@ interface AppContext {
 }
 
 export async function requireVisibleApp(id: string): Promise<AppContext> {
-  const user = await permission("session");
+  const user = await permission();
   const app = await getApp(id);
   abort.assert(app, "App not found");
   if (app.owner.id !== user.id && !user.isAdmin) abort.notFound("App not found");

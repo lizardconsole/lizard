@@ -1,7 +1,5 @@
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import { countAppRequest } from "@/lib/auth/app-request-limit";
-import { getAppUser, parseAppCredentials, type AppCredentials } from "@/lib/auth/apps";
 import { getSessionUser, getTeamById, getUserById, listTeamRolesForUser, listTeamsForUser, readableConnectionIds } from "@/lib/auth/store";
 import { ADMIN_TEAM } from "./admin-team";
 import type { Dashboard } from "@/lib/types";
@@ -17,35 +15,9 @@ export class AuthError extends Error {
   }
 }
 
-export type AuthType = "session" | "app";
-
-async function sessionUser(): Promise<User | null> {
+export async function currentUser(): Promise<User | null> {
   const store = await cookies();
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
-}
-
-const appSignIns = new WeakMap<object, Promise<User | null>>();
-
-async function signInApp(credentials: AppCredentials): Promise<User | null> {
-  const user = await getAppUser(credentials);
-  if (user) await countAppRequest(credentials.appId);
-  return user;
-}
-
-function appUserOnce(request: object, credentials: AppCredentials): Promise<User | null> {
-  const known = appSignIns.get(request);
-  if (known) return known;
-  const user = signInApp(credentials);
-  appSignIns.set(request, user);
-  return user;
-}
-
-export async function currentUser(type?: AuthType): Promise<User | null> {
-  if (type === "session") return sessionUser();
-  const requestHeaders = await headers();
-  const credentials = parseAppCredentials(requestHeaders.get("authorization"));
-  if (credentials) return appUserOnce(requestHeaders, credentials);
-  return type === "app" ? null : sessionUser();
 }
 
 export async function assertTeamsAssignable(user: User, teams: string[]): Promise<void> {

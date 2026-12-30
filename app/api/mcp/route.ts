@@ -1,19 +1,24 @@
+import type { User } from "@/lib/auth/store";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { permission } from "@/lib/auth/permission";
 import { APP_SLUG } from "@/lib/brand";
 import { handler } from "@/lib/handler";
 import { version } from "@/package.json";
+import { registerCatalogTool } from "./catalog/tool";
 import { registerDashboardTool } from "./dashboard/tool";
+import { registerQueryTool } from "./query/tool";
 
-const mcp = createMcpHandler(() => {
+function createServer(user: User): McpServer {
   const server = new McpServer({ name: APP_SLUG, version });
-  registerDashboardTool(server);
+  registerCatalogTool(server, user);
+  registerQueryTool(server, user);
+  registerDashboardTool(server, user);
   return server;
-});
+}
 
 const serve = handler(async function serve(req) {
-  await permission("app");
-  return await mcp.fetch(req);
+  const user = await permission.app.signIn();
+  return await createMcpHandler(() => createServer(user)).fetch(req);
 });
 
 export { serve as GET, serve as POST, serve as DELETE };

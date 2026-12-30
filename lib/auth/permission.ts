@@ -1,9 +1,12 @@
 import "server-only";
 import type { Access, TeamRole, User } from "@/lib/auth/store";
 import type { AppRole } from "@/lib/types/app";
+import { headers } from "next/headers";
+import { countAppRequest } from "@/lib/auth/app-request-limit";
+import { getAppUser, parseAppCredentials } from "@/lib/auth/apps";
 import { listTeamRolesForUser, readableConnectionIds } from "@/lib/auth/store";
 import { variableConnections } from "@/lib/dashboard-variables";
-import { AuthError, currentUser, type AuthType } from "@/lib/auth/session";
+import { AuthError, currentUser } from "@/lib/auth/session";
 import { getConnection } from "@/lib/metadata/store";
 import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
 import { db } from "@/lib/metadata";
@@ -34,21 +37,21 @@ async function holdsTeamRole(user: User, role: TeamRole): Promise<boolean> {
   return (await listTeamRolesForUser(user.id)).some((t) => hasTeamRole(t.role, role));
 }
 
-export async function permission(type?: AuthType): Promise<User> {
-  const user = await currentUser(type);
+export async function permission(): Promise<User> {
+  const user = await currentUser();
   if (!user) throw new AuthError("Not authenticated", 401);
   return user;
 }
 
 export namespace permission {
   export async function admin(): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     if (!user.isAdmin) throw new AuthError("Admin access required", 403);
     return user;
   }
 
   export async function team(teamName: string, role: TeamRole): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     if (user.isAdmin) return user;
     const row = await db()
       .selectFrom("team_members as tm")
@@ -65,7 +68,7 @@ export namespace permission {
   }
 
   export async function teamById(teamId: string, role: TeamRole): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     if (user.isAdmin) return user;
     const row = await db()
       .selectFrom("team_members")
@@ -81,16 +84,25 @@ export namespace permission {
   }
 
   export async function anyTeam(role: TeamRole): Promise<User> {
-    const user = await permission(role === "manager" ? "session" : undefined);
-    if (!appAllows(user, role)) throw new AuthError(`This app needs the ${role} role`, 403);
-    if (!(await holdsTeamRole(user, role))) throw new AuthError(`Requires ${role} access in a team`, 403);
+    const user = await permission();
+    if (!(await can.role(user, role))) throw new AuthError(`Requires ${role} access in a team`, 403);
     return user;
   }
 
   export async function app(role: AppRole): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     if (role === "reader" || (await holdsTeamRole(user, role))) return user;
     throw new AuthError(`You need the ${role} role on a team to give it to an app`, 403);
+  }
+
+  export namespace app {
+    export async function signIn(): Promise<User> {
+      const credentials = parseAppCredentials((await headers()).get("authorization"));
+      const user = credentials && (await getAppUser(credentials));
+      if (!user) throw new AuthError("Not authenticated", 401);
+      await countAppRequest(credentials.appId);
+      return user;
+    }
   }
 
   export function granted(
@@ -145,6 +157,25 @@ export namespace permission {
     export function write(user: User, connectionId: string): Promise<boolean> {
       return hasGrant(user, connectionId, "write");
     }
+
+    export async function role(user: User, required: TeamRole): Promise<boolean> {
+      return appAllows(user, required) && (await holdsTeamRole(user, required));
+    }
+
+    export async function dashboard(user: User, id: string, access: DashboardAccess = "view"): Promise<boolean> {
+      const row = await db().selectFrom("dashboards").select(["owner_id", "shared"]).where("id", "=", id).executeTakeFirst();
+      if (!row || !appAllows(user, DASHBOARD_ACCESS_ROLE[access])) return false;
+      if (user.isAdmin || row.owner_id === user.id) return true;
+      if (access === "view" && row.shared) return true;
+      const roles = await db()
+        .selectFrom("dashboard_teams as dt")
+        .innerJoin("team_members as tm", "tm.team_id", "dt.team_id")
+        .select("tm.role")
+        .where("dt.dashboard_id", "=", id)
+        .where("tm.user_id", "=", user.id)
+        .execute();
+      return roles.some((r) => hasTeamRole(r.role, DASHBOARD_ACCESS_ROLE[access]));
+    }
   }
 
   export async function grantable(user: User, connectionId: string, access: Access | null): Promise<void> {
@@ -164,19 +195,7 @@ export namespace permission {
 
   export async function dashboard(id: string, access: DashboardAccess = "view"): Promise<User> {
     const user = await permission();
-    const denied = new AuthError(`You do not have ${access} access to this dashboard`, 403);
-    const row = await db().selectFrom("dashboards").select(["owner_id", "shared"]).where("id", "=", id).executeTakeFirst();
-    if (!row || !appAllows(user, DASHBOARD_ACCESS_ROLE[access])) throw denied;
-    if (user.isAdmin || row.owner_id === user.id) return user;
-    if (access === "view" && row.shared) return user;
-    const roles = await db()
-      .selectFrom("dashboard_teams as dt")
-      .innerJoin("team_members as tm", "tm.team_id", "dt.team_id")
-      .select("tm.role")
-      .where("dt.dashboard_id", "=", id)
-      .where("tm.user_id", "=", user.id)
-      .execute();
-    if (!roles.some((r) => hasTeamRole(r.role, DASHBOARD_ACCESS_ROLE[access]))) throw denied;
+    if (!(await can.dashboard(user, id, access))) throw new AuthError(`You do not have ${access} access to this dashboard`, 403);
     return user;
   }
 
@@ -210,7 +229,7 @@ export namespace permission {
   }
 
   export async function manage(idOrName: string): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     if (user.isAdmin) return user;
@@ -228,7 +247,7 @@ export namespace permission {
   }
 
   export async function metadata(idOrName: string): Promise<User> {
-    const user = await permission("session");
+    const user = await permission();
     const conn = await getConnection(idOrName);
     if (!conn) throw new AuthError(`Unknown connection: ${idOrName}`, 404);
     if (user.isAdmin) return user;

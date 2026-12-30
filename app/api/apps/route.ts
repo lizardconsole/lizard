@@ -9,7 +9,7 @@ import { appSchema } from "./access";
 const getQuery = createSearchParams({ owner: z.string().min(1).optional() });
 
 export const GET = handler(getQuery, async function GET(_req, { owner }) {
-  return listAppsFor(await permission("session"), { ownerId: owner });
+  return listAppsFor(await permission(), { ownerId: owner });
 });
 
 const getBody = createBody(appSchema);

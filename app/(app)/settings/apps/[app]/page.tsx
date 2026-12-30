@@ -29,7 +29,7 @@ export default function Page() {
           <h3 className="text-sm font-medium">Connect</h3>
           <Card className="gap-3 p-4">
             <p className="text-sm text-muted-foreground">
-              Use this app from AI tools through MCP, or from your own code. The new key window shows these with your key filled in.
+              Add this to your AI tool&apos;s MCP settings. The new key window shows it with your key filled in.
             </p>
             <ConnectExamples appKey="<key>" />
           </Card>

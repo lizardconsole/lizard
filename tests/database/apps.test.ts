@@ -85,7 +85,7 @@ beforeEach(() => {
 describe("app sign-in", () => {
   it("signs in as the owner without admin rights", async () => {
     await signInAsApp(adminId, "reader", [shopId]);
-    const user = await permission();
+    const user = await permission.app.signIn();
     expect(user.id).toBe(adminId);
     expect(user.isAdmin).toBe(false);
     expect(user.app?.connections).toEqual([shopId]);
@@ -95,62 +95,62 @@ describe("app sign-in", () => {
     const owner = await auth.createUser({ email: "apps-owner@example.com", password: "password123", name: null });
     const { appId, keyId } = await signInAsApp(owner.id, "reader", [shopId]);
     const valid = request.authorization;
-    await expect(permission()).resolves.toMatchObject({ id: owner.id });
+    await expect(permission.app.signIn()).resolves.toMatchObject({ id: owner.id });
 
     request.authorization = basic(appId, "wrong");
-    await expect(permission()).rejects.toMatchObject({ status: 401 });
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
 
     request.authorization = valid;
     await auth.updateUser(owner.id, { name: undefined, disabled: true, password: undefined });
-    await expect(permission()).rejects.toMatchObject({ status: 401 });
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
     await auth.updateUser(owner.id, { name: undefined, disabled: false, password: undefined });
 
     await db().updateTable("app_keys").set({ expires_at: new Date(0).toISOString() }).where("id", "=", keyId).execute();
-    await expect(permission()).rejects.toMatchObject({ status: 401 });
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
   });
 
   it("stops working when a single sign-on owner hasn't signed in for 30 days", async () => {
     const identity = { issuer: "https://idp.example.com", subject: "apps-sso" };
     const owner = await auth.createSSOUser({ email: "apps-sso@example.com", name: null, identity });
     await signInAsApp(owner.id, "reader", [shopId]);
-    await expect(permission()).resolves.toMatchObject({ id: owner.id });
+    await expect(permission.app.signIn()).resolves.toMatchObject({ id: owner.id });
 
     const longAgo = new Date(Date.now() - 31 * 86_400_000).toISOString();
     await db().updateTable("users").set({ last_sign_in_at: longAgo }).where("id", "=", owner.id).execute();
-    await expect(permission()).rejects.toMatchObject({ status: 401 });
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
 
     await auth.createSession(owner.id, "sso");
-    await expect(permission()).resolves.toMatchObject({ id: owner.id });
+    await expect(permission.app.signIn()).resolves.toMatchObject({ id: owner.id });
   });
 
   it("refuses an app that sends too many requests", async () => {
     const { appId } = await signInAsApp(adminId, "reader", [shopId]);
     for (let i = 0; i < APP_REQUESTS_PER_MINUTE; i++) await countAppRequest(appId);
-    await expect(permission()).rejects.toMatchObject({ status: 429 });
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 429 });
   });
 
-  it("picks the cookie or the header by type", async () => {
+  it("keeps app keys and sessions apart", async () => {
     await signInAsApp(adminId, "reader", [shopId]);
-    await expect(permission("session")).rejects.toMatchObject({ status: 401 });
-    expect((await permission("app")).app).toBeDefined();
+    await expect(permission()).rejects.toMatchObject({ status: 401 });
+    await expect(permission.connection(shopId)).rejects.toMatchObject({ status: 401 });
 
     request.token = (await auth.createSession(adminId, "password")).token;
-    expect((await permission("session")).app).toBeUndefined();
+    expect((await permission()).app).toBeUndefined();
 
-    request.authorization = basic("proxy-user", "proxy-password");
-    expect((await permission()).isAdmin).toBe(true);
-    await expect(permission("app")).rejects.toMatchObject({ status: 401 });
+    request.authorization = "";
+    await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
   });
 });
 
 describe("app access", () => {
   it("only reads the connections chosen for it", async () => {
     await signInAsApp(adminId, "editor", [shopId]);
-    await expect(permission.connection(shopId, "read")).resolves.toBeDefined();
-    await expect(permission.connection(shopId, "write")).rejects.toMatchObject({ status: 403 });
-    await expect(permission.connection(billingId, "read")).rejects.toMatchObject({ status: 403 });
+    const app = await permission.app.signIn();
+    expect(await permission.can.read(app, shopId)).toBe(true);
+    expect(await permission.can.write(app, shopId)).toBe(false);
+    expect(await permission.can.read(app, billingId)).toBe(false);
 
-    const { rows, total } = await listConnectionOptions({ user: await permission(), q: undefined, tags: [], limit: 10 });
+    const { rows, total } = await listConnectionOptions({ user: app, q: undefined, tags: [], limit: 10 });
     expect(rows.map((r) => r.id)).toEqual([shopId]);
     expect(rows[0]?.actorCanWrite).toBe(false);
     expect(total).toBe(1);
@@ -159,14 +159,15 @@ describe("app access", () => {
   it("loses a connection its owner can no longer read", async () => {
     const owner = await auth.createUser({ email: "apps-no-grant@example.com", password: "password123", name: null });
     await signInAsApp(owner.id, "reader", [shopId]);
-    expect((await permission()).app?.connections).toEqual([]);
-    await expect(permission.connection(shopId)).rejects.toMatchObject({ status: 403 });
+    const app = await permission.app.signIn();
+    expect(app.app?.connections).toEqual([]);
+    expect(await permission.can.read(app, shopId)).toBe(false);
   });
 
   it("never manages people or connections, even for an admin's app", async () => {
     await signInAsApp(adminId, "editor", [shopId]);
+    expect(await permission.can.role(await permission.app.signIn(), "manager")).toBe(false);
     await expect(permission.admin()).rejects.toMatchObject({ status: 401 });
-    await expect(permission.anyTeam("manager")).rejects.toMatchObject({ status: 401 });
     await expect(permission.manage(shopId)).rejects.toMatchObject({ status: 401 });
     await expect(permission.metadata(shopId)).rejects.toMatchObject({ status: 401 });
   });
@@ -176,17 +177,19 @@ describe("app access", () => {
     const own = { ownerId: adminId, teams: [] };
 
     await signInAsApp(adminId, "reader", [shopId]);
-    await expect(permission.dashboard(dash.id, "view")).resolves.toBeDefined();
-    await expect(permission.dashboard(dash.id, "edit")).rejects.toMatchObject({ status: 403 });
-    await expect(permission.anyTeam("editor")).rejects.toMatchObject({ status: 403 });
-    expect((await permission.dashboard.checker(await permission()))(own)).toEqual([]);
+    const reader = await permission.app.signIn();
+    expect(await permission.can.dashboard(reader, dash.id, "view")).toBe(true);
+    expect(await permission.can.dashboard(reader, dash.id, "edit")).toBe(false);
+    expect(await permission.can.role(reader, "editor")).toBe(false);
+    expect((await permission.dashboard.checker(reader))(own)).toEqual([]);
 
     await signInAsApp(adminId, "editor", [shopId]);
-    await expect(permission.dashboard(dash.id, "edit")).resolves.toBeDefined();
-    await expect(permission.dashboard(dash.id, "manage")).rejects.toMatchObject({ status: 403 });
-    expect((await permission.dashboard.checker(await permission()))(own)).toEqual(["edit"]);
+    const editor = await permission.app.signIn();
+    expect(await permission.can.dashboard(editor, dash.id, "edit")).toBe(true);
+    expect(await permission.can.dashboard(editor, dash.id, "manage")).toBe(false);
+    expect((await permission.dashboard.checker(editor))(own)).toEqual(["edit"]);
 
-    const audience = await resolveDashboardAudience(await permission(), { shared: true });
+    const audience = await resolveDashboardAudience(editor, { shared: true });
     expect(audience).toEqual({ shared: false, teams: [] });
   });
 
@@ -194,7 +197,7 @@ describe("app access", () => {
     const source = { kind: "query", target: "single", connections: [billingId], sql: "SELECT 1", dialect: "postgres" } as const;
     const variable = { name: "plan", label: "Plan", type: "select", value: "", source } as unknown as DashboardVariable;
     await signInAsApp(adminId, "reader", [shopId]);
-    const app = await permission();
+    const app = await permission.app.signIn();
     await expect(permission.dashboard.variables(app, "read", [variable])).rejects.toMatchObject({ status: 403 });
     expect(await lockedPanelIds(app, [{ id: "a", connections: [billingId] }, { id: "b", connections: [shopId] }])).toEqual(["a"]);
 
@@ -214,7 +217,7 @@ describe("app access", () => {
 
   it("records the app in the audit log", async () => {
     const { appId } = await signInAsApp(adminId, "reader", [shopId]);
-    logAudit({ actor: actorOf(await permission()), action: "app_audit_test" });
+    logAudit({ actor: actorOf(await permission.app.signIn()), action: "app_audit_test" });
     const [row] = await listAudit(1, 0, { action: "app_audit_test" });
     expect(row).toMatchObject({ actor: adminId, app_id: appId, app_name: "reader app" });
   });

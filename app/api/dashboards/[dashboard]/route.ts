@@ -27,7 +27,8 @@ export const GET = handler(getRouteParams, async function GET(_req, { dashboard 
 const getBody = createBody(dashboardPatchSchema);
 
 export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req, body, { dashboard }) {
-  await editDashboard(dashboard, body);
+  const user = await permission.dashboard(dashboard, "edit");
+  await editDashboard(user, dashboard, body);
   return { updated: true };
 });
 

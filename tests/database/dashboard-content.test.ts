@@ -83,10 +83,10 @@ describe("listDashboards by connection", () => {
     const using = await dashboard.addDashboard({ name: "Uses c", ownerId: owner.id, panels: [panel("P")] });
     const empty = await dashboard.addDashboard({ name: "Empty", ownerId: owner.id });
 
-    const ids = (await dashboard.listDashboards({ userId: owner.id, connectionId })).rows.map((d) => d.id);
+    const ids = (await dashboard.listDashboards({ userId: owner.id, connections: [connectionId] })).rows.map((d) => d.id);
     expect(ids).toContain(using.id);
     expect(ids).not.toContain(empty.id);
-    expect((await dashboard.listDashboards({ userId: owner.id, connectionId: "missing" })).rows).toEqual([]);
+    expect((await dashboard.listDashboards({ userId: owner.id, connections: ["missing"] })).rows).toEqual([]);
   });
 });
 

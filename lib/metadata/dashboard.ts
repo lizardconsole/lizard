@@ -22,7 +22,7 @@ import {
   type QuerySpec,
 } from "@/lib/types";
 import { DEFAULT_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH } from "@/config";
-import { DASHBOARD_GRID_COLUMNS, placePanel } from "@/lib/dashboard-layout";
+import { placePanel } from "@/lib/dashboard-layout";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 import { isEqual } from "@/lib/is-equal";
@@ -43,7 +43,7 @@ export interface ListDashboardsOptions {
   tags?: string[];
   ownerId?: string | undefined;
   audience?: string | undefined;
-  connectionId?: string | undefined;
+  connections?: string[];
   pinnedOnly?: boolean;
   sort?: DashboardSort | undefined;
   limit?: number;
@@ -60,7 +60,7 @@ export interface DashboardListQuery {
   tags?: string[];
   ownerId?: string | undefined;
   audience?: string | undefined;
-  connectionId?: string | undefined;
+  connections?: string[];
   limit: number;
   offset?: number;
   pinnedOnly?: boolean;
@@ -106,6 +106,8 @@ export interface PanelChange {
   query?: QuerySpec | undefined;
   view?: BlockView | undefined;
   cacheSeconds?: number | undefined;
+  x?: number | undefined;
+  y?: number | undefined;
   w?: number | undefined;
   h?: number | undefined;
 }
@@ -300,7 +302,7 @@ async function setDashboardTeams(dashboardId: string, teams: string[]): Promise<
 }
 
 function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">, opts: ListDashboardsOptions): Expression<SqlBool>[] {
-  const { userId, isAdmin = false, q, tags = [], ownerId, audience, connectionId, pinnedOnly = false } = opts;
+  const { userId, isAdmin = false, q, tags = [], ownerId, audience, connections = [], pinnedOnly = false } = opts;
   const conditions: Expression<SqlBool>[] = [];
   if (pinnedOnly) {
     conditions.push(
@@ -334,14 +336,14 @@ function dashboardConditions(eb: ExpressionBuilder<MetadataSchema, "dashboards">
   if (term) conditions.push(eb(eb.fn("lower", ["dashboards.name"]), "like", `%${term.toLowerCase()}%`));
   for (const tag of tags) conditions.push(hasTag(DASHBOARD_TAGS, "dashboards", tag));
   if (ownerId) conditions.push(eb("dashboards.owner_id", "=", ownerId));
-  if (connectionId) {
+  if (connections.length > 0) {
     conditions.push(
       eb.exists(
         eb
           .selectFrom("panels")
           .select("panels.id")
           .whereRef("panels.dashboard_id", "=", "dashboards.id")
-          .where(jsonArrayHasAny("panels.connections", [connectionId])),
+          .where(jsonArrayHasAny("panels.connections", connections)),
       ),
     );
   }
@@ -444,7 +446,7 @@ export async function listDashboards(opts: ListDashboardsOptions): Promise<Dashb
 
 export async function listDashboardsFor(
   user: User,
-  { q = "", tags = [], ownerId, audience, connectionId, limit, offset = 0, pinnedOnly = false, sort }: DashboardListQuery,
+  { q = "", tags = [], ownerId, audience, connections = [], limit, offset = 0, pinnedOnly = false, sort }: DashboardListQuery,
 ): Promise<DashboardListPage> {
   const pinned = await listPinnedDashboardIds(user.id);
   const page = await listDashboards({
@@ -454,7 +456,7 @@ export async function listDashboardsFor(
     tags,
     ownerId,
     audience,
-    connectionId,
+    connections,
     pinnedOnly,
     sort,
     limit,
@@ -620,16 +622,15 @@ export async function saveDashboardPanels(id: string, changes: PanelChange[], sa
     await assertKnownConnections(changes.flatMap((c) => c.connections ?? []));
     const rows = existing.options.rows ?? [];
     const current = new Map(existing.panels.map((p) => [p.id, p]));
-    const placed: PanelPosition[] = [...existing.panels];
+    const placed = new Map<string, PanelPosition>(current);
     const saved: DashboardContentPanel[] = [];
     for (const change of changes) {
       const before = current.get(change.id);
       const w = change.w ?? before?.w ?? DEFAULT_PANEL_WIDTH;
       const h = change.h ?? before?.h ?? DEFAULT_PANEL_HEIGHT;
-      const position = before
-        ? { x: Math.min(before.x, DASHBOARD_GRID_COLUMNS - w), y: before.y, w, h }
-        : placePanel({ rows, panels: placed }, { w, h });
-      if (!before) placed.push(position);
+      const start = before ?? placePanel({ rows, panels: [...placed.values()] }, { w, h });
+      const position = { x: change.x ?? start.x, y: change.y ?? start.y, w, h };
+      placed.set(change.id, position);
       const panel = changedPanel(change, before, position);
       await writePanel(id, panel, before);
       saved.push(panel);

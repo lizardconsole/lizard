@@ -30,8 +30,7 @@ async function assertCanWriteVariables(user: User, saved: DashboardVariable[], n
   await permission.dashboard.variables(user, "write", changed);
 }
 
-export async function createDashboard(input: NewDashboard): Promise<Dashboard> {
-  const user = await permission.anyTeam("editor");
+export async function createDashboard(user: User, input: NewDashboard): Promise<Dashboard> {
   const options: AddDashboardInput["options"] = { showDatetime: input.showDatetime ?? false };
   if (input.datetimeDefault !== undefined) options.datetimeDefault = input.datetimeDefault;
   const { shared, teams } = await resolveDashboardAudience(user, input);
@@ -48,8 +47,7 @@ export async function createDashboard(input: NewDashboard): Promise<Dashboard> {
   return dashboard;
 }
 
-export async function editDashboard(id: string, patch: DashboardPatch): Promise<void> {
-  const user = await permission.dashboard(id, "edit");
+export async function editDashboard(user: User, id: string, patch: DashboardPatch): Promise<void> {
   const existing = await getDashboard(id);
   abort.assert(existing, "Dashboard not found");
   if (patch.variables) await assertCanWriteVariables(user, existing.variables, patch.variables);
@@ -60,7 +58,9 @@ export async function editDashboard(id: string, patch: DashboardPatch): Promise<
   const nextShared = patch.shared ?? existing.shared;
   const nextTeams = nextShared ? [] : (patch.teams ?? existing.teams);
   const audienceChanged = nextShared !== existing.shared || [...nextTeams].sort().join(" ") !== [...existing.teams].sort().join(" ");
-  if (audienceChanged) await permission.dashboard(id, "manage");
+  if (audienceChanged && !(await permission.can.dashboard(user, id, "manage"))) {
+    abort.forbidden("You do not have manage access to this dashboard");
+  }
   if (nextShared) {
     patch.teams = [];
   } else if (patch.teams) {
@@ -99,16 +99,14 @@ export async function saveContent(id: string, content: DashboardContent): Promis
   logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: content.name ?? existing.name });
 }
 
-export async function savePanels(id: string, changes: PanelChange[]): Promise<void> {
-  const user = await permission.dashboard(id, "edit");
+export async function savePanels(user: User, id: string, changes: PanelChange[]): Promise<void> {
   const existing = await getDashboard(id);
   abort.assert(existing, "Dashboard not found");
   const requeried = new Set(changes.filter((c) => c.query).map((c) => c.id));
-  await assertCanReadPanels(
-    user,
-    existing.panels.filter((p) => requeried.has(p.id)),
-  );
-  await permission.connections([...new Set(changes.flatMap((c) => c.connections ?? []))]);
+  await assertCanReadPanels(user, [
+    ...existing.panels.filter((p) => requeried.has(p.id)),
+    ...changes.flatMap(({ connections }) => (connections ? { connections } : [])),
+  ]);
 
   const saved = await saveDashboardPanels(id, changes, user.id);
   dashboardBus.publish(id, { type: "panel", panels: toLivePanels(saved, existing.variables) });
