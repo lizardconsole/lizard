@@ -2,9 +2,11 @@ import type { ConnectionTableParams, ParamsProps } from "@/lib/types/route";
 import { z } from "zod";
 import { PassThrough, Readable } from "node:stream";
 import { createBody, createParams, createSearchParams, handler } from "@/lib/handler";
-import { runExport, type ExportSpec } from "@/app/api/data/crud";
+import { runExport } from "@/app/api/data/crud";
+import type { ExportSpec } from "@/app/api/data/types";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
+import { readFeatureFlags } from "@/lib/flags";
 import type { FilterCondition } from "@/lib/data/filters";
 import { createExportStream, claimExportStream, reportExportProgress, finishExportStream } from "@/lib/exports/streams";
 
@@ -62,6 +64,7 @@ const getRouteParams = createParams({ connection: z.string(), table: z.string() 
 
 export const POST = handler(getQuery, getBody, getRouteParams, async function POST(req, { schema }, body, { connection, table }) {
   const user = await permission.connection(connection, "read");
+  if (!readFeatureFlags().export) throw new AuthError("Export is not enabled", 403);
   const spec: ExportSpec = {
     connection,
     schema,

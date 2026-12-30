@@ -8,7 +8,8 @@ import { getDialect } from "@/app/api/database/registry";
 import { range } from "@/lib/utils";
 import { getClient } from "@/app/api/database";
 import { matchTargetFor, buildMatchClause, matchesTerm, buildEnumSets, type EnumSets } from "@/lib/data/search-match";
-import { primaryKeyColumnsFor } from "@/app/api/data/crud";
+import { primaryKeyColumnsFor } from "@/app/api/data/table-columns";
+import { searchOneMongoCollection } from "@/app/api/database/mongo/search";
 import { timeout } from "@/lib/promise";
 import { requestTimezone } from "@/lib/timezone";
 
@@ -93,7 +94,6 @@ async function searchOneTable(
   if (target.columns.length === 0) return [];
 
   if (conn.engine === "mongo") {
-    const { searchOneMongoCollection } = await import("@/app/api/database/mongo/search");
     const hits = await searchOneMongoCollection(conn, table, key, target, term, PER_TABLE_LIMIT);
     return hits.map((h) => ({ connection: conn.name, schema: table.schema, table: table.name, ...h }));
   }

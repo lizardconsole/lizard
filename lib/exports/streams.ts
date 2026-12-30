@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Redis } from "ioredis";
-import type { ExportSpec } from "@/app/api/data/crud";
+import type { ExportSpec } from "@/app/api/data/types";
 import { EXPORT_STREAM_TOKEN_TTL_SECONDS } from "@/config";
 import { redis } from "@/lib/cache";
 import { bus } from "@/lib/bus";

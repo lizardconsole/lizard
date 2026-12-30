@@ -127,6 +127,18 @@ export const dashboardVariablesSchema = z.array(dashboardVariableSchema).superRe
   if (problem) ctx.addIssue({ code: "custom", message: problem });
 });
 
+export const newDashboardSchema = z.object({
+  name: z.string().min(1),
+  refreshSeconds: z.number().nullable().optional(),
+  shared: z.boolean().optional(),
+  teams: z.array(z.string()).optional(),
+  tags: z.array(z.string()).optional(),
+  showDatetime: z.boolean().optional(),
+  datetimeDefault: datetimeRangeSchema.optional(),
+});
+
+export type NewDashboard = z.infer<typeof newDashboardSchema>;
+
 export const dashboardPatchSchema = z.object({
   name: z.string().min(1).optional(),
   refreshSeconds: z.number().nullable().optional(),

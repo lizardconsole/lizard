@@ -2,7 +2,6 @@ import type { HistoryRow, HistoryAction, TableScope } from "@/lib/types";
 import { HISTORY_BATCH_SIZE, HISTORY_FLUSH_INTERVAL, HISTORY_MAX_REVISIONS } from "@/config";
 import { CrudError } from "@/lib/errors";
 import { v7 } from "@/lib/uuid";
-import { createGlobal } from "@/lib/global";
 import { logger } from "@/lib/logger";
 import { lockKeys, type Row } from "./db";
 import { statement } from "./statement";
@@ -12,9 +11,7 @@ interface MaxRow {
   m: number | null;
 }
 
-const historyWrites = createGlobal("metadata.history.batch", () =>
-  createBatchedTransaction({ name: "metadata-history", intervalMs: HISTORY_FLUSH_INTERVAL, maxSize: HISTORY_BATCH_SIZE }),
-);
+const historyWrites = createBatchedTransaction("metadata-history", { interval: HISTORY_FLUSH_INTERVAL, maxSize: HISTORY_BATCH_SIZE });
 
 function assertNotAborted(signal: AbortSignal | undefined): void {
   if (signal?.aborted) throw new CrudError("Request cancelled", 499);
@@ -77,7 +74,7 @@ export namespace history {
     const pkJson = JSON.stringify(entry.pk);
     const schema = entry.schema ?? "";
     const lock = `history:${JSON.stringify([entry.connectionId, schema, entry.table, pkJson])}`;
-    void historyWrites(async () => {
+    void historyWrites.run(async () => {
       await lockKeys(lock);
       const latest = await statement(
         `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,

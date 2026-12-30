@@ -1,5 +1,5 @@
 import { sql, type Expression, type ExpressionBuilder, type Insertable, type SqlBool } from "kysely";
-import type { AuditRow } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import {
   AUDIT_BATCH_SIZE,
   AUDIT_FLUSH_INTERVAL,
@@ -9,8 +9,7 @@ import {
   AUDIT_VACUUM_THRESHOLD,
   AUDIT_WRITE_RETENTION_DAYS,
 } from "@/config";
-import { createBatcher } from "@/lib/batcher";
-import { createGlobal } from "@/lib/global";
+import { createBatchWriter } from "@/lib/batch-writer";
 import { once } from "@/lib/promise";
 import { logger } from "@/lib/logger";
 import { DIALECT, db, jsonArrayHasAny, jsonEach, transaction } from "@/lib/metadata";
@@ -22,29 +21,27 @@ type AuditInsertRow = Insertable<AuditLogTable>;
 
 const AUDIT_INSERT_CHUNK = 500;
 
-const auditBatch = createGlobal("metadata.audit.batch", () =>
-  createBatcher<AuditInsertRow>({
-    size: AUDIT_BATCH_SIZE,
-    intervalMs: AUDIT_FLUSH_INTERVAL,
-    flush: writeAuditRows,
-    onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
-  }),
-);
-
-function writeAuditRows(rows: AuditInsertRow[]): Promise<void> {
-  return transaction.escape(async () => {
-    for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
-      await db()
-        .insertInto("audit_log")
-        .values(rows.slice(i, i + AUDIT_INSERT_CHUNK))
-        .execute();
-    }
-    await maybePruneAudit(rows.length);
-  });
-}
+const auditWriter = createBatchWriter<AuditInsertRow>("audit", {
+  size: AUDIT_BATCH_SIZE,
+  interval: AUDIT_FLUSH_INTERVAL,
+  write(rows) {
+    return transaction.escape(async () => {
+      await transaction(async () => {
+        for (let i = 0; i < rows.length; i += AUDIT_INSERT_CHUNK) {
+          await db()
+            .insertInto("audit_log")
+            .values(rows.slice(i, i + AUDIT_INSERT_CHUNK))
+            .execute();
+        }
+      });
+      await maybePruneAudit(rows.length);
+    });
+  },
+  onError: (err, rows) => logger.error({ err, rows: rows.length, component: "audit" }, "failed to write audit rows"),
+});
 
 export interface AuditEntry {
-  actor?: string;
+  actor?: Actor;
   action: string;
   sql?: string | null;
   connections?: string[] | null;
@@ -54,8 +51,11 @@ export interface AuditEntry {
 }
 
 export function logAudit(entry: AuditEntry): void {
-  auditBatch.add({
-    actor: entry.actor || SYSTEM_ACTOR,
+  const app = typeof entry.actor === "object" ? entry.actor : null;
+  const userId = typeof entry.actor === "object" ? entry.actor.id : entry.actor;
+  auditWriter.add({
+    actor: userId || SYSTEM_ACTOR,
+    app_id: app?.appId ?? null,
     action: entry.action,
     sql: entry.sql ?? null,
     connections: entry.connections ? JSON.stringify(entry.connections) : null,
@@ -65,10 +65,49 @@ export function logAudit(entry: AuditEntry): void {
   });
 }
 
+export interface BrowseEntry {
+  actor: Actor | undefined;
+  connectionId: string;
+  sql: string;
+  values?: unknown[];
+  rowCount: number;
+}
+
+function stringifyValues(values: unknown[]): string {
+  return JSON.stringify(values, (_key, value: unknown) => (typeof value === "bigint" ? String(value) : value));
+}
+
 export namespace logAudit {
-  export function flush(): Promise<void> {
-    return auditBatch.flush();
+  export function browse({ actor, connectionId, sql, values = [], rowCount }: BrowseEntry): void {
+    if (!actor) return;
+    logAudit({
+      actor,
+      action: "browse",
+      sql: values.length > 0 ? `${sql} -- ${stringifyValues(values)}` : sql,
+      connections: [connectionId],
+      rowCount,
+    });
   }
+
+  export function flush(): Promise<void> {
+    return auditWriter.flush();
+  }
+}
+
+export interface AuditRow {
+  id: number;
+  actor: string;
+  actor_email: string | null;
+  app_id: string | null;
+  app_name: string | null;
+  action: string;
+  sql: string | null;
+  connections: string | null;
+  connection_names: string | null;
+  row_count: number | null;
+  duration_ms: number | null;
+  error: string | null;
+  created_at: string;
 }
 
 export interface AuditFilters {
@@ -116,8 +155,9 @@ export async function listAudit(limit = 200, offset = 0, filters: AuditFilters =
   return db()
     .selectFrom("audit_log")
     .leftJoin("users", "users.id", "audit_log.actor")
+    .leftJoin("apps", "apps.id", "audit_log.app_id")
     .selectAll("audit_log")
-    .select(["users.email as actor_email", AUDIT_CONNECTION_NAMES.as("connection_names")])
+    .select(["users.email as actor_email", "apps.name as app_name", AUDIT_CONNECTION_NAMES.as("connection_names")])
     .where((eb) => eb.and(auditConditions(eb, filters)))
     .orderBy("audit_log.id", "desc")
     .limit(limit)
@@ -125,7 +165,7 @@ export async function listAudit(limit = 200, offset = 0, filters: AuditFilters =
     .execute();
 }
 
-const AUDIT_READ_ACTIONS = ["query", "query_cached", "federated_query", "mongo_query"];
+const AUDIT_READ_ACTIONS = ["browse", "query", "query_cached", "federated_query", "mongo_query"];
 
 let writesSincePrune = 0;
 
@@ -172,19 +212,17 @@ async function pruneAuditRows(): Promise<number> {
   }
 
   if (AUDIT_MAX_ROWS > 0) {
-    const remaining = before - removed;
-    if (remaining > AUDIT_MAX_ROWS) {
-      const latest = await db()
+    const excess = before - removed - AUDIT_MAX_ROWS;
+    if (excess > 0) {
+      const oldestReads = db()
         .selectFrom("audit_log")
-        .select((eb) => eb.fn.max("id").as("maxId"))
-        .executeTakeFirst();
-      if (latest?.maxId != null) {
-        const result = await db()
-          .deleteFrom("audit_log")
-          .where("id", "<=", Number(latest.maxId) - AUDIT_MAX_ROWS)
-          .executeTakeFirst();
-        removed += Number(result.numDeletedRows);
-      }
+        .select("id")
+        .where("error", "is", null)
+        .where("action", "in", AUDIT_READ_ACTIONS)
+        .orderBy("id")
+        .limit(excess);
+      const result = await db().deleteFrom("audit_log").where("id", "in", oldestReads).executeTakeFirst();
+      removed += Number(result.numDeletedRows);
     }
   }
 

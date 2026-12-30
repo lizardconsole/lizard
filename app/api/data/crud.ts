@@ -1,33 +1,44 @@
 import type { PagedRows } from "@/lib/types/route";
 import type { RowCountResponse } from "@/lib/types/route";
-import type { ConnectionConfig, FkLabels, SchemaTable, TableInfo, RowListResponse } from "@/lib/types";
+import type { ConnectionConfig, SchemaTable, TableInfo, RowListResponse } from "@/lib/types";
+import type {
+  BrowseOptions,
+  ExportSpec,
+  GroupedListParams,
+  ListParams,
+  QueryOptions,
+  RowShape,
+  UpdateRowOptions,
+  WriteOptions,
+} from "./types";
+import { fetchFkLabels, labelInputColumns } from "./fk-labels";
+import { displayColumnFor, primaryKeyColumnsFor } from "./table-columns";
+import * as mongo from "@/app/api/database/mongo/data";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
-import { vfkMatchesSource, resolveToSchema } from "@/lib/introspect/virtual-fk";
-import { fkLabelKey, fkLabelFor, FK_KEY_SEP } from "@/lib/data/fk-labels";
+import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
 import { EXPORT_BATCH_SIZE, IMPORT_BATCH_SIZE, PAGE_MAX_SIZE } from "@/config";
 import { ImportTally, batchImportRecords, type ImportRecord, type ImportResult, type ImportRow } from "@/lib/imports/result";
-import { findUpdatedAtColumn, effectiveKey, promoteColumns, hasColumn } from "@/lib/introspect/heuristics";
+import { findUpdatedAtColumn, effectiveKey, promoteColumns } from "@/lib/introspect/heuristics";
 import { getClient } from "../database";
 import { NEVER_ABORTED } from "@/lib/promise";
 import { getDialect, getDriver } from "@/app/api/database/registry";
 import type { Dialect } from "@/app/api/database/driver";
-import { getConnection, getColumnOverrides, listTableOverridesForConnection, listVirtualFksForConnection } from "@/lib/metadata/store";
+import { getConnection, getColumnOverrides, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { history, type HistoryListQuery } from "@/lib/metadata";
-import { publishRowEvent } from "@/lib/live-broadcast";
+import { tableBus } from "@/lib/table-bus";
 import type { HistoryRow } from "@/lib/types";
 import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getConnectionCatalog } from "@/lib/introspect/catalog";
 import { findSchemaIn } from "@/lib/introspect/catalog-index";
-import { guessDisplayColumn } from "@/lib/introspect/heuristics";
-import { buildFilterClause, escapeLike, type FilterCondition, type Combinator } from "@/lib/data/filters";
+import { buildFilterClause, escapeLike } from "@/lib/data/filters";
 import { Table, Column } from "@/lib/data/table";
 import { matchTargetFor, buildMatchClause } from "@/lib/data/search-match";
 import { requestTimezone } from "@/lib/timezone";
 import { nextDay } from "@/lib/date";
-import { getPath, qualifiedName } from "@/lib/utils";
+import { qualifiedName } from "@/lib/utils";
 import { CrudError } from "@/lib/errors";
 import { parseCsvLine } from "@/lib/csv";
 import { logger } from "@/lib/logger";
@@ -39,37 +50,6 @@ interface ValueRow {
 interface UnknownValueRow {
   value: unknown;
 }
-
-export type Filter = FilterCondition;
-
-export interface QueryOptions {
-  signal: AbortSignal;
-}
-
-export interface WriteOptions extends QueryOptions {
-  actor?: string;
-}
-
-export interface UpdateRowOptions extends WriteOptions {
-  expectedUpdatedAt?: string;
-}
-
-export interface ListParams {
-  connection: string;
-  schema: string | null;
-  table: string;
-  page: number;
-  pageSize: number;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  filters?: FilterCondition[];
-  combinator?: Combinator;
-  search?: string;
-  columns?: string[];
-  shape?: RowShape;
-}
-
-export type RowShape = "rows" | "documents";
 
 async function searchClauseFor(
   conn: ConnectionConfig,
@@ -104,20 +84,6 @@ function assertColumn(table: TableInfo, column: string): void {
   if (!table.columns.some((c) => c.name === column)) {
     throw new CrudError(`Unknown column: ${column}`);
   }
-}
-
-export async function displayColumnFor(conn: ConnectionConfig, table: SchemaTable): Promise<string | null> {
-  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
-  if (override?.displayColumn && table.columns.some((c) => c.name === override.displayColumn)) {
-    return override.displayColumn;
-  }
-  return guessDisplayColumn(table);
-}
-
-export async function primaryKeyColumnsFor(conn: ConnectionConfig, table: SchemaTable): Promise<string[]> {
-  if (table.primaryKey.length > 0) return table.primaryKey;
-  const override = resolveTableOverride(await listTableOverridesForConnection(conn.id), conn.id, table.schema, table.name);
-  return override?.primaryKey ?? [];
 }
 
 function isDateLikeUdt(udtName: string): boolean {
@@ -158,12 +124,9 @@ async function selectColumnsFor(
   return table.columns.filter((c) => keep.has(c.name) || (!prunable.has(c.name) && (!wanted || wanted.has(c.name))));
 }
 
-export async function listRows(params: ListParams, { signal }: QueryOptions): Promise<RowListResponse> {
+export async function listRows(params: ListParams, { signal, actor }: BrowseOptions): Promise<RowListResponse> {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
-  if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.mongoListRows(conn, table, params, signal);
-  }
+  if (conn.engine === "mongo") return mongo.mongoListRows(conn, table, params, { signal, actor });
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
@@ -235,32 +198,12 @@ export async function listRows(params: ListParams, { signal }: QueryOptions): Pr
     }
 
     const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
+    const browseSql = ["SELECT * FROM", fqtn, whereSql, orderSql, `LIMIT ${pageSize} OFFSET ${offset}`].filter(Boolean).join(" ");
+    logAudit.browse({ actor, connectionId: conn.id, sql: browseSql, values: allValues, rowCount: rows.length });
     return { rows, hasMore, total, fkLabels };
   } finally {
     client.release();
   }
-}
-
-export interface GroupedDateRange {
-  column: string;
-  gte: string;
-  lt: string;
-}
-
-export interface GroupedListParams {
-  connection: string;
-  schema: string | null;
-  table: string;
-  groupBy: string;
-  groupKind: "value" | "day";
-  perGroup: number;
-  maxGroups?: number;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  filters?: FilterCondition[];
-  combinator?: Combinator;
-  dateRange?: GroupedDateRange;
-  search?: string;
 }
 
 interface DayBounds {
@@ -287,12 +230,9 @@ interface ValueGroupCountRow {
   n: string | number;
 }
 
-export async function listGroupedRows(params: GroupedListParams, { signal }: QueryOptions) {
+export async function listGroupedRows(params: GroupedListParams, { signal, actor }: BrowseOptions) {
   const { conn, table } = await resolveTable(params.connection, params.schema, params.table);
-  if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.mongoListGroupedRows(conn, table, params, signal);
-  }
+  if (conn.engine === "mongo") return mongo.mongoListGroupedRows(conn, table, params, { signal, actor });
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
   const timezone = await requestTimezone();
@@ -355,13 +295,20 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
 
     const perGroup = Math.min(Math.max(params.perGroup, 1), PAGE_MAX_SIZE);
     const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
+    const rankedSql = `SELECT t.*, ROW_NUMBER() OVER (PARTITION BY ${groupExpr} ORDER BY ${orderSql}) AS group_row FROM ${fqtn} t ${whereSql}`;
+    const browseSql = `SELECT * FROM (${rankedSql}) ranked WHERE group_row <= ${perGroup}`;
+    const logGroups = (rowCount: number) => logAudit.browse({ actor, connectionId: conn.id, sql: browseSql, values: allValues, rowCount });
+
     if (params.groupKind === "day") {
       const countSql = `SELECT ${groupExpr} AS __gk, count(*) AS n FROM ${fqtn} t ${whereSql} GROUP BY ${groupExpr} ORDER BY ${groupExpr} LIMIT ${maxGroups}`;
       const countRes = await client.query(countSql, allValues, { signal });
       const dayRows = (countRes.rows as DayGroupCountRow[]).filter((r) => r.__gk != null);
       const groupCounts: Record<string, number> = {};
       for (const r of dayRows) groupCounts[String(r.__gk)] = Number(r.n);
-      if (dayRows.length === 0) return { rows: [], groupCounts: {}, fkLabels: {} };
+      if (dayRows.length === 0) {
+        logGroups(0);
+        return { rows: [], groupCounts: {}, fkLabels: {} };
+      }
 
       const selectCols = [
         ...new Set([...effectiveKey(table), await displayColumnFor(conn, table), params.groupBy].filter((c): c is string => !!c)),
@@ -395,6 +342,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
       const rows = res.rows as Record<string, unknown>[];
       normalizeTagColumns(rows, tagCols);
       normalizeJsonColumns(rows, jsonDocCols);
+      logGroups(rows.length);
       return { rows, groupCounts, fkLabels: {} };
     }
 
@@ -402,6 +350,7 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     const distinctRes = await client.query(distinctSql, allValues, { signal });
     const groupKeys = (distinctRes.rows as GroupKeyRow[]).map((r) => r.__gk);
     if (groupKeys.length === 0) {
+      logGroups(0);
       return { rows: [], groupCounts: {}, fkLabels: {} };
     }
     const nonNullKeys = groupKeys.filter((v) => v != null);
@@ -448,25 +397,11 @@ export async function listGroupedRows(params: GroupedListParams, { signal }: Que
     }
 
     const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
+    logGroups(rows.length);
     return { rows, groupCounts, fkLabels };
   } finally {
     client.release();
   }
-}
-
-export interface ExportSpec {
-  connection: string;
-  schema: string | null;
-  table: string;
-  format: "csv" | "json";
-  rowLimit?: number;
-  columns: string[];
-  labelColumns: string[];
-  filters?: FilterCondition[];
-  combinator?: Combinator;
-  sort?: string;
-  sortDir?: "asc" | "desc";
-  search?: string;
 }
 
 export async function runExport(
@@ -476,8 +411,7 @@ export async function runExport(
 ): Promise<RowCountResponse> {
   const { conn, table } = await resolveTable(spec.connection, spec.schema, spec.table);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.runMongoExport(conn, table, spec, sink, signal, onProgress);
+    return mongo.runMongoExport(conn, table, spec, sink, signal, onProgress);
   }
   if (signal.aborted) throw new Error("Query cancelled");
   const dialect = getDialect(conn.engine);
@@ -628,210 +562,6 @@ function equalsParam(columnExpr: string, placeholder: string): string {
   return `${columnExpr} = ${placeholder}`;
 }
 
-interface FkColumnPair {
-  from: string;
-  to: string;
-}
-
-interface LabelConstant {
-  toColumn: string;
-  side?: "source" | "target";
-  value: string;
-}
-
-interface LabelJob {
-  displayColumn: string;
-  targetConn: ConnectionConfig;
-  schema: string | null;
-  table: string;
-  pairs: FkColumnPair[];
-  constants: LabelConstant[];
-}
-
-async function labelJobsFor(conn: ConnectionConfig, table: SchemaTable): Promise<LabelJob[]> {
-  const jobs: LabelJob[] = [];
-
-  for (const fk of table.foreignKeys) {
-    const from = fk.columns[0];
-    const to = fk.referencedColumns[0];
-    if (fk.columns.length !== 1 || !from || !to) continue;
-    jobs.push({
-      displayColumn: from,
-      targetConn: conn,
-      schema: fk.referencedSchema,
-      table: fk.referencedTable,
-      pairs: [{ from, to }],
-      constants: [],
-    });
-  }
-  const vfks = (await listVirtualFksForConnection(conn.id)).filter((v) => vfkMatchesSource(v, conn.id, table.schema, table.name));
-  for (const v of vfks) {
-    if (v.pairs.length === 0) continue;
-    const target = await getConnection(v.toConnection);
-    if (!target) continue;
-    jobs.push({
-      displayColumn: v.pairs[0]?.from ?? "",
-      targetConn: target,
-      schema: resolveToSchema(v, table.schema),
-      table: v.toTable,
-      pairs: v.pairs.map((p) => ({ from: p.from, to: p.to })),
-      constants: v.constants,
-    });
-  }
-
-  return jobs;
-}
-
-async function labelInputColumns(conn: ConnectionConfig, table: SchemaTable): Promise<string[]> {
-  return (await labelJobsFor(conn, table)).flatMap((job) => [
-    ...job.pairs.map((p) => p.from),
-    ...job.constants.filter((c) => c.side === "source").map((c) => c.toColumn),
-  ]);
-}
-
-export async function fetchFkLabels(
-  conn: ConnectionConfig,
-  table: SchemaTable,
-  rows: Record<string, unknown>[],
-  { signal }: QueryOptions,
-): Promise<FkLabels> {
-  const out: FkLabels = {};
-  if (rows.length === 0) return out;
-
-  const timezone = await requestTimezone();
-
-  const jobs = await labelJobsFor(conn, table);
-
-  const keyColumnsFor = new Map<string, string[]>();
-  for (const job of jobs) {
-    const discriminators = job.constants.filter((c) => c.side === "source").map((c) => c.toColumn);
-    const prev = keyColumnsFor.get(job.displayColumn)?.slice(1) ?? [];
-    const merged = [...new Set([...prev, ...discriminators])].sort();
-    keyColumnsFor.set(job.displayColumn, [job.displayColumn, ...merged]);
-  }
-
-  const SEP = FK_KEY_SEP;
-
-  await Promise.all(
-    jobs.map(async (job) => {
-      try {
-        const keyColumns = keyColumnsFor.get(job.displayColumn)!;
-
-        const seen = new Set<string>();
-        const tuples: unknown[][] = [];
-        const rowKeysByTuple = new Map<string, Set<string>>();
-        for (const r of rows) {
-          const matchesSourceConstants = job.constants
-            .filter((c) => c.side === "source")
-            .every((c) => String(getPath(r, c.toColumn) ?? "") === c.value);
-          if (!matchesSourceConstants) continue;
-
-          const vals = job.pairs.map((p) => getPath(r, p.from));
-          if (vals.some((v) => v === null || v === undefined)) continue;
-          const tupleKey = vals.map((v) => String(v)).join(SEP);
-          let rowKeys = rowKeysByTuple.get(tupleKey);
-          if (!rowKeys) {
-            rowKeys = new Set();
-            rowKeysByTuple.set(tupleKey, rowKeys);
-          }
-          rowKeys.add(fkLabelKey(r, keyColumns));
-          if (!seen.has(tupleKey)) {
-            seen.add(tupleKey);
-            tuples.push(vals);
-          }
-        }
-        if (tuples.length === 0) return;
-
-        const targetCatalog = await getConnectionCatalog(job.targetConn);
-        const rawTargetTable = findSchemaIn(targetCatalog, job.schema)?.tables.find((t) => t.name === job.table);
-        if (!rawTargetTable) return;
-        const targetTable = {
-          ...promoteColumns(rawTargetTable, await getColumnOverrides(job.targetConn.id, job.schema, job.table)),
-          schema: job.schema,
-        };
-        for (const p of job.pairs) if (!hasColumn(targetTable, p.to)) return;
-        for (const c of job.constants) {
-          if (c.side === "source") {
-            if (!hasColumn(table, c.toColumn)) return;
-          } else {
-            if (!hasColumn(targetTable, c.toColumn)) return;
-          }
-        }
-
-        const display = await displayColumnFor(job.targetConn, targetTable);
-        if (!display) return;
-        if (job.pairs.length === 1 && display === job.pairs[0]?.to) return;
-
-        const keyCols = job.pairs.map((_, i) => `k${i}`);
-        const targetConstants = job.constants.filter((c) => !c.side || c.side === "target");
-
-        let keyToLabel: Map<string, string>;
-
-        if (job.targetConn.engine === "mongo") {
-          const { mongoFkLookup } = await import("@/app/api/database/mongo/fk-lookup");
-          keyToLabel = await mongoFkLookup(job.targetConn, job.table, targetTable, job.pairs, tuples, targetConstants, display, SEP);
-        } else {
-          const targetDialect = getDialect(job.targetConn.engine);
-          const targetTableSql = new Table(targetTable, targetDialect);
-          const params: unknown[] = [];
-          const targetExpr = (col: string) => targetTableSql.column(col).ref("t");
-          const rowExprs = tuples.map((tuple) => {
-            const cols = tuple.map((val) => {
-              params.push(val);
-              return targetDialect.placeholder(params.length);
-            });
-            return cols.length === 1 ? cols[0] : `(${cols.join(", ")})`;
-          });
-          const keyExpr =
-            job.pairs.length === 1 ? targetExpr(job.pairs[0]?.to ?? "") : `(${job.pairs.map((p) => targetExpr(p.to)).join(", ")})`;
-          const keyClause = `${keyExpr} IN (${rowExprs.join(", ")})`;
-
-          const selectKeys = job.pairs.map((p, i) => `${targetExpr(p.to)} AS k${i}`);
-          const constClause = targetConstants.map((c) => {
-            params.push(c.value);
-            return `${targetExpr(c.toColumn)} = ${targetDialect.placeholder(params.length)}`;
-          });
-          const where = `WHERE ${[keyClause, ...constClause].join(" AND ")}`;
-
-          const client = await getClient(job.targetConn, "read", timezone, { signal });
-          try {
-            const fqTable = targetDialect.tableRef(job.targetConn.name, job.schema, job.table);
-
-            const selectDisplay = targetTableSql.column(display).toText("t");
-
-            const res = await client.query(
-              `SELECT ${selectKeys.join(", ")}, ${selectDisplay} AS label
-               FROM ${fqTable} t
-               ${where}`,
-              params,
-              { signal },
-            );
-
-            keyToLabel = new Map<string, string>();
-            for (const tr of res.rows) {
-              keyToLabel.set(keyCols.map((kc) => String(tr[kc])).join(SEP), tr.label as string);
-            }
-          } finally {
-            client.release();
-          }
-        }
-
-        const labels: Record<string, string> = {};
-        for (const [tupleKey, rowKeys] of rowKeysByTuple) {
-          const label = keyToLabel.get(tupleKey);
-          if (label == null) continue;
-          for (const rowKey of rowKeys) labels[rowKey] = label;
-        }
-        if (Object.keys(labels).length === 0) return;
-        const existing = out[job.displayColumn];
-        if (existing) Object.assign(existing.labels, labels);
-        else out[job.displayColumn] = { keyColumns, labels };
-      } catch {}
-    }),
-  );
-  return out;
-}
-
 function pkWhere(table: Table, pk: Record<string, unknown>, values: unknown[], dialect: Dialect): string {
   const key = effectiveKey(table);
   if (key.length > 0) {
@@ -870,8 +600,7 @@ export async function getRow(
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.mongoGetRow(conn, table, pk, signal);
+    return mongo.mongoGetRow(conn, table, pk, signal);
   }
   const dialect = getDialect(conn.engine);
   const values: unknown[] = [];
@@ -963,8 +692,7 @@ export async function columnSuggestions(
   const cappedLimit = Math.min(Math.max(1, Math.trunc(limit) || 20), 1000);
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.mongoColumnSuggestions(conn, table, column, search, mode, cappedLimit);
+    return mongo.mongoColumnSuggestions(conn, table, column, search, mode, cappedLimit);
   }
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });
@@ -1096,10 +824,9 @@ export async function createRow(
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
     const opts: WriteOptions = { signal };
     if (actor !== undefined) opts.actor = actor;
-    return m.mongoCreateRow(conn, table, data, opts);
+    return mongo.mongoCreateRow(conn, table, data, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1156,7 +883,7 @@ export async function createRow(
       data: row,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, tableName, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
       type: "row",
       action: "create",
       pk: pkFromRow(table, row),
@@ -1192,10 +919,9 @@ export async function importRows(
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   assertImportColumns(table, targetColumns);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
     const opts: WriteOptions = { signal };
     if (actor !== undefined) opts.actor = actor;
-    return m.mongoImportRows(conn, table, records, targetColumns, opts);
+    return mongo.mongoImportRows(conn, table, records, targetColumns, opts);
   }
   assertNotAborted(signal);
   const dialect = getDialect(conn.engine);
@@ -1276,7 +1002,7 @@ export async function importRows(
         connections: [conn.id],
         rowCount: tally.inserted,
       });
-      publishRowEvent(conn.id, table.schema, tableName, { type: "row", action: "bulk", pk: null });
+      tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, { type: "row", action: "bulk", pk: null });
     }
   }
 }
@@ -1291,10 +1017,9 @@ export async function updateRow(
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
     const opts: WriteOptions = { signal };
     if (actor !== undefined) opts.actor = actor;
-    return m.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, opts);
+    return mongo.mongoUpdateRow(conn, table, pk, data, expectedUpdatedAt, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1371,7 +1096,7 @@ export async function updateRow(
       data: beforeRow,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, tableName, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
       type: "row",
       action: "update",
       pk,
@@ -1397,10 +1122,9 @@ export async function deleteRow(
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
     const opts: WriteOptions = { signal };
     if (actor !== undefined) opts.actor = actor;
-    return m.mongoDeleteRow(conn, table, pk, opts);
+    return mongo.mongoDeleteRow(conn, table, pk, opts);
   }
   if (table.kind === "view") throw new CrudError("Views are read-only", 405);
   const dialect = getDialect(conn.engine);
@@ -1438,7 +1162,7 @@ export async function deleteRow(
       data: beforeRow,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, tableName, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
       type: "row",
       action: "delete",
       pk,
@@ -1515,8 +1239,7 @@ export async function distinctColumnValues(
 ) {
   const { conn, table } = await resolveTable(connection, schema, tableName);
   if (conn.engine === "mongo") {
-    const m = await import("@/app/api/database/mongo/data");
-    return m.mongoDistinctColumnValues(conn, table, columnName, search);
+    return mongo.mongoDistinctColumnValues(conn, table, columnName, search);
   }
   const dialect = getDialect(conn.engine);
   const client = await getClient(conn, "read", await requestTimezone(), { signal });

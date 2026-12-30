@@ -4,8 +4,10 @@ import { sql, type Expression, type ExpressionBuilder, type SqlBool } from "kyse
 import { LIKE, db, lockKeys, placeholders, type CountRow, type Param, type Row, statement, transaction } from "@/lib/metadata";
 import { flushPrefs } from "@/lib/metadata/prefs";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
+import { now } from "@/lib/date";
 import { CrudError } from "@/lib/errors";
 import type { GrantingTeam } from "@/lib/types";
+import type { AppRole } from "@/lib/types/app";
 import { DEFAULT_PAGE_SIZE } from "@/config";
 import { sessionTtlDays, type SessionLoginMethod } from "@/config/auth";
 import { v7 } from "@/lib/uuid";
@@ -19,7 +21,7 @@ export { ADMIN_TEAM };
 export interface AppAccess {
   id: string;
   name: string;
-  role: TeamRole;
+  role: AppRole;
   connections: string[];
   ownerIsAdmin: boolean;
 }
@@ -33,6 +35,7 @@ export interface User {
   hasPassword: boolean;
   disabled: boolean;
   createdAt: string;
+  lastSignInAt: string | null;
   app?: AppAccess;
 }
 
@@ -40,7 +43,7 @@ const IS_ADMIN = `EXISTS (SELECT 1 FROM team_members adm_m JOIN teams adm_t ON a
   WHERE adm_t.name = '${ADMIN_TEAM}' AND adm_m.user_id = u.id) AS is_admin`;
 const IS_SSO = "EXISTS (SELECT 1 FROM user_identities sso_i WHERE sso_i.user_id = u.id) AS is_sso";
 const HAS_PASSWORD = "(u.password_hash <> '') AS has_password";
-const USER_COLUMNS = `u.id, u.email, u.name, u.disabled, u.created_at, ${IS_ADMIN}, ${IS_SSO}, ${HAS_PASSWORD}`;
+const USER_COLUMNS = `u.id, u.email, u.name, u.disabled, u.created_at, u.last_sign_in_at, ${IS_ADMIN}, ${IS_SSO}, ${HAS_PASSWORD}`;
 
 export interface Team {
   id: string;
@@ -167,6 +170,7 @@ function rowToUser(r: Row): User {
     hasPassword: !!r.has_password,
     disabled: !!r.disabled,
     createdAt: r.created_at as string,
+    lastSignInAt: r.last_sign_in_at as string | null,
   };
 }
 
@@ -498,7 +502,10 @@ export async function createSession(userId: string, method: SessionLoginMethod):
   const days = sessionTtlDays(method);
   const expiresAt = new Date(Date.now() + days * 86400_000).toISOString();
   const maxAgeSeconds = days * 86400;
-  await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
+  await transaction(async () => {
+    await statement("INSERT INTO sessions (token, user_id, expires_at) VALUES (?, ?, ?)").run(token, userId, expiresAt);
+    await statement("UPDATE users SET last_sign_in_at = ? WHERE id = ?").run(now(), userId);
+  });
   return { token, expiresAt, maxAgeSeconds };
 }
 

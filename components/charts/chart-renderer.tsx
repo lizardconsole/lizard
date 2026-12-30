@@ -9,7 +9,8 @@ import { sankeyData, type SankeyData } from "@/lib/charts/sankey";
 import { ResultGrid } from "@/components/charts/result-grid";
 import { Stat } from "@/components/charts/stat";
 import { recordHref } from "@/components/browse/hooks";
-import { useTheme, type ThemeName } from "@/components/theme";
+import { CHART_THEMES, type ChartTheme } from "@/components/charts/chart-themes";
+import { useTheme } from "@/components/theme";
 
 const CROSS_FILTER_TYPES = new Set<ChartView["chartType"]>(["bar", "bar-stacked", "bar-horizontal", "pie", "donut", "combo", "funnel"]);
 
@@ -30,40 +31,6 @@ interface ClickParams {
 }
 
 const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
-
-export const CHART_THEMES: Record<
-  ThemeName,
-  {
-    palette: string[];
-    textDim: string;
-    gridLine: string;
-    tooltipBg: string;
-    tooltipBorder: string;
-    tooltipText: string;
-    surface: string;
-  }
-> = {
-  dark: {
-    palette: ["#3987e5", "#199e70", "#c98500", "#9085e9", "#e66767", "#d55181"],
-    textDim: "#8b93a7",
-    gridLine: "#232a3a",
-    tooltipBg: "#171c28",
-    tooltipBorder: "#2f3850",
-    tooltipText: "#e6e9f0",
-    surface: "#11151f",
-  },
-  light: {
-    palette: ["#2a78d6", "#1baf7a", "#eda100", "#4a3aa7", "#e34948", "#e87ba4"],
-    textDim: "#5b6474",
-    gridLine: "#e3e6eb",
-    tooltipBg: "#ffffff",
-    tooltipBorder: "#ccd2db",
-    tooltipText: "#1a1f2b",
-    surface: "#ffffff",
-  },
-};
-
-export type ChartTheme = (typeof CHART_THEMES)[ThemeName];
 
 interface ChartSeries {
   name: string;

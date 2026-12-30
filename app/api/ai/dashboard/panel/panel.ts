@@ -1,4 +1,5 @@
 import type { AiDashboardPanelEvent, DashboardPanelBrief, DashboardVariable, GeneratedPanel } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import { lines } from "@/lib/str";
 import { logAiError } from "@/lib/logger";
 import { substituteVariables, withAiValidationProbes } from "@/lib/dashboard-variables";
@@ -22,7 +23,7 @@ export interface PanelOptions {
   autoDetectRelations: boolean;
   maxExplorationSteps: number;
   temperature: number | undefined;
-  actor: string;
+  actor: Actor;
   signal: AbortSignal;
 }
 

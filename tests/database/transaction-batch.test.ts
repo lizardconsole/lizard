@@ -5,15 +5,15 @@ process.env.LIZARD_METADATA_URL = await testMetadataUrl("transaction-batch");
 process.env.LIZARD_ENCRYPTION_KEY = "test-key-not-a-real-secret";
 
 const store = await import("@/lib/metadata/store");
-const { createBatchedTransaction, inTransaction } = await import("@/lib/metadata/transaction");
+const { BatchedTransaction, inTransaction } = await import("@/lib/metadata/transaction");
 
-describe("createBatchedTransaction", () => {
+describe("BatchedTransaction", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("runs queued writes in one transaction and resolves them with their results", async () => {
-    const trx = createBatchedTransaction({ name: "test-batch", intervalMs: 20 });
+    const trx = new BatchedTransaction({ name: "test-batch", interval: 20 });
     const writes = [1, 2, 3].map((i) =>
-      trx(async () => {
+      trx.run(async () => {
         expect(inTransaction()).toBe(true);
         await store
           .statement(
@@ -31,17 +31,17 @@ describe("createBatchedTransaction", () => {
   });
 
   it("isolates a failing write from the rest of the batch", async () => {
-    const trx = createBatchedTransaction({ name: "test-isolation", intervalMs: 60_000 });
-    const ok1 = trx(() =>
+    const trx = new BatchedTransaction({ name: "test-isolation", interval: 60_000 });
+    const ok1 = trx.run(() =>
       store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-1", "theme", JSON.stringify("dark")),
     );
-    const bad = trx(async () => {
+    const bad = trx.run(async () => {
       await store
         .statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)")
         .run("iso-bad", "theme", JSON.stringify("dark"));
       throw new Error("boom");
     });
-    const ok2 = trx(() =>
+    const ok2 = trx.run(() =>
       store.statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)").run("iso-ok-2", "theme", JSON.stringify("dark")),
     );
     const results = Promise.allSettled([ok1, bad, ok2]);
@@ -54,8 +54,8 @@ describe("createBatchedTransaction", () => {
   });
 
   it("commits queued writes immediately on demand", async () => {
-    const trx = createBatchedTransaction({ name: "test-commit", intervalMs: 60_000 });
-    const first = trx(async () => {
+    const trx = new BatchedTransaction({ name: "test-commit", interval: 60_000 });
+    const first = trx.run(async () => {
       await store
         .statement("INSERT INTO user_prefs (user_id, key, value) VALUES (?, ?, ?)")
         .run("commit-user", "theme", JSON.stringify("light"));
@@ -68,9 +68,9 @@ describe("createBatchedTransaction", () => {
   });
 
   it("uses the surrounding transaction instead of queueing", async () => {
-    const trx = createBatchedTransaction({ name: "test-nested", intervalMs: 60_000 });
+    const trx = new BatchedTransaction({ name: "test-nested", interval: 60_000 });
     const result = await store.transaction(() =>
-      trx(async () => {
+      trx.run(async () => {
         expect(inTransaction()).toBe(true);
         return "inline";
       }),

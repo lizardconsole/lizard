@@ -1,5 +1,6 @@
 import { generateText, tool, type Tool } from "ai";
 import type { AiDashboardOutlineEvent, DashboardOutline, DashboardVariable, SelectSource } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import { LLM_DASHBOARD_OUTLINE_CHAR_BUDGET, LLM_DEFAULT_TEMPERATURE } from "@/config";
 import { getCatalog } from "@/lib/introspect/catalog";
 import { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
@@ -41,7 +42,7 @@ export interface OutlineOptions {
   schemas: string[] | undefined;
   wantsDateRange: boolean;
   temperature: number | undefined;
-  actor: string;
+  actor: Actor;
   signal: AbortSignal;
 }
 

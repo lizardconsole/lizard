@@ -33,7 +33,7 @@ export const POST = handler(getBody, getRouteParams, async function POST(req, bo
   const byName = new Map(dash.variables.map((v) => [v.name, v]));
   const channel = new Channel<OptionsResultItem>();
   const runs = [...new Set(body.names)].map((name) =>
-    sourceOptions({ variable: byName.get(name), name, definitions, actor: user.id, signal: req.signal }).then(
+    sourceOptions({ variable: byName.get(name), name, definitions, user, signal: req.signal }).then(
       (result) => channel.push({ id: name, result }),
       (e: unknown) => channel.push({ id: name, error: errorMessage(e) }),
     ),

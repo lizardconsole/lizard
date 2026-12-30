@@ -8,6 +8,7 @@ import {
   DEFAULT_DASHBOARD_SORT,
   type DashboardSort,
   type BlockSpec,
+  type BlockView,
   type Dashboard,
   type DashboardOptions,
   type DashboardVariable,
@@ -16,8 +17,12 @@ import {
   type DashboardUserState,
   type DashboardTeamOption,
   type Panel,
+  type PanelPosition,
   type PanelWithSpec,
+  type QuerySpec,
 } from "@/lib/types";
+import { DEFAULT_PANEL_HEIGHT, DEFAULT_PANEL_WIDTH } from "@/config";
+import { DASHBOARD_GRID_COLUMNS, placePanel } from "@/lib/dashboard-layout";
 import { rowsFromExport, toDashboardExport, type DashboardExport, type PanelExport, type RowExport } from "@/lib/dashboard-export";
 import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
 import { isEqual } from "@/lib/is-equal";
@@ -92,6 +97,17 @@ export interface DashboardContent {
   options?: DashboardPatch["options"];
   panels: DashboardContentPanel[];
   baseVersionId?: number | null | undefined;
+}
+
+export interface PanelChange {
+  id: string;
+  title?: string | undefined;
+  connections?: string[] | undefined;
+  query?: QuerySpec | undefined;
+  view?: BlockView | undefined;
+  cacheSeconds?: number | undefined;
+  w?: number | undefined;
+  h?: number | undefined;
 }
 
 export interface DashboardVersionRow {
@@ -571,6 +587,58 @@ export async function updateDashboard(id: string, fields: UpdateDashboardFields,
   });
 }
 
+async function writePanel(dashboardId: string, panel: DashboardContentPanel, before: Panel | undefined): Promise<void> {
+  const { id, x, y, w, h } = panel;
+  const values = { ...panelColumns(panel), x, y, w, h };
+  if (!before) {
+    await db()
+      .insertInto("panels")
+      .values({ id, dashboard_id: dashboardId, ...values })
+      .execute();
+    return;
+  }
+  const saved = { ...panelColumns(before), x: before.x, y: before.y, w: before.w, h: before.h };
+  if (isEqual(values, saved)) return;
+  await db().updateTable("panels").set(values).where("id", "=", id).where("dashboard_id", "=", dashboardId).execute();
+}
+
+function changedPanel(change: PanelChange, before: Panel | undefined, position: PanelPosition): DashboardContentPanel {
+  const title = change.title ?? before?.title;
+  const connections = change.connections ?? before?.connections;
+  const query = change.query ?? before?.spec.query;
+  const view = change.view ?? before?.spec.view;
+  if (title === undefined || !connections || !query || !view) throw new CrudError(`Panel ${change.id} no longer exists`, 409);
+  const cacheSeconds = change.cacheSeconds ?? before?.spec.cacheSeconds;
+  return { id: change.id, title, connections, spec: { ...before?.spec, query, view, cacheSeconds }, ...position };
+}
+
+export async function saveDashboardPanels(id: string, changes: PanelChange[], savedBy: string | null): Promise<DashboardContentPanel[]> {
+  return transaction(async () => {
+    await lockKeys(`dashboard:${id}`);
+    const existing = await getDashboard(id);
+    if (!existing) throw new CrudError("Dashboard not found", 404);
+    await assertKnownConnections(changes.flatMap((c) => c.connections ?? []));
+    const rows = existing.options.rows ?? [];
+    const current = new Map(existing.panels.map((p) => [p.id, p]));
+    const placed: PanelPosition[] = [...existing.panels];
+    const saved: DashboardContentPanel[] = [];
+    for (const change of changes) {
+      const before = current.get(change.id);
+      const w = change.w ?? before?.w ?? DEFAULT_PANEL_WIDTH;
+      const h = change.h ?? before?.h ?? DEFAULT_PANEL_HEIGHT;
+      const position = before
+        ? { x: Math.min(before.x, DASHBOARD_GRID_COLUMNS - w), y: before.y, w, h }
+        : placePanel({ rows, panels: placed }, { w, h });
+      if (!before) placed.push(position);
+      const panel = changedPanel(change, before, position);
+      await writePanel(id, panel, before);
+      saved.push(panel);
+    }
+    await recordVersionIfChanged(existing, savedBy);
+    return saved;
+  });
+}
+
 export async function saveDashboardContent(id: string, content: DashboardContent, savedBy: string | null): Promise<boolean> {
   return transaction(async () => {
     await lockKeys(`dashboard:${id}`);
@@ -591,26 +659,7 @@ export async function saveDashboardContent(id: string, content: DashboardContent
     if (removed.length > 0) await db().deleteFrom("panels").where("dashboard_id", "=", id).where("id", "in", removed).execute();
     const current = new Map(existing.panels.map((p) => [p.id, p]));
     await assertKnownConnections(content.panels.flatMap((p) => p.connections));
-    for (const p of content.panels) {
-      const values = { ...panelColumns(p), x: p.x, y: p.y, w: p.w, h: p.h };
-      const before = current.get(p.id);
-      if (!before) {
-        await db()
-          .insertInto("panels")
-          .values({ id: p.id, dashboard_id: id, ...values })
-          .execute();
-      } else if (
-        values.title !== before.title ||
-        values.connections !== JSON.stringify(before.connections) ||
-        values.chart_spec !== JSON.stringify(before.spec) ||
-        p.x !== before.x ||
-        p.y !== before.y ||
-        p.w !== before.w ||
-        p.h !== before.h
-      ) {
-        await db().updateTable("panels").set(values).where("id", "=", p.id).where("dashboard_id", "=", id).execute();
-      }
-    }
+    for (const p of content.panels) await writePanel(id, p, current.get(p.id));
     const options = { ...existing.options, ...content.options };
     await db()
       .updateTable("dashboards")

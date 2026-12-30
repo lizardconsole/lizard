@@ -1,6 +1,7 @@
 import { tool, hasToolCall, jsonSchema, stepCountIs, zodSchema, type ModelMessage, type Schema, type ToolSet } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, Catalog, PlanExecution, QueryDialect, QueryRequest, QueryTarget } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import { errorMessage } from "@/lib/errors";
 import { isDatabaseUnavailable } from "./dashboard/verification";
 import { dialectForEngines, targetForEngines } from "@/lib/query-target";
@@ -110,7 +111,7 @@ interface RunPlanningAgentOptions<TPlan> {
   buildExtraRules(forced: ForcedConnection | null): string;
   finalTool: FinalTool<TPlan>;
   signal: AbortSignal;
-  actor: string | undefined;
+  actor: Actor | undefined;
   initialMessages: ModelMessage[] | undefined;
   autoDetectRelations: boolean;
   schemas: string[] | undefined;
@@ -182,7 +183,7 @@ export type PrepareSQL = (sql: string, dialect: QueryDialect) => string;
 
 interface SpeculativelyValidateOptions {
   signal: AbortSignal;
-  actor: string | undefined;
+  actor: Actor | undefined;
   catalog: Catalog;
   prepareSQL: PrepareSQL | undefined;
   keepResult: boolean;
@@ -266,7 +267,7 @@ export interface HealPlanOptions<TPlan> {
   rules: string;
   today: string;
   signal: AbortSignal;
-  actor: string | undefined;
+  actor: Actor | undefined;
   forcedConnection: ForcedConnection | null;
   onDemandCatalog: OnDemandCatalog;
   prepareSQL?: PrepareSQL | undefined;

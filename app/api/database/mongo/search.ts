@@ -1,7 +1,7 @@
 import type { ConnectionConfig, SchemaTable, TableInfo } from "@/lib/types";
 import type { MatchTarget } from "@/lib/data/search-match";
 import { matchTargetFor, matchesTerm } from "@/lib/data/search-match";
-import { primaryKeyColumnsFor } from "@/app/api/data/crud";
+import { primaryKeyColumnsFor } from "@/app/api/data/table-columns";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { serializeDoc } from "@/lib/mongo";
 import { coerceValue } from "./filters";

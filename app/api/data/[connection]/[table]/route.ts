@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { ok } from "@/lib/api";
 import { createBody, createParams, createSearchParams, handler } from "@/lib/handler";
-import { listRows, listGroupedRows, createRow, type ListParams, type GroupedListParams } from "@/app/api/data/crud";
+import { listRows, listGroupedRows, createRow } from "@/app/api/data/crud";
+import type { BrowseOptions, GroupedListParams, ListParams } from "@/app/api/data/types";
+import { actorOf } from "@/lib/auth/actor";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { permission } from "@/lib/auth/permission";
 import { DEFAULT_PAGE_SIZE } from "@/config";
@@ -29,7 +31,8 @@ const getQuery = createSearchParams({
 const getRouteParams = createParams({ connection: z.string(), table: z.string() });
 
 export const GET = handler(getQuery, getRouteParams, async function GET(req, query, { connection, table }) {
-  await permission.connection(connection, "read");
+  const user = await permission.connection(connection, "read");
+  const options: BrowseOptions = { signal: req.signal, actor: actorOf(user) };
   const filters: FilterCondition[] = query.filters ? JSON.parse(query.filters) : [];
   const combinator: Combinator = query.combinator;
 
@@ -54,7 +57,7 @@ export const GET = handler(getQuery, getRouteParams, async function GET(req, que
     if (query.dateRangeColumn && query.dateRangeGte && query.dateRangeLt) {
       grouped.dateRange = { column: query.dateRangeColumn, gte: query.dateRangeGte, lt: query.dateRangeLt };
     }
-    return await listGroupedRows(grouped, { signal: req.signal });
+    return await listGroupedRows(grouped, options);
   }
 
   return await listRows(
@@ -70,7 +73,7 @@ export const GET = handler(getQuery, getRouteParams, async function GET(req, que
       shape: query.shape,
       ...sorting,
     },
-    { signal: req.signal },
+    options,
   );
 });
 

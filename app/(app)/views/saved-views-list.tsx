@@ -57,7 +57,7 @@ function ViewCard({ view, nameById, deletable, activeTags, onToggleTag, onDelete
           {blockViewLabel(view.spec.view)} · {view.connections.map((id) => nameById.get(id) ?? id).join(", ")}
         </div>
         {view.tags.length > 0 && (
-          <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
+          <div className="pointer-events-none *:pointer-events-auto relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
             {view.tags.map((t) => (
               <button
                 key={t}

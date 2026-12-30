@@ -4,6 +4,7 @@ import { permission } from "@/lib/auth/permission";
 import { updateUser, deleteUser, getUserById, listManagedTeams, listTeamsWithRoleForUsers } from "@/lib/auth/store";
 import { countOwnedResources } from "@/lib/metadata/store";
 import { assertPasswordAuth } from "@/lib/auth/auth-mode";
+import { utcToIso } from "@/lib/timezone";
 
 const getRouteParams = createParams({ id: z.string() });
 
@@ -14,9 +15,11 @@ export const GET = handler(getRouteParams, async function GET(_req, { id }) {
   }
   const user = await getUserById(id);
   abort.assert(user, "User not found");
-  if (!requester.isAdmin) return { id: user.id, email: user.email, name: user.name };
-  const teams = await listTeamsWithRoleForUsers([user.id]);
-  return { ...user, teams: teams.get(user.id) ?? [], owned: await countOwnedResources(user.id) };
+  if (!(await permission.can.view(requester, id))) return { id: user.id, email: user.email, name: user.name };
+  const teams = await listTeamsWithRoleForUsers([user.id], { managerUserId: requester.isAdmin ? undefined : requester.id });
+  const detail = { ...user, createdAt: utcToIso(user.createdAt), teams: teams.get(user.id) ?? [] };
+  if (!requester.isAdmin) return detail;
+  return { ...detail, owned: await countOwnedResources(user.id) };
 });
 
 const getBody = createBody(

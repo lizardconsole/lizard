@@ -1,7 +1,10 @@
 import { createHash } from "node:crypto";
 import { validate } from "uuid";
-import type { AppDetail, AppKeyExpiryDays, AppKeySummary, AppSummary, CreatedAppKey } from "@/lib/types/app";
-import { getUserById, readableConnectionIds, type TeamRole, type User } from "@/lib/auth/store";
+import type { AppDetail, AppKeyExpiryDays, AppKeySummary, AppRole, AppSummary, CreatedAppKey } from "@/lib/types/app";
+import { authSettings } from "@/config/auth";
+import { membershipManagedBySSO } from "@/lib/auth/membership";
+import { getUserById, listTeamRolesForUser, readableConnectionIds, type User } from "@/lib/auth/store";
+import { now } from "@/lib/date";
 import { db, transaction } from "@/lib/metadata";
 import { random } from "@/lib/random";
 import { utcToIso } from "@/lib/timezone";
@@ -10,7 +13,7 @@ import { v7 } from "@/lib/uuid";
 const DAY = 86_400_000;
 const LAST_USED_INTERVAL = 60_000;
 const EXPIRED_KEY_RETENTION = 7 * DAY;
-const SECRET_PREFIX = "lzd_";
+const SSO_SIGN_IN_MAX_AGE = 30 * DAY;
 
 export interface AppCredentials {
   appId: string;
@@ -19,7 +22,7 @@ export interface AppCredentials {
 
 export interface AppInput {
   name: string;
-  role: TeamRole;
+  role: AppRole;
   connections: string[];
 }
 
@@ -39,6 +42,19 @@ export function parseAppCredentials(authorization: string | null): AppCredential
   return { appId, secret: decoded.slice(separator + 1) };
 }
 
+function hasRecentSignIn(owner: User): boolean {
+  if (!membershipManagedBySSO(authSettings().mode, owner)) return true;
+  return Date.parse(owner.lastSignInAt ?? utcToIso(owner.createdAt)) > Date.now() - SSO_SIGN_IN_MAX_AGE;
+}
+
+async function effectiveRole(role: AppRole, ownerId: string): Promise<AppRole> {
+  if (role === "reader") return role;
+  const owner = await getUserById(ownerId);
+  if (owner?.isAdmin) return role;
+  const holdsRole = (await listTeamRolesForUser(ownerId)).some((t) => t.role !== "reader");
+  return holdsRole ? role : "reader";
+}
+
 export async function getAppUser({ appId, secret }: AppCredentials): Promise<User | null> {
   const row = await db()
     .selectFrom("app_keys")
@@ -50,10 +66,10 @@ export async function getAppUser({ appId, secret }: AppCredentials): Promise<Use
   if (!row || Date.parse(row.expires_at) <= Date.now()) return null;
 
   const owner = await getUserById(row.user_id);
-  if (!owner || owner.disabled) return null;
+  if (!owner || owner.disabled || !hasRecentSignIn(owner)) return null;
 
   if (!row.last_used_at || Date.now() - Date.parse(row.last_used_at) > LAST_USED_INTERVAL) {
-    await db().updateTable("app_keys").set({ last_used_at: new Date().toISOString() }).where("id", "=", row.key_id).execute();
+    await db().updateTable("app_keys").set({ last_used_at: now() }).where("id", "=", row.key_id).execute();
   }
 
   const selected = await appConnectionIds(appId);
@@ -76,7 +92,11 @@ async function purgeExpiredKeys(): Promise<void> {
   await db().deleteFrom("app_keys").where("expires_at", "<", cutoff).execute();
 }
 
-export async function listAppsFor(user: User): Promise<AppSummary[]> {
+export interface AppFilters {
+  ownerId?: string | undefined;
+}
+
+export async function listAppsFor(user: User, { ownerId }: AppFilters = {}): Promise<AppSummary[]> {
   const rows = await db()
     .selectFrom("apps")
     .innerJoin("users", "users.id", "apps.user_id")
@@ -91,10 +111,11 @@ export async function listAppsFor(user: User): Promise<AppSummary[]> {
         .selectFrom("app_keys")
         .select((sub) => sub.fn.countAll().as("n"))
         .whereRef("app_keys.app_id", "=", "apps.id")
-        .where("app_keys.expires_at", ">", new Date().toISOString())
+        .where("app_keys.expires_at", ">", now())
         .as("key_count"),
     ])
     .$if(!user.isAdmin, (qb) => qb.where("apps.user_id", "=", user.id))
+    .$if(!!ownerId, (qb) => qb.where("apps.user_id", "=", ownerId!))
     .orderBy("apps.name")
     .execute();
   return rows.map((r) => ({
@@ -127,6 +148,7 @@ export async function getApp(id: string): Promise<AppDetail | null> {
     id: app.id,
     name: app.name,
     role: app.role,
+    effectiveRole: await effectiveRole(app.role, app.user_id),
     owner: { id: app.user_id, name: app.owner_name || app.email },
     connections: await appConnectionIds(id),
     createdAt: utcToIso(app.created_at),
@@ -171,7 +193,7 @@ export async function deleteApp(id: string): Promise<void> {
 }
 
 export async function createAppKey(appId: string, name: string, days: AppKeyExpiryDays): Promise<CreatedAppKey> {
-  const secret = `${SECRET_PREFIX}${random(32)}`;
+  const secret = random(36);
   const now = Date.now();
   const key: AppKeySummary = {
     id: v7(),

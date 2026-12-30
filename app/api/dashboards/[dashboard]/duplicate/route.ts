@@ -5,7 +5,8 @@ import { CrudError } from "@/lib/errors";
 import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard, getDashboard } from "@/lib/metadata/dashboard";
 import { v7 } from "@/lib/uuid";
-import { assertCanReadVariableConnections, filterReadablePanels, resolveDashboardAudience } from "@/lib/auth/session";
+import { filterReadablePanels, resolveDashboardAudience } from "@/lib/auth/session";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 
 const bodySchema = z.object({
@@ -22,7 +23,7 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardParams
     await permission.dashboard(dashboard);
     const raw = await getDashboard(dashboard);
     if (!raw) return fail(new CrudError("Dashboard not found", 404));
-    await assertCanReadVariableConnections(user, raw.variables);
+    await permission.dashboard.variables(user, "write", raw.variables);
     const source = await filterReadablePanels(user, raw);
 
     const body = bodySchema.parse(await req.json().catch(() => ({})));
@@ -47,7 +48,7 @@ export async function POST(req: Request, { params }: ParamsProps<DashboardParams
         h: panel.h,
       })),
     });
-    logAudit({ actor: user.id, action: "dashboard_created", sql: copy.name });
+    logAudit({ actor: actorOf(user), action: "dashboard_created", sql: copy.name });
     return ok({ id: copy.id }, { status: 201 });
   } catch (e) {
     return fail(e);

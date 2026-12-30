@@ -11,6 +11,7 @@ import {
 import { VIEW_HINTS, type AiChartEvent, type DashboardVariable, type PlanChartResult } from "@/lib/types";
 import { runGuardedQuery } from "@/lib/execute";
 import { MissingVariablesError, substituteVariables } from "@/lib/dashboard-variables";
+import { actorOf, type Actor } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import type { ModelMessage } from "ai";
@@ -51,7 +52,7 @@ export const maxDuration = 120;
 
 async function* runChart(
   body: z.infer<typeof bodySchema>,
-  actorId: string,
+  actor: Actor,
   signal: AbortSignal,
 ): AsyncGenerator<AiChartEvent, void, unknown> {
   let initialMessages: ModelMessage[] | undefined = undefined;
@@ -63,7 +64,7 @@ async function* runChart(
       variables: body.variables,
       autoDetectRelations: body.autoDetectRelations ?? false,
       signal,
-      actor: actorId,
+      actor,
       initialMessages,
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,
@@ -77,7 +78,7 @@ async function* runChart(
       await permission.connections(connections);
       const { target, sql, dialect } = spec.query;
       const substituted = substituteVariables(sql, (body.variables ?? []) as DashboardVariable[], dialect);
-      const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor: actorId, signal });
+      const result = await runGuardedQuery({ target, connections, sql: substituted, dialect }, { actor, signal });
       yield { type: "result", result };
       return;
     } catch (e) {
@@ -130,7 +131,7 @@ async function* runChart(
 export async function POST(req: Request) {
   try {
     const { user, body } = await validateRequest(req, bodySchema);
-    return sse(guardStream(runChart(body, user.id, req.signal)));
+    return sse(guardStream(runChart(body, actorOf(user), req.signal)));
   } catch (e) {
     return fail(e);
   }

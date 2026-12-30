@@ -5,7 +5,8 @@ import { TZDate } from "@date-fns/tz";
 import { isSmallTable, isRowEstimateKnown } from "@/lib/row-estimate";
 import { EXACT_COUNT_ROW_LIMIT } from "@/config/database";
 import type { ConnectionConfig, ColumnOverride, FkLabels, SchemaTable } from "@/lib/types";
-import type { ListParams, GroupedListParams, ExportSpec, WriteOptions, RowShape } from "@/app/api/data/crud";
+import type { BrowseOptions, ListParams, GroupedListParams, ExportSpec, WriteOptions, RowShape } from "@/app/api/data/types";
+import { fetchFkLabels } from "@/app/api/data/fk-labels";
 import type { FilterCondition, Combinator } from "@/lib/data/filters";
 import { fkLabelFor } from "@/lib/data/fk-labels";
 import { createRowWriter } from "@/lib/exports/writers";
@@ -16,7 +17,7 @@ import { resolveTableOverride } from "@/lib/introspect/overrides";
 import { getColumnOverrides, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { logAudit } from "@/lib/metadata/audit";
 import { history } from "@/lib/metadata";
-import { publishRowEvent } from "@/lib/live-broadcast";
+import { tableBus } from "@/lib/table-bus";
 import { getMongoDb, READ_MAX_TIME_MS, WRITE_MAX_TIME_MS } from "./client";
 import { serializeDoc, serializeValue, coerceWriteValue } from "@/lib/mongo";
 import { buildMongoFilter, andFilters, coerceValue } from "./filters";
@@ -24,6 +25,7 @@ import { escapeRegex } from "@/lib/database/query";
 import { buildMongoSearchFilter } from "./search";
 import { requestTimezone } from "@/lib/timezone";
 import { getPath } from "@/lib/utils";
+import { CrudError } from "@/lib/errors";
 
 interface ListFindOptions extends FindOptions, Abortable {}
 
@@ -55,8 +57,6 @@ function pkFromRow(table: SchemaTable, row: Record<string, unknown>): Record<str
 function dayKeyInZone(d: Date, timezone: string): string {
   return `${format(new TZDate(d, timezone), "yyyy-MM-dd")} 00:00:00`;
 }
-import { fetchFkLabels } from "@/app/api/data/crud";
-import { CrudError } from "@/lib/errors";
 
 function assertColumn(table: SchemaTable, column: string): void {
   if (!hasColumn(table, column)) {
@@ -96,7 +96,7 @@ async function whereFor(conn: ConnectionConfig, table: SchemaTable, filters?: Fi
   return andFilters(filter, searchFilter);
 }
 
-export async function mongoListRows(conn: ConnectionConfig, table: SchemaTable, params: ListParams, signal: AbortSignal) {
+export async function mongoListRows(conn: ConnectionConfig, table: SchemaTable, params: ListParams, { signal, actor }: BrowseOptions) {
   const timezone = await requestTimezone();
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
   const db = await getMongoDb(conn, "read");
@@ -118,23 +118,25 @@ export async function mongoListRows(conn: ConnectionConfig, table: SchemaTable, 
     findOptions.promoteLongs = false;
   }
 
+  const sort = sortSpec(table, params.sort, params.sortDir);
   const docs = await coll
     .find(where, findOptions)
-    .sort(sortSpec(table, params.sort, params.sortDir))
+    .sort(sort)
     .skip(skip)
     .limit(pageSize + 1)
     .toArray();
 
   const hasMore = docs.length > pageSize;
   const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+  const total = await listTotal(coll, table, where, signal);
+  const query = `db.${table.name}.find(${BSON.EJSON.stringify(where)}).sort(${JSON.stringify(sort)}).skip(${skip}).limit(${pageSize})`;
+  logAudit.browse({ actor, connectionId: conn.id, sql: query, rowCount: pageDocs.length });
   if (documents) {
     const rows = pageDocs.map((d) => BSON.EJSON.serialize(d, { relaxed: false }));
-    return { rows, hasMore, total: await listTotal(coll, table, where, signal), fkLabels: {} };
+    return { rows, hasMore, total, fkLabels: {} };
   }
   for (const d of pageDocs) flattenPromotedColumns(d, overrides);
   const rows = pageDocs.map((d) => serializeDoc(d, timezone));
-
-  const total = await listTotal(coll, table, where, signal);
   const fkLabels = await fetchFkLabels(conn, table, rows, { signal });
   return { rows, hasMore, total, fkLabels };
 }
@@ -152,7 +154,12 @@ interface DayGroup {
   count: number;
 }
 
-export async function mongoListGroupedRows(conn: ConnectionConfig, table: SchemaTable, params: GroupedListParams, signal: AbortSignal) {
+export async function mongoListGroupedRows(
+  conn: ConnectionConfig,
+  table: SchemaTable,
+  params: GroupedListParams,
+  { signal, actor }: BrowseOptions,
+) {
   assertColumn(table, params.groupBy);
   const timezone = await requestTimezone();
   const overrides = await getColumnOverrides(conn.id, table.schema, table.name);
@@ -162,6 +169,8 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: Schema
   const perGroup = Math.min(Math.max(params.perGroup, 1), PAGE_MAX_SIZE);
   const maxGroups = Math.min(Math.max(params.maxGroups ?? 50, 1), 200);
   const sort = sortSpec(table, params.sort, params.sortDir);
+  const logGroups = (pipeline: Document[], rowCount: number) =>
+    logAudit.browse({ actor, connectionId: conn.id, sql: `db.${table.name}.aggregate(${BSON.EJSON.stringify(pipeline)})`, rowCount });
 
   if (params.groupKind === "day") {
     const dayMatch = params.dateRange
@@ -177,22 +186,18 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: Schema
           ),
         )
       : where;
-    const grouped = await coll
-      .aggregate(
-        [
-          { $match: dayMatch },
-          {
-            $group: {
-              _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day", timezone } },
-              count: { $sum: 1 },
-            },
-          },
-          { $sort: { _id: 1 } },
-          { $limit: maxGroups },
-        ],
-        { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
-      )
-      .toArray();
+    const dayPipeline: Document[] = [
+      { $match: dayMatch },
+      {
+        $group: {
+          _id: { $dateTrunc: { date: `$${params.groupBy}`, unit: "day", timezone } },
+          count: { $sum: 1 },
+        },
+      },
+      { $sort: { _id: 1 } },
+      { $limit: maxGroups },
+    ];
+    const grouped = await coll.aggregate(dayPipeline, { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal }).toArray();
     const days = grouped.filter((g) => g._id instanceof Date) as DayGroup[];
     const groupCounts: Record<string, number> = {};
     for (const g of days) groupCounts[dayKeyInZone(g._id, timezone)] = g.count;
@@ -207,22 +212,20 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: Schema
         return docs.map((d) => serializeDoc(d, timezone));
       }),
     );
-    return { rows: perDay.flat(), groupCounts, fkLabels: {} as FkLabels };
+    const dayRows = perDay.flat();
+    logGroups(dayPipeline, dayRows.length);
+    return { rows: dayRows, groupCounts, fkLabels: {} as FkLabels };
   }
 
-  const rows = await coll
-    .aggregate(
-      [
-        { $match: where },
-        { $sort: sort },
-        { $group: { _id: `$${params.groupBy}`, docs: { $push: "$$ROOT" }, count: { $sum: 1 } } },
-        { $sort: { _id: 1 } },
-        { $limit: maxGroups },
-        { $project: { docs: { $slice: ["$docs", perGroup] }, count: 1 } },
-      ],
-      { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal },
-    )
-    .toArray();
+  const pipeline: Document[] = [
+    { $match: where },
+    { $sort: sort },
+    { $group: { _id: `$${params.groupBy}`, docs: { $push: "$$ROOT" }, count: { $sum: 1 } } },
+    { $sort: { _id: 1 } },
+    { $limit: maxGroups },
+    { $project: { docs: { $slice: ["$docs", perGroup] }, count: 1 } },
+  ];
+  const rows = await coll.aggregate(pipeline, { maxTimeMS: READ_MAX_TIME_MS, allowDiskUse: true, signal }).toArray();
 
   const outRows: Record<string, unknown>[] = [];
   const groupCounts: Record<string, number> = {};
@@ -237,6 +240,7 @@ export async function mongoListGroupedRows(conn: ConnectionConfig, table: Schema
   }
 
   const fkLabels = await fetchFkLabels(conn, table, outRows, { signal });
+  logGroups(pipeline, outRows.length);
   return { rows: outRows, groupCounts, fkLabels };
 }
 
@@ -448,7 +452,7 @@ export async function mongoCreateRow(
       data: serialized,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, table.name, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
       type: "row",
       action: "create",
       pk: pkFromRow(table, serialized),
@@ -507,7 +511,7 @@ export async function mongoImportRows(
         connections: [conn.id],
         rowCount: tally.inserted,
       });
-      publishRowEvent(conn.id, table.schema, table.name, { type: "row", action: "bulk", pk: null });
+      tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, { type: "row", action: "bulk", pk: null });
     }
   }
 }
@@ -564,7 +568,7 @@ export async function mongoUpdateRow(
       data: beforeSerialized,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, table.name, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
       type: "row",
       action: "update",
       pk,
@@ -610,7 +614,7 @@ export async function mongoDeleteRow(
       data: beforeSerialized,
       actor,
     });
-    publishRowEvent(conn.id, table.schema, table.name, {
+    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
       type: "row",
       action: "delete",
       pk,

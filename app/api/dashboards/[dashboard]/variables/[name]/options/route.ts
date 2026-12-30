@@ -1,5 +1,7 @@
 import type { DashboardVariable, QueryRequest, VariableOption } from "@/lib/types";
+import type { User } from "@/lib/auth/store";
 import { z } from "zod";
+import { actorOf, type Actor } from "@/lib/auth/actor";
 import { createBody, createParams, handler } from "@/lib/handler";
 import { runGuardedQuery } from "@/lib/execute";
 import { getDashboardVariables } from "@/lib/metadata/dashboard";
@@ -28,7 +30,7 @@ interface SelectedValueLookup {
   variable: AutocompleteVariable;
   value: string;
   parents: DashboardVariable[];
-  actor: string;
+  actor: Actor;
   signal: AbortSignal;
 }
 
@@ -46,11 +48,13 @@ interface AutocompleteRun {
   q: string;
   value: string | undefined;
   definitions: DashboardVariable[];
-  actor: string;
+  user: User;
   signal: AbortSignal;
 }
 
-async function autocompleteOptions({ variable, q, value, definitions, actor, signal }: AutocompleteRun): Promise<VariableOption[]> {
+async function autocompleteOptions({ variable, q, value, definitions, user, signal }: AutocompleteRun): Promise<VariableOption[]> {
+  await permission.dashboard.variables(user, "read", [variable]);
+  const actor = actorOf(user);
   const parents = optionParents(variable, definitions);
   const request: QueryRequest = {
     target: variable.target,
@@ -70,7 +74,7 @@ export const POST = handler(getBody, getRouteParams, async function POST(req, { 
   const dash = await getDashboardVariables(dashboard);
   const definitions = withVariableValues([...dash.variables, defaultDatetimeVariable(dash.options.datetimeDefault)], variables);
   const variable = dash.variables.find((v) => v.name === name);
-  const run = { definitions, actor: user.id, signal: req.signal };
+  const run = { definitions, user, signal: req.signal };
   if (variable?.type === "autocomplete") return await autocompleteOptions({ ...run, variable, q, value });
   return await sourceOptions({ ...run, variable, name });
 });

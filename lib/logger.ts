@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import pino from "pino";
 import { APICallError } from "ai";
 import { LOG_AI_CALLS, LOG_LEVEL, LOG_PRETTY, LOG_QUERIES, LOG_QUERY_PARAMS, SLOW_QUERY_THRESHOLD } from "@/config/logging";
@@ -99,7 +100,7 @@ export function logPoolError(ctx: QueryLogContext, err: unknown): void {
 }
 
 export interface BatchLogFields {
-  actor?: string;
+  actor?: Actor;
   total: number;
   cached: number;
   deduped: number;

@@ -1,6 +1,7 @@
 import { tool, hasToolCall, stepCountIs } from "ai";
 import { z } from "zod";
 import type { AiAgentEvent, BlockSpec, DashboardVariable } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import { querySpecSchema } from "@/lib/schemas/block-spec";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 import { getCatalog } from "@/lib/introspect/catalog";
@@ -81,7 +82,7 @@ export function withVariableQuery(v: DashboardVariable, query: QueryItemQuery): 
 async function tryExecute(
   query: QueryItemQuery,
   variables: DashboardVariable[],
-  actor: string,
+  actor: Actor,
   signal: AbortSignal,
   requiredColumns: string[] = [],
 ): Promise<Verification> {
@@ -110,7 +111,7 @@ async function tryExecute(
 export async function heuristicCheck(
   query: QueryItemQuery,
   variables: DashboardVariable[],
-  actor: string,
+  actor: Actor,
   signal: AbortSignal,
   requiredColumns: string[] = [],
 ): Promise<Verification> {
@@ -124,7 +125,7 @@ export async function heuristicCheck(
 async function fetchSampleValues(
   query: QueryItemQuery,
   variables: DashboardVariable[],
-  actor: string,
+  actor: Actor,
   signal: AbortSignal,
   limit: number,
 ): Promise<string[]> {
@@ -147,7 +148,7 @@ function testValues(samples: string[]): string[] {
 
 export async function resolveRealisticVariables(
   variables: DashboardVariable[],
-  actor: string,
+  actor: Actor,
   signal: AbortSignal,
 ): Promise<DashboardVariable[]> {
   return mapWithConcurrency(variables, LLM_DASHBOARD_VALIDATION_CONCURRENCY, async (v): Promise<DashboardVariable> => {

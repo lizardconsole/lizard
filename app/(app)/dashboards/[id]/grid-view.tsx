@@ -17,7 +17,7 @@ import { DashboardGrid } from "./dashboard-grid";
 import { DashboardHeader } from "./dashboard-header";
 import { DuplicateDashboardDialog } from "./duplicate-dashboard-dialog";
 import { EditPanelModal } from "./edit-panel-modal";
-import { useDashboardEditor, usePanelActions, type DashboardEditorOptions, type VariablePatch } from "./hooks";
+import { useDashboardEditor, useDashboardLive, usePanelActions, type DashboardEditorOptions, type VariablePatch } from "./hooks";
 import { PanelCard } from "./panel-card";
 import { RowHeader } from "./row-header";
 import { SavedPanel } from "./saved-panel";
@@ -58,6 +58,7 @@ export function GridDashboardView({
   const editor = useDashboardEditor({ dash, sortedPanels, variables, datetime });
   const actions = usePanelActions({ dashboardId: dash.id, variables, editor });
   const { editMode, rows, editingPanel, usesSavedData, liveVariables, hasDatetime } = editor;
+  useDashboardLive(dash.id, { enabled: !editMode });
   const [addingTo, setAddingTo] = useState<AddPanelTarget | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [collapsed, setCollapsed] = usePref<Record<string, boolean>>(`dashboard.${dash.id}.rows.collapsed`, EMPTY_OBJECT);
@@ -99,7 +100,7 @@ export function GridDashboardView({
     const view = viewById.get(id);
     const draft = draftById.get(id);
     if (!draft) return view && renderSaved(view);
-    if (view && usesSavedData(draft)) return renderSaved({ ...draft, dependsOn: view.dependsOn });
+    if (view && usesSavedData(draft)) return renderSaved({ ...draft, dependsOn: view.dependsOn, revision: view.revision });
     return <PanelCard {...cardProps(id)} panel={draft} variables={[...liveVariables, datetime]} />;
   }
 

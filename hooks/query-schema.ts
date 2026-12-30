@@ -131,5 +131,3 @@ export function createQuerySchema<Shape extends z.ZodRawShape>(shape: Shape) {
     return [values, set, isPending];
   };
 }
-
-export const createQueryParamSchema = createQuerySchema;

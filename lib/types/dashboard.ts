@@ -254,6 +254,7 @@ export interface PanelView extends PanelLayoutItem {
   title: string;
   spec: PanelSpecView;
   dependsOn: string[];
+  revision: string;
 }
 
 export interface PanelResult extends QueryResult {

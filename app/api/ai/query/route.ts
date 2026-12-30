@@ -12,6 +12,7 @@ import {
 import type { AiQueryEvent, PlanQueryResult, QueryResult } from "@/lib/types";
 import { aiQueryPlanSchema } from "@/lib/schemas/ai-plan";
 import { runGuardedQuery } from "@/lib/execute";
+import { actorOf, type Actor } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { connectionNamesById } from "@/lib/metadata/dashboard";
 import { logAiError } from "@/lib/logger";
@@ -70,7 +71,7 @@ async function historyMessages(history: HistoryTurn[]): Promise<ModelMessage[]> 
 }
 
 interface PlanResultOptions {
-  actor: string;
+  actor: Actor;
   signal: AbortSignal;
 }
 
@@ -84,7 +85,7 @@ async function planResult({ plan, execution }: PlanQueryResult, options: PlanRes
 
 async function* runQuery(
   body: z.infer<typeof bodySchema>,
-  actorId: string,
+  actor: Actor,
   signal: AbortSignal,
 ): AsyncGenerator<AiQueryEvent, void, unknown> {
   const today = todayInZone(await requestTimezone());
@@ -100,7 +101,7 @@ async function* runQuery(
     const planned: PlanQueryResult = yield* planQuery(body.question, body.connections, {
       autoDetectRelations: body.autoDetectRelations,
       signal,
-      actor: actorId,
+      actor,
       initialMessages,
       schemas: body.schemas,
       maxExplorationSteps: body.maxExplorationSteps,
@@ -109,7 +110,7 @@ async function* runQuery(
 
     yield { type: "phase", phase: "executing" };
     try {
-      yield { type: "result", result: await planResult(planned, { actor: actorId, signal }) };
+      yield { type: "result", result: await planResult(planned, { actor, signal }) };
       return;
     } catch (e) {
       logAiError(e);
@@ -157,7 +158,7 @@ async function* runQuery(
 export async function POST(req: Request) {
   try {
     const { user, body } = await validateRequest(req, bodySchema);
-    return sse(guardStream(runQuery(body, user.id, req.signal)));
+    return sse(guardStream(runQuery(body, actorOf(user), req.signal)));
   } catch (e) {
     return fail(e);
   }

@@ -1,7 +1,8 @@
 import "server-only";
 import { sql } from "kysely";
 import { logger } from "@/lib/logger";
-import { onShutdown } from "@/lib/shutdown";
+import { BatchWriter } from "@/lib/batch-writer";
+import { createGlobal } from "@/lib/global";
 import { db, lockKeys, $metaDB } from "./db";
 import { txStorage, type AfterCommitCallback, type TxContext } from "./tx-context";
 
@@ -51,24 +52,43 @@ interface QueuedWrite {
 
 export interface BatchedTransactionOptions {
   name: string;
-  intervalMs: number;
+  interval: number;
   maxSize?: number;
 }
 
-export interface BatchedTransaction {
-  <T>(run: () => Promise<T>, locks?: string[]): Promise<T>;
-  commit(): Promise<void>;
-  readonly pending: number;
+export function createBatchedTransaction(key: string, options: Omit<BatchedTransactionOptions, "name">): BatchedTransaction {
+  return createGlobal(`batched-transaction.${key}`, () => new BatchedTransaction({ name: key, ...options }));
 }
 
-export function createBatchedTransaction({ name, intervalMs, maxSize = 500 }: BatchedTransactionOptions): BatchedTransaction {
-  const queue: QueuedWrite[] = [];
-  let timer: ReturnType<typeof setTimeout> | null = null;
-  let tail: Promise<void> = Promise.resolve();
-  let hooksRegistered = false;
+export class BatchedTransaction {
+  readonly #name: string;
+  readonly #writer: BatchWriter<QueuedWrite>;
 
-  async function runBatch(items: QueuedWrite[]): Promise<void> {
-    const outcomes: { item: QueuedWrite; value?: unknown; error?: unknown; failed: boolean }[] = [];
+  constructor({ name, interval, maxSize = 500 }: BatchedTransactionOptions) {
+    this.#name = name;
+    this.#writer = new BatchWriter({ size: maxSize, interval, write: (items) => this.#write(items) });
+  }
+
+  get pending(): number {
+    return this.#writer.pending;
+  }
+
+  async run<T>(fn: () => Promise<T>, locks: string[] = []): Promise<T> {
+    if (inTransaction()) {
+      if (locks.length > 0) await lockKeys(...locks);
+      return fn();
+    }
+    return new Promise<T>((resolve, reject) => {
+      this.#writer.add({ run: fn, locks, resolve: (value) => resolve(value as T), reject });
+    });
+  }
+
+  commit(): Promise<void> {
+    return this.#writer.flush();
+  }
+
+  async #write(items: QueuedWrite[]): Promise<void> {
+    const settle: (() => void)[] = [];
     try {
       await transaction(async () => {
         const locks = items.flatMap((item) => item.locks);
@@ -78,67 +98,19 @@ export function createBatchedTransaction({ name, intervalMs, maxSize = 500 }: Ba
           try {
             const value = await item.run();
             await sql.raw("RELEASE SAVEPOINT lizard_batch_item").execute(db());
-            outcomes.push({ item, value, failed: false });
-          } catch (error) {
+            settle.push(() => item.resolve(value));
+          } catch (err) {
             await sql.raw("ROLLBACK TO SAVEPOINT lizard_batch_item").execute(db());
             await sql.raw("RELEASE SAVEPOINT lizard_batch_item").execute(db());
-            outcomes.push({ item, error, failed: true });
+            logger.error({ err, component: this.#name }, "batched transaction write failed");
+            settle.push(() => item.reject(err));
           }
         }
       });
-      for (const outcome of outcomes) {
-        if (outcome.failed) {
-          logger.error({ err: outcome.error, component: name }, "batched transaction write failed");
-          outcome.item.reject(outcome.error);
-        } else {
-          outcome.item.resolve(outcome.value);
-        }
-      }
+      for (const done of settle) done();
     } catch (err) {
-      logger.error({ err, writes: items.length, component: name }, "failed to write batched transaction");
+      logger.error({ err, writes: items.length, component: this.#name }, "failed to write batched transaction");
       for (const item of items) item.reject(err);
     }
   }
-
-  function commit(): Promise<void> {
-    if (timer) {
-      clearTimeout(timer);
-      timer = null;
-    }
-    if (queue.length > 0) {
-      const items = queue.splice(0, queue.length);
-      tail = tail.then(() => runBatch(items));
-    }
-    return tail;
-  }
-
-  function registerShutdown(): void {
-    if (hooksRegistered) return;
-    hooksRegistered = true;
-    onShutdown(commit);
-  }
-
-  async function enqueue<T>(run: () => Promise<T>, locks: string[] = []): Promise<T> {
-    if (inTransaction()) {
-      if (locks.length > 0) await lockKeys(...locks);
-      return run();
-    }
-    return new Promise<T>((resolve, reject) => {
-      queue.push({ run, locks, resolve: (value) => resolve(value as T), reject });
-      registerShutdown();
-      if (queue.length >= maxSize) {
-        void commit();
-      } else if (!timer) {
-        timer = setTimeout(() => {
-          timer = null;
-          void commit();
-        }, intervalMs);
-        timer.unref?.();
-      }
-    });
-  }
-
-  const batched = Object.assign(enqueue, { commit }) as BatchedTransaction;
-  Object.defineProperty(batched, "pending", { get: () => queue.length });
-  return batched;
 }

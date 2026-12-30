@@ -2,6 +2,7 @@ import { z } from "zod";
 import { validateRequest, guardStream } from "@/app/api/ai/sse";
 import { LLM_MAX_SCOPE_CONNECTIONS, LLM_DEFAULT_TEMPERATURE } from "@/config";
 import type { AiDashboardOutlineEvent } from "@/lib/types";
+import { actorOf, type Actor } from "@/lib/auth/actor";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { connectionNames } from "@/lib/metadata/dashboard";
@@ -25,7 +26,7 @@ const bodySchema = z
 
 export const maxDuration = 120;
 
-async function* runOutline(body: z.infer<typeof bodySchema>, actor: string, signal: AbortSignal): AsyncGenerator<AiDashboardOutlineEvent> {
+async function* runOutline(body: z.infer<typeof bodySchema>, actor: Actor, signal: AbortSignal): AsyncGenerator<AiDashboardOutlineEvent> {
   const outline = yield* planDashboardOutline({
     prompt: body.prompt,
     scope: await connectionNames(body.connections),
@@ -41,7 +42,7 @@ async function* runOutline(body: z.infer<typeof bodySchema>, actor: string, sign
 export async function POST(req: Request) {
   try {
     const { user, body } = await validateRequest(req, bodySchema);
-    return sse(guardStream(runOutline(body, user.id, req.signal)));
+    return sse(guardStream(runOutline(body, actorOf(user), req.signal)));
   } catch (e) {
     return fail(e);
   }

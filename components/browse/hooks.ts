@@ -19,7 +19,7 @@ import {
   type ConnectionOverrides,
   type FkLabels,
   type HistoryRow,
-  type LiveEvent,
+  type TableEvent,
   type QueryResult,
   type RecordComment,
   type SavedView,
@@ -43,7 +43,7 @@ import type { ViewType } from "./view-types";
 export const DEFAULT_MAX_INLINE_VIEWS = 4;
 
 const PERSIST_DEBOUNCE_MS = 500;
-const HIDDEN_GRACE_MS = 30_000;
+const HIDDEN_GRACE = 30_000;
 const CALENDAR_PER_GROUP = CALENDAR_DAY_DISPLAY_LIMIT;
 const KANBAN_MAX_GROUPS = 20;
 const CALENDAR_MAX_GROUPS = 40;
@@ -545,7 +545,7 @@ export function useLiveUpdates({ connection, connectionId, schema, table, pk, en
     invalidateRecordEntry(qc, { connection, schema, table, pk });
     useRowHistory.invalidate(qc, { connection, schema, table, pk });
     useComments.invalidate(qc, { connectionId, schema, table, pk });
-  }, HIDDEN_GRACE_MS);
+  }, HIDDEN_GRACE);
 
   useEffect(() => {
     if (!enabled || !connectionId || !visible) return;
@@ -553,7 +553,7 @@ export function useLiveUpdates({ connection, connectionId, schema, table, pk, en
 
     (async () => {
       const url = dataApiUrl({ connection, table, schema, path: "live" });
-      for await (const event of request.sse<LiveEvent>(url, {
+      for await (const event of request.sse<TableEvent>(url, {
         signal: controller.signal,
         ...(pkParam !== undefined && { params: { pk: pkParam } }),
       })) {

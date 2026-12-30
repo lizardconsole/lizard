@@ -2,9 +2,9 @@
 
 import type { ValueOption } from "@/lib/types/options";
 import type { PagedRows } from "@/lib/types/route";
-import { useDeleteUser } from "./hooks";
+import { useDeleteUser, useToggleUser } from "./hooks";
 import { useEffect, useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { z } from "zod";
 import { Pencil, Search, UserPlus } from "lucide-react";
@@ -49,11 +49,6 @@ export interface UserRow {
   disabled: boolean;
   createdAt: string;
   teams: TeamMembershipSummary[];
-}
-
-interface UserPatch {
-  disabled: boolean;
-  password: string;
 }
 
 interface TeamSummaryProps {
@@ -102,21 +97,17 @@ interface UserCardProps {
 }
 
 function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
-  const qc = useQueryClient();
   const canAddToTeam = !membershipManagedBySSO(config.auth.mode, user);
   const deleteUser = useDeleteUser(user);
-
-  const patch = useMutation({
-    mutationFn: (fields: Partial<UserPatch>) => request.patch(`/api/users/${user.id}`, fields),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
-  });
+  const toggle = useToggleUser(user);
 
   const isSelf = user.id === currentUserId;
   const canModify = isAdmin && !isSelf;
 
   return (
-    <Card className="p-4 space-y-2">
-      <div className="flex items-start gap-3">
+    <Card className="relative p-4 gap-6 transition-shadow hover:ring-1 hover:ring-primary">
+      <Link href={`/settings/users/${user.id}`} aria-label={user.name || user.email} className="absolute inset-0" />
+      <div className="pointer-events-none relative flex items-start gap-3">
         <UserAvatar user={user} className="mt-0.5" />
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
@@ -131,9 +122,9 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
         </div>
       </div>
 
-      {patch.isError && <p className="text-destructive">{patch.error?.message}</p>}
+      {toggle.isError && <p className="text-destructive">{toggle.error?.message}</p>}
 
-      <div className="flex items-center gap-1.5 self-end mt-auto">
+      <div className="relative flex items-center gap-1.5 self-end mt-auto">
         {canAddToTeam && (
           <Button
             variant="secondary"
@@ -163,8 +154,8 @@ function UserCard({ user, currentUserId, isAdmin }: UserCardProps) {
             variant="secondary"
             size="sm"
             title={user.disabled ? "Enable user" : "Disable user"}
-            disabled={patch.isPending}
-            onClick={() => patch.mutate({ disabled: !user.disabled })}
+            disabled={toggle.isPending}
+            onClick={() => toggle.mutate()}
           >
             {user.disabled ? "Enable" : "Disable"}
           </Button>

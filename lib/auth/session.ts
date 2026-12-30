@@ -1,11 +1,10 @@
 import { cookies, headers } from "next/headers";
 import type { User } from "@/lib/auth/store";
-import { getAppUser, parseAppCredentials } from "@/lib/auth/apps";
+import { countAppRequest } from "@/lib/auth/app-request-limit";
+import { getAppUser, parseAppCredentials, type AppCredentials } from "@/lib/auth/apps";
 import { getSessionUser, getTeamById, getUserById, listTeamRolesForUser, listTeamsForUser, readableConnectionIds } from "@/lib/auth/store";
 import { ADMIN_TEAM } from "./admin-team";
-import { getConnection } from "@/lib/metadata/store";
-import type { Dashboard, DashboardVariable } from "@/lib/types";
-import { variableConnections } from "@/lib/dashboard-variables";
+import type { Dashboard } from "@/lib/types";
 
 export const SESSION_COOKIE = "lizard_session";
 
@@ -25,10 +24,27 @@ async function sessionUser(): Promise<User | null> {
   return getSessionUser(store.get(SESSION_COOKIE)?.value);
 }
 
+const appSignIns = new WeakMap<object, Promise<User | null>>();
+
+async function signInApp(credentials: AppCredentials): Promise<User | null> {
+  const user = await getAppUser(credentials);
+  if (user) await countAppRequest(credentials.appId);
+  return user;
+}
+
+function appUserOnce(request: object, credentials: AppCredentials): Promise<User | null> {
+  const known = appSignIns.get(request);
+  if (known) return known;
+  const user = signInApp(credentials);
+  appSignIns.set(request, user);
+  return user;
+}
+
 export async function currentUser(type?: AuthType): Promise<User | null> {
   if (type === "session") return sessionUser();
-  const credentials = parseAppCredentials((await headers()).get("authorization"));
-  if (credentials) return getAppUser(credentials);
+  const requestHeaders = await headers();
+  const credentials = parseAppCredentials(requestHeaders.get("authorization"));
+  if (credentials) return appUserOnce(requestHeaders, credentials);
   return type === "app" ? null : sessionUser();
 }
 
@@ -52,6 +68,7 @@ export interface DashboardAudienceInput {
 }
 
 export async function resolveDashboardAudience(user: User, input: DashboardAudienceInput): Promise<DashboardAudience> {
+  if (user.app) return { shared: false, teams: [] };
   if (input.shared) return { shared: true, teams: [] };
   const teams = input.teams ?? (await listTeamsForUser(user.id)).filter((t) => t.name !== ADMIN_TEAM).map((t) => t.id);
   await assertTeamsAssignable(user, teams);
@@ -87,19 +104,6 @@ export async function assertCanReadPanels(user: User, panels: PanelLike[]): Prom
 
 export async function filterReadablePanels(user: User, dashboard: Dashboard): Promise<Dashboard> {
   return { ...dashboard, panels: dashboard.panels.filter(await canReadPanel(user)) };
-}
-
-export async function assertCanReadVariableConnections(user: User, variables: DashboardVariable[]): Promise<void> {
-  const names = [...new Set(variables.flatMap(variableConnections))];
-  if (names.length === 0) return;
-  const readable = await readableConnectionIds(user);
-  if (readable === "all") return;
-  for (const name of names) {
-    const connection = await getConnection(name);
-    if (!connection || !readable.has(connection.id)) {
-      throw new AuthError("This dashboard has variables on connections you can't read", 403);
-    }
-  }
 }
 
 export async function lockedPanelIds<T extends PanelLike & { id: string }>(user: User, panels: T[]): Promise<string[]> {

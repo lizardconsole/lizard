@@ -32,7 +32,7 @@ const PANEL_CANCEL_DELAY_MS = 1_000;
 export const PANEL_LOOKAHEAD_MARGIN = "50% 0px";
 
 export interface DashboardPanelProps {
-  panel: Omit<PanelView, "dependsOn">;
+  panel: Omit<PanelView, "dependsOn" | "revision">;
   locked: boolean;
   refreshSeconds: number | null;
   editable: boolean;

@@ -8,6 +8,7 @@ import { createPermitSemaphore, type PermitSemaphore } from "@/lib/cache/semapho
 import { createGlobal } from "@/lib/global";
 import { SINGLE_QUERY_CONCURRENCY_PER_CONNECTION } from "@/config";
 import { getConnections } from "@/lib/metadata/store";
+import type { Actor } from "@/lib/auth/actor";
 import { logAudit } from "@/lib/metadata/audit";
 import { getClient } from "@/app/api/database";
 import { QueryCancelledError, type DBClient, type QueryResultField } from "@/app/api/database/pool/pools-helper";
@@ -208,7 +209,7 @@ function executorFor(req: QueryRequest, conns: ConnectionConfig[], dialect: Quer
   };
 }
 
-export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: string; signal: AbortSignal }): Promise<QueryResult> {
+export async function runGuardedQuery(req: QueryRequest, { actor, signal }: { actor?: Actor; signal: AbortSignal }): Promise<QueryResult> {
   const timezone = await requestTimezone();
   if (!Array.isArray(req.connections) || req.connections.length === 0) {
     throw new GuardError("At least one connection is required");
@@ -279,7 +280,7 @@ export async function explainGuardedQuery(req: QueryRequest, { signal }: Explain
   return true;
 }
 
-function logCachedHit(actor: string | undefined, sql: string, connectionIds: string[], result: QueryResult): void {
+function logCachedHit(actor: Actor | undefined, sql: string, connectionIds: string[], result: QueryResult): void {
   logAudit({
     ...(actor !== undefined && { actor }),
     action: "query_cached",
@@ -355,7 +356,7 @@ type EmitBatchResult = (result: BatchResultItem) => void;
 
 export async function* runGuardedQueryBatch(
   queries: BatchQuerySpec[],
-  { actor, signal }: { actor?: string; signal: AbortSignal },
+  { actor, signal }: { actor?: Actor; signal: AbortSignal },
 ): AsyncGenerator<BatchResultItem> {
   const started = Date.now();
   const timezone = await requestTimezone();
@@ -464,7 +465,7 @@ const batchFlights = createGlobal("execute.batch-flights", () => new Map<string,
 
 const backgroundRefreshes = createGlobal("execute.background-refreshes", () => new Set<string>());
 
-function refreshInBackground(items: PreparedBatchQuery[], actor: string | undefined): void {
+function refreshInBackground(items: PreparedBatchQuery[], actor: Actor | undefined): void {
   const due = items.filter((p) => p.cacheKey && !backgroundRefreshes.has(p.cacheKey) && !batchFlights.has(p.cacheKey));
   if (due.length === 0) return;
   for (const p of due) backgroundRefreshes.add(p.cacheKey!);
@@ -473,7 +474,7 @@ function refreshInBackground(items: PreparedBatchQuery[], actor: string | undefi
   });
 }
 
-async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | undefined, signal: AbortSignal, emit: EmitBatchResult) {
+async function runPreparedQueries(items: PreparedBatchQuery[], actor: Actor | undefined, signal: AbortSignal, emit: EmitBatchResult) {
   const singleByConnection = Map.groupBy(
     items.filter((p) => p.spec.target === "single" && p.dialect !== "mongo" && p.conns[0]?.id),
     (p) => p.conns[0]!.id,
@@ -509,7 +510,7 @@ async function runPreparedQueries(items: PreparedBatchQuery[], actor: string | u
 
 async function runStandalone(
   p: PreparedBatchQuery,
-  actor: string | undefined,
+  actor: Actor | undefined,
   action: string,
   execute: (timezone: string) => Promise<QueryResult>,
 ): Promise<BatchResultItem> {
@@ -546,7 +547,7 @@ const SAVEPOINT_PREFIX = `${APP_SLUG.replaceAll("-", "_")}_batch_`;
 async function runQueueOnClient(
   conn: ConnectionConfig,
   queue: PreparedBatchQuery[],
-  actor: string | undefined,
+  actor: Actor | undefined,
   signal: AbortSignal,
   emit: EmitBatchResult,
 ): Promise<void> {
@@ -582,7 +583,7 @@ async function runQueuedItem(
   conn: ConnectionConfig,
   item: PreparedBatchQuery,
   savepoint: string | null,
-  actor: string | undefined,
+  actor: Actor | undefined,
   signal: AbortSignal,
 ): Promise<BatchResultItem> {
   const started = Date.now();

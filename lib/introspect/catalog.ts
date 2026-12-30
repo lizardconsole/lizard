@@ -10,6 +10,8 @@ import {
 } from "@/lib/types";
 import { LRUCache } from "lru-cache";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
+import { introspectMongo } from "@/app/api/database/mongo/introspect";
+import { introspectMysql } from "@/app/api/database/mysql/introspect";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { getConnections, listVirtualFksForConnections, onConnectionChange } from "@/lib/metadata/store";
 import { mapWithConcurrency } from "@/lib/concurrency";
@@ -295,11 +297,9 @@ async function listPostgresSchemaNames(conn: ConnectionConfig): Promise<string[]
 
 async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
   if (conn.engine === "mysql") {
-    const { introspectMysql } = await import("@/app/api/database/mysql/introspect");
     return introspectMysql(conn);
   }
   if (conn.engine === "mongo") {
-    const { introspectMongo } = await import("@/app/api/database/mongo/introspect");
     return introspectMongo(conn);
   }
   if (conn.engine === "duckdb") {

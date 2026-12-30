@@ -1,8 +1,18 @@
-import type { Dashboard, DashboardUserState, DashboardVariable, DashboardView, Panel, PanelView, VariableView } from "@/lib/types";
+import type { Dashboard, DashboardUserState, DashboardVariable, DashboardView, LivePanel, Panel, PanelView, VariableView } from "@/lib/types";
+import { sha1 } from "@/lib/hash";
 import { utcToIso } from "@/lib/timezone";
 import { DATETIME_VARIABLE_NAME, referencedVariableNames, variableDependencies } from "@/lib/dashboard-variables";
 
-function panelView(panel: Panel, known: ReadonlySet<string>): PanelView {
+function knownVariables(variables: DashboardVariable[]): Set<string> {
+  return new Set([...variables.map((v) => v.name), DATETIME_VARIABLE_NAME]);
+}
+
+export function toLivePanels(panels: Omit<Panel, "dashboardId">[], variables: DashboardVariable[]): LivePanel[] {
+  const known = knownVariables(variables);
+  return panels.map((panel) => ({ view: panelView(panel, known), connections: panel.connections }));
+}
+
+function panelView(panel: Omit<Panel, "dashboardId">, known: ReadonlySet<string>): PanelView {
   const { query, view, linkTo } = panel.spec;
   return {
     id: panel.id,
@@ -13,6 +23,7 @@ function panelView(panel: Panel, known: ReadonlySet<string>): PanelView {
     h: panel.h,
     spec: { view, linkTo },
     dependsOn: referencedVariableNames(query.sql).filter((name) => known.has(name)),
+    revision: sha1(query.sql, query.dialect, query.target, ...panel.connections),
   };
 }
 
@@ -32,7 +43,7 @@ function variableView(v: DashboardVariable, known: ReadonlySet<string>): Variabl
 type DashboardViewState = DashboardUserState & Pick<DashboardView, "lockedPanelIds">;
 
 export function toDashboardView(dash: Dashboard, state: DashboardViewState): DashboardView {
-  const known = new Set([...dash.variables.map((v) => v.name), DATETIME_VARIABLE_NAME]);
+  const known = knownVariables(dash.variables);
   return {
     id: dash.id,
     name: dash.name,

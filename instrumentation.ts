@@ -27,9 +27,7 @@ export async function register() {
     logger.info({ mode: DUCKDB_TARGET.kind, url: DUCKDB_TARGET_LABEL }, "DuckDB engine");
 
     const { initMetadataDb } = await import("@/lib/metadata/store");
-    const { pruneAudit, logAudit } = await import("@/lib/metadata/audit");
-    const { onShutdown } = await import("@/lib/shutdown");
-    onShutdown(logAudit.flush);
+    const { pruneAudit } = await import("@/lib/metadata/audit");
     await initMetadataDb();
 
     const { env } = await import("@/config");

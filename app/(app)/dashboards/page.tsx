@@ -306,7 +306,7 @@ export default function DashboardsPage() {
                     {d.refreshSeconds ? ` · refreshes every ${d.refreshSeconds}s` : ""}
                   </div>
                   {d.tags.length > 0 && (
-                    <div className="relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
+                    <div className="pointer-events-none *:pointer-events-auto relative z-10 flex items-center gap-1 mt-1.5 flex-wrap">
                       {d.tags.map((t) => (
                         <button
                           key={t}
@@ -326,7 +326,7 @@ export default function DashboardsPage() {
                     </div>
                   )}
                 </div>
-                <div className="relative z-10 flex flex-col items-end justify-between gap-2 self-stretch shrink-0 max-w-[45%]">
+                <div className="pointer-events-none *:pointer-events-auto relative z-10 flex flex-col items-end justify-between gap-2 self-stretch shrink-0 max-w-[45%]">
                   <div className="-mr-2 -mt-1">
                     <DashboardCardMenu
                       dashboard={d}

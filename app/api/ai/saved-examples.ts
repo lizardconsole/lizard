@@ -1,3 +1,4 @@
+import type { Actor } from "@/lib/auth/actor";
 import type { QuerySpec } from "@/lib/types";
 import { getUserById } from "@/lib/auth/store";
 import { filterReadablePanels } from "@/lib/auth/session";
@@ -35,9 +36,9 @@ function exampleBlock({ title, connections, query }: SavedQuery): string {
   return `${title || "untitled"} — connections: ${connections.join(", ")}\n\`\`\`${fence}\n${query.sql.trim()}\n\`\`\``;
 }
 
-export async function savedQueryExamples(actorId: string | undefined, scope: string[], question: string): Promise<string> {
-  if (!actorId) return "";
-  const user = await getUserById(actorId);
+export async function savedQueryExamples(actor: Actor | undefined, scope: string[], question: string): Promise<string> {
+  if (!actor) return "";
+  const user = await getUserById(typeof actor === "string" ? actor : actor.id);
   if (!user) return "";
 
   const [views, dashboards] = await Promise.all([

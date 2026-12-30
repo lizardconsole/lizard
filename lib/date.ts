@@ -32,6 +32,10 @@ import { millisecondsInDay, millisecondsInHour, millisecondsInWeek } from "date-
 
 const DATE_ONLY = "yyyy-MM-dd";
 
+export function now(): string {
+  return new Date().toISOString();
+}
+
 export interface SplitDateOptions {
   seconds?: boolean;
 }

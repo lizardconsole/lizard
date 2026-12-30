@@ -154,7 +154,7 @@ export default function ProfilePage() {
       {usesPassword && (
         <Card className="mb-4">
           <CardContent>
-            <SettingsRow label="Password" description="Change your sign-in password.">
+            <SettingsRow label="Password" description="Change your sign-in password. Keys of your apps keep working until you delete them.">
               <form
                 onSubmit={(e) => {
                   e.preventDefault();

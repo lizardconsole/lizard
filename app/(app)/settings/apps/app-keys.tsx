@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   APP_KEY_EXPIRY_DAYS,
   DEFAULT_APP_KEY_EXPIRY_DAYS,
@@ -13,13 +13,14 @@ import {
 } from "@/lib/types/app";
 import { request } from "@/lib/request";
 import { useConfirm } from "@/hooks/alert";
-import { useCopy } from "@/hooks/copy";
 import { Button } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import { Card } from "@/components/ui/card";
 import { DataSelect } from "@/components/ui/data-select";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ConnectExamples } from "./connect-examples";
+import { CopyField } from "./copy-field";
 import { useApps } from "./hooks";
 
 interface AppKeysProps {
@@ -37,11 +38,6 @@ interface NewKeyDialogProps {
   onClose(): void;
 }
 
-interface CopyFieldProps {
-  label: string;
-  value: string;
-}
-
 function formatDate(value: string): string {
   return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
@@ -51,21 +47,6 @@ function keyStatus(key: AppKeySummary): string {
   const expiry = `${expired ? "Expired" : "Expires"} ${formatDate(key.expiresAt)}`;
   const used = key.lastUsedAt ? `Last used ${formatDate(key.lastUsedAt)}` : "Never used";
   return `${expiry} · ${used}`;
-}
-
-function CopyField({ label, value }: CopyFieldProps) {
-  const [copyState, copy] = useCopy();
-  return (
-    <Field>
-      <FieldLabel>{label}</FieldLabel>
-      <div className="flex items-start gap-2">
-        <code className="min-w-0 flex-1 rounded-md bg-muted px-2.5 py-1.5 text-[12px] break-all">{value}</code>
-        <Button variant="outline" size="icon-sm" aria-label={`Copy ${label}`} onClick={() => copy(value)}>
-          {copyState === copy.state.Copied ? <Check /> : <Copy />}
-        </Button>
-      </div>
-    </Field>
-  );
 }
 
 function NewKeyDialog({ appId, onClose }: NewKeyDialogProps) {
@@ -81,19 +62,21 @@ function NewKeyDialog({ appId, onClose }: NewKeyDialogProps) {
   }
 
   if (secret) {
+    const appKey = btoa(`${appId}:${secret}`);
     return (
       <Dialog
         open
         onOpenChange={(open) => !open && onClose()}
-        size="md"
+        size="lg"
         title="Copy your key"
-        description="The secret is shown only once. Store it somewhere safe."
+        description="This is shown only once. Send the header with every request, and store it somewhere safe."
         footer={<Button onClick={onClose}>Done</Button>}
       >
         <FieldGroup>
+          <CopyField label="Header" value={`Authorization: Basic ${appKey}`} />
           <CopyField label="App ID" value={appId} />
           <CopyField label="Secret" value={secret} />
-          <CopyField label="Try it" value={`curl -u ${appId}:${secret} ${window.location.origin}/api/connections`} />
+          <ConnectExamples appKey={appKey} />
         </FieldGroup>
       </Dialog>
     );
@@ -103,30 +86,39 @@ function NewKeyDialog({ appId, onClose }: NewKeyDialogProps) {
     <Dialog
       open
       onOpenChange={(open) => !open && onClose()}
+      size="lg"
       title="New key"
       footer={
-        <Button onClick={create} disabled={name.trim() === ""}>
+        <Button type="submit" form="app-key-form" onClick={create} disabled={name.trim() === ""}>
           Create key
         </Button>
       }
     >
-      <FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="app-key-name">Name</FieldLabel>
-          <Input id="app-key-name" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="Production server" />
-        </Field>
-        <Field>
-          <FieldLabel>Expires after</FieldLabel>
-          <DataSelect
-            items={[...APP_KEY_EXPIRY_DAYS]}
-            value={days}
-            onChange={(d) => d && setDays(d)}
-            getValue={(d) => String(d)}
-            getLabel={(d) => `${d} days`}
-            className="w-full"
-          />
-        </Field>
-      </FieldGroup>
+      <form id="app-key-form">
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="app-key-name">Name</FieldLabel>
+            <Input
+              id="app-key-name"
+              value={name}
+              maxLength={100}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Production server"
+            />
+          </Field>
+          <Field>
+            <FieldLabel>Expires after</FieldLabel>
+            <DataSelect
+              items={[...APP_KEY_EXPIRY_DAYS]}
+              value={days}
+              onChange={(d) => d && setDays(d)}
+              getValue={(d) => String(d)}
+              getLabel={(d) => `${d} days`}
+              className="w-full"
+            />
+          </Field>
+        </FieldGroup>
+      </form>
     </Dialog>
   );
 }

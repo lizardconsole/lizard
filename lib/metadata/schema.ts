@@ -1,6 +1,7 @@
 import type { Generated } from "kysely";
 import type { Access, TeamRole } from "@/lib/auth/store";
 import type { DBEngine, StorageProvider } from "@/lib/types";
+import type { AppRole } from "@/lib/types/app";
 
 export interface TeamsTable {
   id: string;
@@ -28,11 +29,13 @@ export interface UsersTable {
   password_hash: string;
   disabled: Generated<number>;
   created_at: Generated<string>;
+  last_sign_in_at: string | null;
 }
 
 export interface AuditLogTable {
   id: Generated<number>;
   actor: Generated<string>;
+  app_id: string | null;
   action: string;
   sql: string | null;
   connections: string | null;
@@ -169,7 +172,7 @@ export interface AppsTable {
   id: string;
   name: string;
   user_id: string;
-  role: Generated<TeamRole>;
+  role: Generated<AppRole>;
   created_at: Generated<string>;
 }
 

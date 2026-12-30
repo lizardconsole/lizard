@@ -6,7 +6,7 @@ import { Activity, ArrowDown, ArrowUp, CircleCheck, OctagonAlert, TriangleAlert,
 import type { ChartThresholds, ChartView, QueryResult } from "@/lib/types";
 import { cn, toNumber } from "@/lib/utils";
 import { useTheme } from "@/components/theme";
-import { CHART_THEMES } from "@/components/charts/chart-renderer";
+import { CHART_THEMES } from "@/components/charts/chart-themes";
 
 const ReactECharts = dynamic(() => import("./echarts"), { ssr: false });
 

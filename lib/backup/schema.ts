@@ -5,6 +5,7 @@ export const MANIFEST_TABLE = "$manifest";
 
 const EXCLUDED_TABLES = new Set([
   "sessions",
+  "app_keys",
   "kysely_migration",
   "kysely_migration_lock",
   "schema_migrations",

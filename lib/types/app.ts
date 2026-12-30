@@ -1,4 +1,6 @@
-import type { TeamRole } from "@/lib/auth/store";
+export const APP_ROLES = ["reader", "editor"] as const;
+
+export type AppRole = (typeof APP_ROLES)[number];
 
 export const APP_KEY_EXPIRY_DAYS = [7, 30, 90, 180, 365] as const;
 
@@ -16,7 +18,7 @@ export interface AppOwner {
 export interface AppSummary {
   id: string;
   name: string;
-  role: TeamRole;
+  role: AppRole;
   owner: AppOwner;
   connectionCount: number;
   keyCount: number;
@@ -35,7 +37,8 @@ export interface AppKeySummary {
 export interface AppDetail {
   id: string;
   name: string;
-  role: TeamRole;
+  role: AppRole;
+  effectiveRole: AppRole;
   owner: AppOwner;
   connections: string[];
   createdAt: string;

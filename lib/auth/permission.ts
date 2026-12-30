@@ -1,12 +1,14 @@
 import "server-only";
 import type { Access, TeamRole, User } from "@/lib/auth/store";
-import { listTeamRolesForUser } from "@/lib/auth/store";
+import type { AppRole } from "@/lib/types/app";
+import { listTeamRolesForUser, readableConnectionIds } from "@/lib/auth/store";
+import { variableConnections } from "@/lib/dashboard-variables";
 import { AuthError, currentUser, type AuthType } from "@/lib/auth/session";
 import { getConnection } from "@/lib/metadata/store";
 import type { ExpressionBuilder, ExpressionWrapper, SqlBool } from "kysely";
 import { db } from "@/lib/metadata";
 import type { Database as MetadataSchema } from "@/lib/metadata/schema";
-import type { Dashboard, DashboardPermission } from "@/lib/types";
+import type { Dashboard, DashboardPermission, DashboardVariable } from "@/lib/types";
 
 const ROLE_RANK: Record<TeamRole, number> = { reader: 0, editor: 1, manager: 2 };
 
@@ -23,7 +25,13 @@ const FULL_DASHBOARD_PERMISSIONS: DashboardPermission[] = ["edit", "manage"];
 export type DashboardPermissionChecker = (dashboard: Pick<Dashboard, "ownerId" | "teams">) => DashboardPermission[];
 
 function appAllows(user: User, required: TeamRole): boolean {
-  return !user.app || hasTeamRole(user.app.role, required);
+  if (!user.app) return true;
+  return required !== "manager" && hasTeamRole(user.app.role, required);
+}
+
+async function holdsTeamRole(user: User, role: TeamRole): Promise<boolean> {
+  if (user.isAdmin || user.app?.ownerIsAdmin) return true;
+  return (await listTeamRolesForUser(user.id)).some((t) => hasTeamRole(t.role, role));
 }
 
 export async function permission(type?: AuthType): Promise<User> {
@@ -75,11 +83,14 @@ export namespace permission {
   export async function anyTeam(role: TeamRole): Promise<User> {
     const user = await permission(role === "manager" ? "session" : undefined);
     if (!appAllows(user, role)) throw new AuthError(`This app needs the ${role} role`, 403);
-    if (user.isAdmin || user.app?.ownerIsAdmin) return user;
-    if (!(await listTeamRolesForUser(user.id)).some((t) => hasTeamRole(t.role, role))) {
-      throw new AuthError(`Requires ${role} access in a team`, 403);
-    }
+    if (!(await holdsTeamRole(user, role))) throw new AuthError(`Requires ${role} access in a team`, 403);
     return user;
+  }
+
+  export async function app(role: AppRole): Promise<User> {
+    const user = await permission("session");
+    if (role === "reader" || (await holdsTeamRole(user, role))) return user;
+    throw new AuthError(`You need the ${role} role on a team to give it to an app`, 403);
   }
 
   export function granted(
@@ -181,6 +192,20 @@ export namespace permission {
         if (ownerId === user.id || teams.some((id) => managed.has(id))) return full;
         return teams.some((id) => editable.has(id)) ? edit : [];
       };
+    }
+
+    export async function variables(user: User, access: Access, items: DashboardVariable[]): Promise<void> {
+      if (access === "read" && !user.app) return;
+      const names = [...new Set(items.flatMap(variableConnections))];
+      if (names.length === 0) return;
+      const readable = await readableConnectionIds(user);
+      if (readable === "all") return;
+      for (const name of names) {
+        const conn = await getConnection(name);
+        if (!conn || !readable.has(conn.id)) {
+          throw new AuthError("This dashboard has variables on connections you can't read", 403);
+        }
+      }
     }
   }
 

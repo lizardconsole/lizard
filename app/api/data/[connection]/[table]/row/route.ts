@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { handler, createSearchParams, createBody, createParams } from "@/lib/handler";
-import { getRow, updateRow, deleteRow, type UpdateRowOptions } from "@/app/api/data/crud";
+import { getRow, updateRow, deleteRow } from "@/app/api/data/crud";
+import type { UpdateRowOptions } from "@/app/api/data/types";
 import { permission } from "@/lib/auth/permission";
 
 const querySchema = createSearchParams({ schema: z.string().nullable().default(null) });

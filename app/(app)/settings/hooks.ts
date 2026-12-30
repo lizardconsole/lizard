@@ -8,12 +8,14 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tansta
 import { toast } from "sonner";
 import { config } from "@/config/client";
 import { useConfirm } from "@/hooks/alert";
+import { useRedirect } from "@/hooks/redirect";
 import { useSignal } from "@/hooks/signal";
 import { isAbortError } from "@/lib/errors";
 import { request } from "@/lib/request";
 import { CONNECTION_TAGS_QUERY_KEY } from "@/lib/query-keys";
 import { UNSUPPORTED_FILE_MESSAGE, connectionFileExtension, type UploadedConnectionFile } from "@/lib/connection-files";
 import type { ConnectionRow } from "./connection-form-state";
+import type { UserRow } from "./users-tab";
 
 const UPLOAD_URL = "/api/settings/connections/files";
 const CONNECTION_QUERY_KEY = ["connections", "byId"] as const;
@@ -183,12 +185,46 @@ function deletionSummary(owned: OwnedResourceCounts): string {
   return `This can't be undone.${lost}${handedOver} Their shared saved filters go to a manager of their team, or to admins if there's none, and admins manage their shared saved views.`;
 }
 
-export function useDeleteUser(user: DeletableUser): () => Promise<void> {
+export interface UserDetail extends UserRow {
+  isAdmin: boolean;
+  lastSignInAt: string | null;
+  owned?: OwnedResourceCounts;
+}
+
+export function useUserDetail(id: string, options?: EnabledOptions) {
+  return useQuery<UserDetail>({
+    queryKey: ["users", "detail", id],
+    queryFn: async ({ signal }) => {
+      const user = await request<Partial<UserDetail>>(`/api/users/${id}`, { signal });
+      if (!user.teams) throw new Error("You can only open people in teams you manage");
+      return user as UserDetail;
+    },
+    enabled: options?.enabled ?? true,
+  });
+}
+
+export function useToggleUser(user: Pick<UserRow, "id" | "disabled">) {
   const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => request.patch(`/api/users/${user.id}`, { disabled: !user.disabled }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+  });
+}
+
+export interface DeleteUserOptions {
+  redirectTo?: string;
+}
+
+export function useDeleteUser(user: DeletableUser, { redirectTo }: DeleteUserOptions = {}): () => Promise<void> {
+  const qc = useQueryClient();
+  const redirect = useRedirect();
   const confirmDelete = useConfirm({ confirmLabel: "Delete user", destructive: true });
   const del = useMutation({
     mutationFn: () => request.del(`/api/users/${user.id}`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["users"] }),
+    onSuccess: async () => {
+      if (redirectTo) await redirect(redirectTo);
+      await qc.invalidateQueries({ queryKey: ["users"] });
+    },
     onError: (e) => toast(e instanceof Error ? e.message : "Couldn't delete the user"),
   });
 

@@ -257,10 +257,11 @@ async function replaceAll(
   const touched = new Set<string>();
   await transaction(async () => {
     if (DIALECT === "postgres") {
-      await statement(`LOCK TABLE ${[...tables, "sessions"].map((table) => ident(table, "postgres")).join(", ")} IN EXCLUSIVE MODE`).run();
+      await statement(`LOCK TABLE ${[...tables, "sessions", "app_keys"].map((table) => ident(table, "postgres")).join(", ")} IN EXCLUSIVE MODE`).run();
     }
     for (const id of await connectionIds()) touched.add(id);
     await statement("DELETE FROM sessions").run();
+    await statement("DELETE FROM app_keys").run();
     for (const table of [...tables].reverse()) await statement(`DELETE FROM ${ident(table, "postgres")}`).run();
     await loadRows(file, known, signal);
     await verifyLoaded(tables, expected);

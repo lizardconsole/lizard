@@ -6,6 +6,7 @@ import { importDashboard } from "@/lib/metadata/dashboard";
 import { panelSchema } from "@/lib/schemas/block-spec";
 import { rowExportSchema } from "@/lib/dashboard-export";
 import { dashboardVariablesSchema, datetimeRangeSchema } from "@/lib/schemas/dashboard";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { resolveDashboardAudience } from "@/lib/auth/session";
 import { variableConnections } from "@/lib/dashboard-variables";
@@ -44,6 +45,6 @@ export const POST = handler(getBody, async function POST(_req, body) {
     rows: body.rows,
     panels: body.panels,
   });
-  logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
+  logAudit({ actor: actorOf(user), action: "dashboard_created", sql: dashboard.name });
   return ok(dashboard, { status: 201 });
 });

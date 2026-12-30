@@ -1,6 +1,5 @@
 import "server-only";
 import { PREFS_BATCH_SIZE, PREFS_FLUSH_INTERVAL } from "@/config";
-import { createGlobal } from "@/lib/global";
 import type { TableScope } from "@/lib/types";
 import { lockKeys, placeholders } from "./db";
 import { statement } from "./statement";
@@ -41,9 +40,7 @@ export interface TableViewScope {
   schema: string | null;
 }
 
-export const prefsWrites = createGlobal("metadata.prefs.batch", () =>
-  createBatchedTransaction({ name: "metadata-prefs", intervalMs: PREFS_FLUSH_INTERVAL, maxSize: PREFS_BATCH_SIZE }),
-);
+export const prefsWrites = createBatchedTransaction("metadata-prefs", { interval: PREFS_FLUSH_INTERVAL, maxSize: PREFS_BATCH_SIZE });
 
 export function flushPrefs(): Promise<void> {
   return prefsWrites.commit();
@@ -84,7 +81,7 @@ export async function setUserPrefs(userId: string, entries: UserPrefEntry[]): Pr
   if (byKey.size === 0) return;
   const rows = [...byKey].map(() => "(?, ?, ?)").join(", ");
   const params = [...byKey].flatMap(([key, value]) => [userId, key, JSON.stringify(value)]);
-  await prefsWrites(async () => {
+  await prefsWrites.run(async () => {
     await statement(
       `INSERT INTO user_prefs (user_id, key, value)
          VALUES ${rows}
@@ -113,7 +110,7 @@ export async function setUserConnPrefs(userId: string, connectionId: string, ent
   if (byKey.size === 0) return;
   const rows = [...byKey].map(() => "(?, ?, ?, ?)").join(", ");
   const params = [...byKey].flatMap(([key, value]) => [userId, connectionId, key, JSON.stringify(value)]);
-  await prefsWrites(async () => {
+  await prefsWrites.run(async () => {
     await statement(
       `INSERT INTO user_conn_prefs (user_id, connection_id, key, value)
          VALUES ${rows}
@@ -140,7 +137,7 @@ export async function setUserTablePrefs(userId: string, scope: TableScope, entri
   if (entries.length === 0) return;
   const { connectionId, schema, table } = scope;
   const lock = `user_table_prefs:${JSON.stringify([userId, connectionId, schema ?? "", table])}`;
-  await prefsWrites(async () => {
+  await prefsWrites.run(async () => {
     await lockKeys(lock);
     const current = await getUserTablePrefs(userId, scope);
     for (const { key, value } of entries) current[key] = value;
@@ -194,7 +191,7 @@ export async function setUserColumnPrefs(
   if (byColumn.size === 0) return;
   const rows = [...byColumn].map(() => "(?, ?, ?, ?, ?, ?)").join(", ");
   const params = [...byColumn].flatMap(([column, hidden]) => [userId, connectionId, schema ?? "", table, column, hidden ? 1 : 0]);
-  await prefsWrites(async () => {
+  await prefsWrites.run(async () => {
     await statement(
       `INSERT INTO user_column_prefs (user_id, connection_id, schema_name, table_name, column_name, hidden)
          VALUES ${rows}

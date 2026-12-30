@@ -114,7 +114,9 @@ const MemberRow = memo(function MemberRow({ member, fullAccess, onEdit }: Member
       <UserAvatar user={member} />
       <div className="min-w-0 flex-1">
         <p className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium">
-          <span className="truncate">{display}</span>
+          <Link href={`/settings/users/${member.id}`} className="truncate hover:underline">
+            {display}
+          </Link>
           {member.sso && config.auth.mode === "hybrid" && <SSOBadge />}
         </p>
         {member.name && <p className="truncate text-[12px] text-muted-foreground">{member.email}</p>}

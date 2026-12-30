@@ -8,6 +8,7 @@ import {
 } from "@/config";
 import type { AiDashboardPanelEvent } from "@/lib/types";
 import { dashboardVariableSchema } from "@/lib/schemas/dashboard";
+import { actorOf, type Actor } from "@/lib/auth/actor";
 import { fail } from "@/lib/api";
 import { sse } from "@/lib/sse";
 import { panelBriefSchema } from "../plan-schema";
@@ -41,7 +42,7 @@ const bodySchema = z
 
 export const maxDuration = 300;
 
-async function* runPanel(body: z.infer<typeof bodySchema>, actor: string, signal: AbortSignal): AsyncGenerator<AiDashboardPanelEvent> {
+async function* runPanel(body: z.infer<typeof bodySchema>, actor: Actor, signal: AbortSignal): AsyncGenerator<AiDashboardPanelEvent> {
   const panel = yield* generateDashboardPanel({
     prompt: body.prompt,
     brief: body.brief,
@@ -61,7 +62,7 @@ async function* runPanel(body: z.infer<typeof bodySchema>, actor: string, signal
 export async function POST(req: Request) {
   try {
     const { user, body } = await validateRequest(req, bodySchema);
-    return sse(guardStream(runPanel(body, user.id, req.signal)));
+    return sse(guardStream(runPanel(body, actorOf(user), req.signal)));
   } catch (e) {
     return fail(e);
   }

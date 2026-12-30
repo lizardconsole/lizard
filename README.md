@@ -185,6 +185,7 @@ Values are used exactly as written: only a setting that isn't there at all gets 
 | `LIZARD_COOKIE_SECURE`              | `true` marks the session cookie Secure (HTTPS only) — set it in production                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `LIZARD_SSO_SESSION_TTL_DAYS`       | how long an SSO sign-in stays valid, in days (default `1`)                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `LIZARD_PASSWORD_SESSION_TTL_DAYS`  | how long a password sign-in stays valid, in days (default `30`, for example `365` for a year)                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `LIZARD_APP_REQUESTS_PER_MINUTE`    | how many API requests each app can send per minute (default `300`) |
 | `LIZARD_ADMIN_PASSWORD`             | optional; at startup creates (or resets) the password admin `LIZARD_ADMIN_EMAIL` (lowercase, default `admin@lizard.local`) with this password — for bootstrapping or recovering `password` / `hybrid` installs                                                                                                                                                                                                                                                                                                                           |
 | `LIZARD_LOG_LEVEL`                  | `fatal`\|`error`\|`warn`\|`info`\|`debug`\|`trace`\|`silent` (default `info`)                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `LIZARD_LOG_QUERIES`                | log every SQL statement Lizard runs (needs `LIZARD_LOG_LEVEL=debug`+)                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
@@ -194,7 +195,7 @@ Values are used exactly as written: only a setting that isn't there at all gets 
 | `LIZARD_LOG_PRETTY`                 | human-readable log output instead of JSON lines (default on outside prod)                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `LIZARD_AUDIT_READ_RETENTION_DAYS`  | days to keep successful query entries in the audit log (default `30`, `0` = keep until the row cap evicts them)                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `LIZARD_AUDIT_WRITE_RETENTION_DAYS` | days to keep writes and anything that errored (default `365`, `0` = never prune by age)                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `LIZARD_AUDIT_MAX_ROWS`             | hard ceiling on audit rows, applied on top of the windows above (default `1000000`, `0` = no cap)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `LIZARD_AUDIT_MAX_ROWS`             | audit rows to keep before the oldest successful reads are removed (default `1000000`, `0` = no cap)                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `LIZARD_AUDIT_PRUNE_EVERY_N_WRITES` | how often pruning runs, in audit writes (default `500`, `0` = disable pruning)                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ### Tuning
@@ -277,7 +278,7 @@ The defaults suit most installs. Every one of these can be changed the same way.
 | `LIZARD_HISTORY_FLUSH_INTERVAL` | `1000`  | longest a history entry waits before being written                 |
 | `LIZARD_PREFS_BATCH_SIZE`       | `500`   | user preference changes written per batch                          |
 | `LIZARD_PREFS_FLUSH_INTERVAL`   | `1000`  | longest a preference change waits before being written             |
-| `LIZARD_AUDIT_BATCH_SIZE`       | `50`    | audit entries written per batch (`1` writes each one immediately)  |
+| `LIZARD_AUDIT_BATCH_SIZE`       | `50`    | waiting audit entries that trigger a write (`1` = don't wait)      |
 | `LIZARD_AUDIT_FLUSH_INTERVAL`   | `1000`  | longest an audit entry waits before being written                  |
 | `LIZARD_AUDIT_VACUUM_THRESHOLD` | `0.2`   | share of the audit table a prune must free before it runs `VACUUM` |
 
@@ -389,23 +390,50 @@ When a sign-in fails, the user sees a short message and the server logs `SSO cal
 
 ### Apps and API keys
 
-An app lets a script or another tool call Lizard's API without a person signing in. Anyone can create one under **Settings → Apps**: name it, pick its role and connections, then add a key. The secret is shown only once. Send the app ID and secret as HTTP Basic auth:
+An app lets a script or another tool call Lizard's API without a person signing in. Anyone can create one under **Settings → Apps**: name it, pick its role and connections, then add a key. Lizard shows the ready-made header once; send it with every request:
 
 ```
-curl -u <app-id>:<secret> https://lizard.example.com/api/connections
+curl -H "Authorization: Basic <key>" https://lizard.example.com/api/connections
 ```
 
-| Role    | The app can                                                    |
-| ------- | -------------------------------------------------------------- |
-| Reader  | Browse tables, run read-only queries and view dashboards       |
-| Editor  | Everything a reader can, plus create and edit dashboards       |
-| Manager | Everything an editor can, plus share and delete dashboards     |
+`<key>` is the base64 of `<app-id>:<secret>`, so `curl -u <app-id>:<secret>` works too.
 
-- An app never does more than its owner can, and only reaches the connections picked for it. If the owner loses access to one, so does the app; if the owner is disabled, the app stops working.
-- Whatever its role, an app can't change table rows or manage users, teams, connections or other apps.
-- Keys expire after 7 to 365 days (90 by default) and stop working as soon as you delete them.
-- The audit log records an app's queries under its owner.
+| Role   | The app can                                              |
+| ------ | -------------------------------------------------------- |
+| Reader | Browse tables, run read-only queries and view dashboards |
+| Editor | Everything a reader can, plus create and edit dashboards |
+
+- An app never does more than its owner can, and only reaches the connections picked for it. You can only give it a role you hold on a team. If the owner loses a role or a connection, so does the app; if the owner is disabled, the app stops working.
+- When single sign-on manages the owner's teams, the app also stops working once the owner hasn't signed in for 30 days. It works again after their next sign-in.
+- Whatever its role, an app can't share or delete dashboards, change table rows, or manage users, teams, connections or other apps. Dashboards it creates are private to its owner.
+- Keys expire after 7 to 365 days (90 by default) and stop working as soon as you delete them. Changing your password doesn't affect them.
+- Backups don't include keys, and restoring one deletes the existing keys, so create new ones afterwards.
+- An app that sends more than `LIZARD_APP_REQUESTS_PER_MINUTE` requests in a minute gets a `429` response.
+- The audit log records an app's queries under its owner, with the app's name.
 - Admins can see everyone's apps and delete them or their keys, but only the owner can change an app or create keys.
+
+### MCP
+
+AI tools that support MCP can work with dashboards at `/api/mcp`, signed in with an app's key:
+
+```json
+{
+  "mcpServers": {
+    "lizard": {
+      "type": "http",
+      "url": "https://lizard.example.com/api/mcp",
+      "headers": { "Authorization": "Basic <key>" }
+    }
+  }
+}
+```
+
+It has one tool, `dashboard`, which can find and read dashboards, list the app's connections and try a query. With the editor role it can also create dashboards, change them, and add or update panels. It can't delete anything.
+
+- Every panel's query is tested before saving. Panels that work are saved, and the AI gets an error for the others.
+- The AI sees up to 5 rows of each result.
+- Keep the dashboard open to watch panels appear as they're added.
+- Every change is kept in the dashboard's history, so you can go back.
 
 ### Metadata database
 
@@ -494,18 +522,18 @@ SELECT database_name, type, readonly FROM duckdb_databases() ORDER BY 1;
 
 ### Audit log retention
 
-Every query and every write goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same metadata database as the rest of Lizard's state.
+Every query, every write and every page of rows opened in a table (`browse`: the filter with its values, sort, limit and offset, without the column list) goes into the audit log, so it grows with **usage, not data size** — a dashboard with auto-refresh on keeps writing entries with nobody watching (ten panels at 30s is roughly 28,800 rows/day, ~18MB, from one browser tab). Left unbounded that's hundreds of MB a month in the same metadata database as the rest of Lizard's state.
 
 Retention is therefore tiered, because the log holds two different things:
 
-- **Reads** (`query`, `query_cached`, `federated_query`) are machine-driven telemetry — high volume, useful briefly. Default: **30 days**.
+- **Reads** (`browse`, `query`, `query_cached`, `federated_query`, `mongo_query`) are machine-driven telemetry — high volume, useful briefly. Default: **30 days**.
 - **Writes** (`create`, `update`, `delete`, `import`) plus **anything that errored** are the audit trail proper — who changed what. Human-driven, so a year of them costs on the order of 100MB. Default: **365 days**.
 
-A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window; whichever limit is stricter wins. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
+A row cap (`LIZARD_AUDIT_MAX_ROWS`) applies on top, since age alone doesn't bound disk if traffic spikes inside the window. Over the cap, the oldest successful **reads** go first and writes and errors are never removed, so a busy app or dashboard can't push out the record of who changed what. Pruning runs opportunistically as entries are written and once at startup — there's no scheduler to configure, and no separate maintenance command to remember.
 
 The audit tab shows the total number of matching entries and, with the `export` feature on, downloads everything that matches the current filters as CSV. Times are shown, filtered and exported in your timezone.
 
-Audit rows are **buffered and written in batches** — one multi-row `INSERT` per batch instead of a write inside every query request, which keeps metadata writes off the hot query path on either backend. Reads of the log flush first — including any batch already being written — so the audit tab never misses an action that just happened. The trade-off is that entries still in the buffer are lost when the process stops before its next flush; that window is bounded by `LIZARD_AUDIT_FLUSH_INTERVAL`, and `LIZARD_AUDIT_BATCH_SIZE=1` disables buffering entirely.
+Audit rows are **buffered and written in batches** — one multi-row `INSERT` per batch instead of a write inside every query request, which keeps metadata writes off the hot query path on either backend. Reads of the log flush first — including any batch already being written — so the audit tab never misses an action that just happened. One batch is written at a time; entries that arrive meanwhile go out together in the next one. A normal shutdown writes the buffer out first. A crash or `kill -9` loses what is still in it, which `LIZARD_AUDIT_FLUSH_INTERVAL` keeps to about a second; `LIZARD_AUDIT_BATCH_SIZE=1` writes without waiting.
 
 Every entry records **who** performed the action as the acting user's id, which the audit view joins back to their email for display. Filtering by a person is therefore an exact, indexed match rather than a text search, and stays correct if their email ever changes. An entry whose user has since been deleted falls back to showing the raw id — an audit trail should still say _something_ about who acted.
 

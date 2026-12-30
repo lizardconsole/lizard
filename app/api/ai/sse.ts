@@ -1,14 +1,11 @@
+import type { User } from "@/lib/auth/store";
 import { z } from "zod";
 import { permission } from "@/lib/auth/permission";
 import { logAiError } from "@/lib/logger";
 import { errorMessage } from "@/lib/errors";
 
-interface ValidatedUser {
-  id: string;
-}
-
 interface ValidatedRequest<T> {
-  user: ValidatedUser;
+  user: User;
   body: T;
 }
 

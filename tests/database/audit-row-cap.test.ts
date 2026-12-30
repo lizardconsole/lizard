@@ -16,14 +16,20 @@ describe("audit row cap", () => {
     await store.statement("DELETE FROM audit_log").run();
   });
 
-  it("evicts the oldest entries beyond the cap, regardless of age or action", async () => {
+  it("evicts the oldest successful reads beyond the cap and keeps older writes and errors", async () => {
+    for (let i = 0; i < 2; i++) audit.logAudit({ action: "update", sql: `UPDATE ${i}` });
+    audit.logAudit({ action: "query", sql: "SELECT broken", error: "syntax error" });
     for (let i = 0; i < 20; i++) audit.logAudit({ action: "query", sql: `SELECT ${i}` });
-    for (let i = 0; i < 3; i++) audit.logAudit({ action: "update", sql: `UPDATE ${i}` });
 
     expect(await audit.pruneAudit()).toBe(18);
     const kept = await audit.listAudit(50);
-    expect(kept).toHaveLength(5);
-    expect(kept.map((r) => r.sql)).toEqual(["UPDATE 2", "UPDATE 1", "UPDATE 0", "SELECT 19", "SELECT 18"]);
+    expect(kept.map((r) => r.sql)).toEqual(["SELECT 19", "SELECT 18", "SELECT broken", "UPDATE 1", "UPDATE 0"]);
+  });
+
+  it("never evicts writes, even when they alone exceed the cap", async () => {
+    for (let i = 0; i < 8; i++) audit.logAudit({ action: "update" });
+    expect(await audit.pruneAudit()).toBe(0);
+    expect(await audit.listAudit(50)).toHaveLength(8);
   });
 
   it("leaves a log already under the cap alone", async () => {

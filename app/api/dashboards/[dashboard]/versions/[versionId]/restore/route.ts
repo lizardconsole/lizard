@@ -2,8 +2,10 @@ import { z } from "zod";
 import { abort, createParams, handler } from "@/lib/handler";
 import { logAudit } from "@/lib/metadata/audit";
 import { getDashboard, getDashboardVersion, restoreDashboardVersion } from "@/lib/metadata/dashboard";
-import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
+import { assertCanReadPanels } from "@/lib/auth/session";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
+import { dashboardBus } from "@/lib/dashboard-bus";
 
 const getRouteParams = createParams({ dashboard: z.string(), versionId: z.coerce.number().int() });
 
@@ -17,9 +19,10 @@ export const POST = handler(getRouteParams, async function POST(_req, { dashboar
     abort.badRequest("This version was saved by an older Lizard and can't be restored");
   }
   await assertCanReadPanels(user, [...d.panels, ...version.snapshot.panels]);
-  await assertCanReadVariableConnections(user, version.snapshot.variables);
+  await permission.dashboard.variables(user, "write", version.snapshot.variables);
   const restored = await restoreDashboardVersion(dashboard, versionId, user.id);
   if (!restored) abort.notFound("Version not found");
-  logAudit({ actor: user.id, action: "dashboard_edited", sql: `${version.snapshot.name} (restored version ${versionId})` });
+  dashboardBus.publish(dashboard, { type: "dashboard" });
+  logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: `${version.snapshot.name} (restored version ${versionId})` });
   return { restored: true };
 });

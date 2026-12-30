@@ -1,3 +1,5 @@
+import type { PanelView } from "./dashboard";
+
 export type LiveRowAction = "create" | "update" | "delete" | "bulk";
 
 export interface LiveRowEvent {
@@ -15,4 +17,28 @@ export interface LiveCommentEvent {
   commentId: string;
 }
 
-export type LiveEvent = LiveRowEvent | LiveCommentEvent;
+export interface LiveDashboardEvent {
+  type: "dashboard";
+}
+
+export interface LivePanel {
+  view: PanelView;
+  connections: string[];
+}
+
+export interface LivePanelEvent {
+  type: "panel";
+  panels: LivePanel[];
+}
+
+export type DashboardEvent = LiveDashboardEvent | LivePanelEvent;
+
+export type TableEvent = LiveRowEvent | LiveCommentEvent;
+
+export interface LivePanelMessage {
+  type: "panel";
+  panels: PanelView[];
+  lockedPanelIds: string[];
+}
+
+export type DashboardLiveMessage = LiveDashboardEvent | LivePanelMessage;

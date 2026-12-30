@@ -3,7 +3,7 @@ import { ok } from "@/lib/api";
 import { createBody, createSearchParams, handler } from "@/lib/handler";
 import { listRecordComments, addRecordComment } from "@/lib/metadata/store";
 import { canonicalPkKey } from "@/lib/data/pk-key";
-import { publish, commentTopic } from "@/lib/live-broadcast";
+import { tableBus } from "@/lib/table-bus";
 import { permission } from "@/lib/auth/permission";
 
 const getQuery = createSearchParams({
@@ -31,19 +31,13 @@ const getBody = createBody(
 
 export const POST = handler(getBody, async function POST(_req, b) {
   const user = await permission.connection(b.connectionId, "read");
+  const record = { connectionId: b.connectionId, schema: b.schema, table: b.table, pkKey: canonicalPkKey(b.pk) };
   const created = await addRecordComment({
     authorId: user.id,
     authorName: user.name ?? user.email,
-    connectionId: b.connectionId,
-    schema: b.schema,
-    table: b.table,
-    pkKey: canonicalPkKey(b.pk),
+    ...record,
     body: b.body,
   });
-  publish(commentTopic(b.connectionId, b.schema, b.table, canonicalPkKey(b.pk)), {
-    type: "comment",
-    action: "create",
-    commentId: created.id,
-  });
+  tableBus.publishComment(record, { type: "comment", action: "create", commentId: created.id });
   return ok(created, { status: 201 });
 });

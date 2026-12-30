@@ -4,10 +4,10 @@ import { useQuery, type QueryClient } from "@tanstack/react-query";
 import type { AppDetail, AppSummary } from "@/lib/types/app";
 import { request } from "@/lib/request";
 
-export function useApps() {
+export function useApps(owner?: string) {
   return useQuery<AppSummary[]>({
-    queryKey: ["apps"],
-    queryFn: ({ signal }) => request<AppSummary[]>("/api/apps", { signal }),
+    queryKey: ["apps", "list", owner],
+    queryFn: ({ signal }) => request<AppSummary[]>("/api/apps", { params: { owner }, signal }),
   });
 }
 

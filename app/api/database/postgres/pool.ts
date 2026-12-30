@@ -1,3 +1,4 @@
+import * as mysql from "mysql2/promise";
 import { Pool, types, type PoolClient } from "pg";
 import type { ConnectionConfig, DBEngine, AbortOptions } from "@/lib/types";
 import { onConnectionChange, getConnection } from "@/lib/metadata/store";
@@ -24,6 +25,7 @@ import {
   bindAbort,
 } from "../pool/pools-helper";
 import { PoolRegistry } from "../pool/registry";
+import { discoverMongoDatabases, probeMongo } from "../mongo/client";
 import { cancelPostgresBackend } from "./cancel";
 import { errorMessage, AbortError } from "@/lib/errors";
 import { forMySQL, forPostgres } from "@/lib/federation/dsn";
@@ -246,7 +248,6 @@ export async function probeCredentials(cfg: ProbeConfig, signal?: AbortSignal): 
   if (signal?.aborted) throw signal.reason ?? new AbortError();
   if (cfg.engine === "mysql") return probeMysql(cfg, signal);
   if (cfg.engine === "mongo") {
-    const { probeMongo } = await import("@/app/api/database/mongo/client");
     return probeMongo(cfg, signal);
   }
   return probePostgres(cfg, signal);
@@ -297,8 +298,7 @@ async function probePostgres(cfg: ProbeConfig, signal?: AbortSignal): Promise<st
 
 async function probeMysql(cfg: ProbeConfig, signal?: AbortSignal): Promise<string | null> {
   if (signal?.aborted) throw signal.reason ?? new AbortError();
-  const mysql = await import("mysql2/promise");
-  let conn: Awaited<ReturnType<typeof mysql.createConnection>> | null = null;
+  let conn: mysql.Connection | null = null;
 
   return new Promise<string | null>((resolve, reject) => {
     let settled = false;
@@ -395,7 +395,6 @@ export interface DiscoverDatabasesConfig {
 
 export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<string[]> {
   if (cfg.engine === "mysql") {
-    const mysql = await import("mysql2/promise");
     let conn: any = null;
     try {
       conn = await mysql.createConnection({
@@ -419,7 +418,6 @@ export async function discoverDatabases(cfg: DiscoverDatabasesConfig): Promise<s
   }
 
   if (cfg.engine === "mongo") {
-    const { discoverMongoDatabases } = await import("@/app/api/database/mongo/client");
     return discoverMongoDatabases({
       host: cfg.host,
       port: cfg.port,

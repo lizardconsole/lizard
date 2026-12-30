@@ -3,11 +3,11 @@ import { z } from "zod";
 import { getApp } from "@/lib/auth/apps";
 import { permission } from "@/lib/auth/permission";
 import { abort } from "@/lib/handler";
-import { APP_MAX_CONNECTIONS, type AppDetail } from "@/lib/types/app";
+import { APP_MAX_CONNECTIONS, APP_ROLES, type AppDetail } from "@/lib/types/app";
 
 export const appSchema = z.object({
   name: z.string().trim().min(1).max(100),
-  role: z.enum(["reader", "editor", "manager"]),
+  role: z.enum(APP_ROLES),
   connections: z.array(z.string().min(1)).min(1).max(APP_MAX_CONNECTIONS),
 });
 

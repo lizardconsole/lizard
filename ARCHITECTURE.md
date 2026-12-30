@@ -68,7 +68,7 @@ Every domain calls engines through `Dialect` / `Driver` (`app/api/database/drive
   - Browse and search use the native driver.
   - Every SQL path (AI, SQL mode, relationship checks, computed columns) goes through DuckDB's `mongo` extension.
 - **Documents view** (all engines; the choice is stored in `user_table_prefs`):
-  - Requested with `shape=documents` (`RowShape`, `app/api/data/crud.ts`). It keeps `hiddenInGrid` columns and drops `hidden` ones.
+  - Requested with `shape=documents` (`RowShape`, `app/api/data/types.ts`). It keeps `hiddenInGrid` columns and drops `hidden` ones.
   - MongoDB returns canonical Extended JSON (`promoteValues: false`), so numeric types and Long precision survive.
   - SQL engines parse only `json`-widget columns.
   - Rendered by `components/browse/document-tree.tsx`; EJSON decoding and redaction live in `bson-value.ts`.
@@ -219,8 +219,16 @@ The provider comes from `LIZARD_LLM_URL` (`app/api/ai/provider.ts`).
 
 **Saving** — keep these properties:
 
-- **One write per save.** Edit mode and import send everything to `PUT /api/dashboards/:id/content` (`saveDashboardContent`, one transaction). There are no per-panel write endpoints. Creating a dashboard inserts its panels in the same transaction.
-- **Every content change is a version.** `updateDashboard`, `saveDashboardContent` and restore snapshot the dashboard when its export changed. Owner, tag and audience changes add none.
+- **One write per save.** Edit mode and import send everything to `saveDashboardContent` (one transaction). Creating a dashboard inserts its panels in the same transaction. The routes and the MCP tool share the checks in `app/api/dashboards/save.ts`.
+- **MCP** (`app/api/mcp`; user-facing: README § MCP) is stateless and accepts only apps (`permission("app")`).
+  - One tool, `dashboard`, takes an `action` and `params`. `anyParams` is the schema clients see; each action then checks its own strict schema.
+  - `add-or-update-panel` updates a panel whose id is on the dashboard and adds it otherwise. `saveDashboardPanels` merges only those panels under the dashboard's lock, so parallel calls don't conflict, and `placePanel` positions new ones.
+- **Live dashboards.** Saves publish on the bus and `GET /api/dashboards/:id/live` passes the events on, without reading the dashboard again. For each event it checks the viewer's access and which of the panels are locked for them. Nothing is sent on connect.
+  - `savePanels` (MCP) publishes the panels it wrote, without SQL (`publishPanelEvent`); the browser merges them into its cached view.
+  - Every other save publishes a bare `{ type: "dashboard" }` (`publishDashboardEvent`), and the browser refetches its view.
+  - `useDashboardLive` never touches the definition, so an edit in progress stays as it is. The stream closes as soon as the tab is hidden or the page is left; the cached view is then marked stale, so coming back refetches it.
+  - Each panel view has a `revision`, a hash of its query and connections. It's part of the result's cache key, so only panels whose query changed load again.
+- **Every content change is a version.** `updateDashboard`, `saveDashboardContent`, `saveDashboardPanels` and restore snapshot the dashboard when its export changed. Owner, tag and audience changes add none.
 - **Positions** are whole numbers in the 12-column grid (`panelPositionSchema`).
 - **Drafts survive a reload.** Unsaved edits are mirrored to `localStorage` (`dashboard.drafts.<id>`). They are restored only if the saved dashboard hasn't changed since; otherwise they're dropped with a notice. Save and discard clear them.
 - **Auto-picked values aren't edits.** A required select's automatic first pick never marks the dashboard as changed and is never saved as a default.
@@ -337,11 +345,15 @@ Chosen by `LIZARD_METADATA_URL`. All access goes through Kysely (`lib/metadata/d
 - No query reads a whole table without a `WHERE`. Lists are paged (`listConnectionsPage`, ordered by `created_at, id`) or scoped to a user or connection.
 - Preference APIs (`lib/metadata/prefs.ts`) are plural: `getUserPrefs<[A, B]>` returns `undefined` for missing values, and `setUser*Prefs` take entries and write them with one multi-row upsert.
 
-**Batched writes.** Preference and history writes go through `createBatchedTransaction` (`lib/metadata/transaction.ts`):
+**Batched writes.** Preference and history writes go through `BatchedTransaction` (`lib/metadata/transaction.ts`):
 
 - One commit per interval (`LIZARD_PREFS_FLUSH_INTERVAL` / `LIZARD_HISTORY_FLUSH_INTERVAL`) or batch size, with each write in its own savepoint.
 - Preference callers await the commit; `history.save` doesn't.
 - History reads, backup, deletion, cleanup and shutdown flush first.
+
+Audit rows go through `BatchWriter` (`lib/batch-writer.ts`) instead: nobody waits for them, one batch is written at a time, and a failed batch is logged and dropped. The write leaves the caller's transaction (`transaction.escape`) so a rollback there can't drop audit rows.
+
+**Shutdown.** `lib/shutdown.ts` handles SIGTERM and SIGINT: it stops accepting requests, gives running ones 5 seconds, then runs the `onShutdown` handlers for up to 3 seconds and exits. The Docker image sets `NEXT_MANUAL_SIG_HANDLE`; without it (`npm start`) Next.js handles the same signals and may exit first.
 
 **Migrations.** One `<Date.now()>_<table>.ts` per table, listed in `migrations/list.ts`. They run at startup, under an advisory lock on Postgres. To retire a table, delete its migration file and keep its name in the list as `{ async up() {} }`. Kysely refuses to start when a migration it already ran is missing, and the old table stays in existing databases, unused.
 
@@ -371,8 +383,11 @@ User-facing: README § Sign-in and single sign-on.
 - **Apps** (`lib/auth/apps.ts`; user-facing: README § Apps and API keys) call the same routes as people, with HTTP Basic auth.
   - `permission()` accepts an app or a session, `permission("session")` reads only the cookie, and `permission("app")` reads only the header. Routes that manage users, teams, connections or apps must use the session type.
   - A Basic header counts as an app only when its username is a UUID, so a proxy's own Basic auth still falls through to the cookie. An app header never falls back to the cookie.
-  - An app signs in as its owner with `isAdmin: false` and `user.app` set. `getAppUser` narrows `user.app.connections` to what the owner can read now, and `appAllows` caps dashboard access at the app's role. Database writes are always refused.
-  - Audit rows carry the owner's id. Expired keys are refused at once and deleted 7 days later, when any app is opened.
+  - An app signs in as its owner with `isAdmin: false` and `user.app` set. `getAppUser` narrows `user.app.connections` to what the owner can read now, and `appAllows` caps dashboard access at the app's role and never allows managing. Database writes are always refused.
+  - The sign-in is remembered per request in a `WeakMap` keyed on Next's `headers()` object, so an app is looked up and counted against its request limit (`lib/auth/app-request-limit.ts`, Redis when configured) once per request.
+  - People may run a shared dashboard's panels and filter options without access to their connections; apps may not (`lockedPanelIds`, `permission.dashboard.variables(user, "read", …)`).
+  - When SSO manages the owner's teams, `hasRecentSignIn` checks `users.last_sign_in_at` (set by `createSession`; session rows are deleted at sign-out), because team changes at the provider only arrive at sign-in.
+  - Audit rows carry the owner's id and, through `actorOf(user)`, the app's id (`audit_log.app_id`). Expired keys are refused at once and deleted 7 days later, when any app is opened.
 
 ## Configuration and deployment
 

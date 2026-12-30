@@ -5,6 +5,8 @@ import type {
   DashboardVariable,
   DashboardView,
   DateRangeVariable,
+  DashboardLiveMessage,
+  LivePanelMessage,
   Panel,
   PanelDraft,
   PanelView,
@@ -22,8 +24,9 @@ import { useDashboard } from "@/components/charts/hooks";
 import { useConfirm } from "@/hooks/alert";
 import { createLocalStorage } from "@/hooks/localstorage";
 import { createQuerySchema } from "@/hooks/query-schema";
+import { usePageVisible } from "@/hooks/visibility";
 import { parsePanelExport } from "@/lib/dashboard-export";
-import { clampPanelSize } from "@/lib/dashboard-layout";
+import { clampPanelSize, nextPanelPosition } from "@/lib/dashboard-layout";
 import { appendRow, insertPanelInRow, removeRow, restoreRow, type GridState } from "@/lib/dashboard-rows";
 import { isEqual } from "@/lib/is-equal";
 import { isSamePanelQuery } from "@/lib/query-target";
@@ -50,7 +53,6 @@ import {
   detectDatetimeDefaultChange,
   movePanels,
   moveRows,
-  nextPanelPosition,
   variablesChanged,
   variablesToPersist,
 } from "./edit-session";
@@ -357,6 +359,44 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
     cancel,
     save,
   };
+}
+
+function withPanels(dash: DashboardView, saved: LivePanelMessage): DashboardView {
+  const panels = new Map(dash.panels.map((p) => [p.id, p]));
+  const locked = new Set(dash.lockedPanelIds);
+  for (const panel of saved.panels) {
+    panels.set(panel.id, panel);
+    locked.delete(panel.id);
+  }
+  return { ...dash, panels: [...panels.values()], lockedPanelIds: [...locked, ...saved.lockedPanelIds] };
+}
+
+interface DashboardLiveOptions {
+  enabled: boolean;
+}
+
+export function useDashboardLive(id: string, { enabled }: DashboardLiveOptions): void {
+  const qc = useQueryClient();
+  const visible = usePageVisible();
+
+  useEffect(() => {
+    if (!enabled || !visible) return;
+    const controller = new AbortController();
+    const view = { queryKey: ["dashboard", id], exact: true };
+    void qc.refetchQueries({ ...view, stale: true }, { cancelRefetch: false });
+
+    (async () => {
+      for await (const message of request.sse<DashboardLiveMessage>(`/api/dashboards/${id}/live`, { signal: controller.signal })) {
+        if (message.type === "dashboard" || qc.isFetching(view) > 0) void qc.invalidateQueries(view);
+        else qc.setQueryData<DashboardView>(view.queryKey, (dash) => dash && withPanels(dash, message));
+      }
+    })();
+
+    return () => {
+      controller.abort();
+      void qc.invalidateQueries({ ...view, refetchType: "none" });
+    };
+  }, [enabled, visible, id, qc]);
 }
 
 export interface PanelActionsOptions {

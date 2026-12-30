@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { Redis } from "ioredis";
-import type { ExportSpec } from "@/app/api/data/crud";
+import type { ExportSpec } from "@/app/api/data/types";
 
 const REDIS_URL = process.env.LIZARD_TEST_REDIS_URL;
 

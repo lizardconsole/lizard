@@ -11,6 +11,9 @@ import { Database, DatabaseBackup, Eraser, HardDrive, KeyRound, ScrollText, User
 import { config } from "@/config/client";
 import { useApp } from "./apps/hooks";
 import { useConnection } from "./hooks";
+import { useStorage } from "./storage/hooks";
+import { useTeam } from "./teams-combobox";
+import { useUser } from "./user-combobox";
 
 interface SettingsSection {
   value: string;
@@ -62,7 +65,8 @@ function breadcrumbItems(segments: string[], menu: BreadcrumbMenuItem[], idLabel
   segments.forEach((segment, i) => {
     path += `/${segment}`;
     if (isOpaqueId(segment)) {
-      if (idLabels[i]) items.push({ label: idLabels[i], link: `/settings${path}` });
+      if (!idLabels[i]) return;
+      items.push({ label: idLabels[i], link: `/settings${path}` });
       return;
     }
     const item: BreadcrumbItem = { label: SEGMENT_LABELS[segment] ?? humanize(segment), link: `/settings${path}` };
@@ -89,7 +93,11 @@ export default function SettingsLayout({ children }: ChildrenProps) {
   const openId = segments[1] && isOpaqueId(segments[1]) ? segments[1] : undefined;
   const { data: activeConnection } = useConnection(active === "connections" ? openId : undefined);
   const { data: activeApp } = useApp(active === "apps" ? openId : undefined);
-  const openLabel = activeConnection?.label ?? activeApp?.name;
+  const { team: activeTeam } = useTeam(active === "teams" ? openId : undefined);
+  const { data: activeStorage } = useStorage(active === "storage" ? openId : undefined);
+  const { user: activeUser } = useUser(active === "users" ? openId : undefined);
+  const openLabel =
+    activeConnection?.label ?? activeApp?.name ?? activeTeam?.label ?? activeStorage?.name ?? (activeUser?.name || activeUser?.email);
   const idLabels = openLabel ? { 1: openLabel } : undefined;
   const menu = SECTIONS.filter(allowed).map((s) => ({ label: s.label, link: `/settings/${s.value}`, icon: s.icon }));
 

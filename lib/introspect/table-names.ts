@@ -1,4 +1,6 @@
 import type { ConnectionConfig } from "@/lib/types";
+import { getMongoDb } from "@/app/api/database/mongo/client";
+import { getMysqlPool } from "@/app/api/database/mysql/pool";
 import { getPool } from "@/app/api/database/postgres/pool";
 import { cachedPostgresSchemaNames, getConnectionCatalog, onCatalogInvalidate } from "@/lib/introspect/catalog";
 import { cacheNamespace } from "@/lib/cache";
@@ -80,7 +82,6 @@ interface NameKindRow {
 }
 
 async function mysqlNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
-  const { getMysqlPool } = await import("@/app/api/database/mysql/pool");
   const pool = getMysqlPool(conn, "read");
   const [rows] = await pool.query(
     `SELECT table_name AS name,
@@ -98,7 +99,6 @@ async function mysqlNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
 }
 
 async function mongoNames(conn: ConnectionConfig): Promise<TableNameEntry[]> {
-  const { getMongoDb } = await import("@/app/api/database/mongo/client");
   const db = await getMongoDb(conn, "read");
   const colls = await db.listCollections({}, { nameOnly: false }).toArray();
   return colls

@@ -16,6 +16,7 @@ const getBody = createBody(appSchema);
 
 export const PATCH = handler(getBody, getRouteParams, async function PATCH(_req, body, { app: id }) {
   const { user, app } = await requireOwnApp(id);
+  if (body.role !== app.role) await permission.app(body.role);
   await permission.connections(body.connections.filter((c) => !app.connections.includes(c)));
   await updateApp(id, body);
   logAudit({ actor: user.id, action: "app_edited", sql: body.name, connections: body.connections });

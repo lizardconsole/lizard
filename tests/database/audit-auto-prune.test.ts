@@ -15,7 +15,7 @@ describe("audit auto prune", () => {
   beforeAll(async () => await store.initMetadataDb());
 
   it("prunes from inside a batch write without deadlocking the flush", async () => {
-    for (let i = 0; i < 12; i++) audit.logAudit({ action: "update", sql: `UPDATE ${i}` });
+    for (let i = 0; i < 12; i++) audit.logAudit({ action: "query", sql: `SELECT ${i}` });
 
     await audit.logAudit.flush();
     expect(await audit.countAudit()).toBeLessThanOrEqual(8);

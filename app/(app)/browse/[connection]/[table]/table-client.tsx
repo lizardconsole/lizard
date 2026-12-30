@@ -41,7 +41,7 @@ import { useCurrentLocation } from "@/hooks/redirect";
 import { dataApiUrl } from "@/components/browse/data-api";
 import { ColumnsSelect } from "@/components/browse/columns-select";
 import type { RowListResponse, SavedView } from "@/lib/types";
-import type { RowShape } from "@/app/api/data/crud";
+import type { RowShape } from "@/app/api/data/types";
 import { EMPTY_ARRAY, EMPTY_OBJECT } from "@/lib/empty";
 import type { SavedViewConfig } from "@/lib/schemas/saved-view";
 import type { FilterSet } from "@/lib/data/filters";

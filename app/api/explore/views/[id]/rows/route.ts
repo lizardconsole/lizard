@@ -2,6 +2,7 @@ import type { DBEngine } from "@/lib/types";
 import { z } from "zod";
 import { createParams, handler } from "@/lib/handler";
 import { runGuardedQuery } from "@/lib/execute";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { getDialect } from "@/app/api/database/registry";
 import { applyViewStateLocally, buildViewShape, EMPTY_VIEW_STATE, isEmptyViewState } from "@/lib/data/view-query";
@@ -20,7 +21,7 @@ export const POST = handler(getRouteParams, async function POST(req, { id }) {
   await permission.connections(view.connections);
   const { state } = bodySchema.parse(await req.json().catch(() => ({})));
   const query = { ...view.spec.query, connections: view.connections };
-  const options = { actor: user.id, signal: req.signal };
+  const options = { actor: actorOf(user), signal: req.signal };
 
   if (query.dialect === "mongo") return applyViewStateLocally(await runGuardedQuery(query, options), state);
   if (isEmptyViewState(state)) return runGuardedQuery(query, options);

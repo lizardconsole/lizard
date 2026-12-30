@@ -1,8 +1,10 @@
 "server only";
 
 import type { Redis } from "ioredis";
+import type { AbortOptions } from "@/lib/types";
 
 import { redis } from "@/lib/cache";
+import { Channel } from "@/lib/channel";
 import { logger } from "@/lib/logger";
 import { v7 } from "@/lib/uuid";
 
@@ -50,6 +52,25 @@ export class RedisEventTarget extends EventTarget {
 
   dispatch(event: Event): boolean {
     return this.dispatchEvent(event);
+  }
+
+  publish(topic: string, detail: unknown): void {
+    this.dispatchEvent(new CustomEvent(topic, { detail }));
+  }
+
+  async *listen<T>(topics: string[], { signal }: AbortOptions): AsyncGenerator<T> {
+    const channel = new Channel<T>();
+    const onEvent = (e: Event) => channel.push((e as CustomEvent<T>).detail);
+    const onAbort = () => channel.end();
+    for (const topic of topics) this.addEventListener(topic, onEvent);
+    if (signal.aborted) onAbort();
+    else signal.addEventListener("abort", onAbort);
+    try {
+      yield* channel;
+    } finally {
+      signal.removeEventListener("abort", onAbort);
+      for (const topic of topics) this.removeEventListener(topic, onEvent);
+    }
   }
 
   disconnect(): void {

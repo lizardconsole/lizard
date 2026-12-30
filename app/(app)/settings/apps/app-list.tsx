@@ -3,15 +3,11 @@
 import Link from "next/link";
 import { KeyRound, Plus } from "lucide-react";
 import { useAuth } from "@/components/auth-context";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AppCard } from "./app-card";
 import { useApps } from "./hooks";
-
-function count(n: number, noun: string): string {
-  return `${n} ${noun}${n === 1 ? "" : "s"}`;
-}
 
 export function AppList() {
   const { user } = useAuth();
@@ -40,21 +36,7 @@ export function AppList() {
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         {apps?.map((app) => (
-          <Link key={app.id} href={`/settings/apps/${app.id}`}>
-            <Card className="h-full px-5 py-4 gap-2 transition-shadow hover:ring-1 hover:ring-primary">
-              <div className="flex items-center gap-2 min-w-0">
-                <KeyRound className="size-4 shrink-0" />
-                <span className="font-medium truncate">{app.name}</span>
-                <Badge variant="secondary" className="ml-auto shrink-0 capitalize">
-                  {app.role}
-                </Badge>
-              </div>
-              <span className="text-[12px] text-muted-foreground">
-                {count(app.connectionCount, "connection")} · {count(app.keyCount, "active key")}
-              </span>
-              {app.owner.id !== user?.id && <span className="text-[11.5px] text-muted-foreground">Owned by {app.owner.name}</span>}
-            </Card>
-          </Link>
+          <AppCard key={app.id} app={app} showOwner={app.owner.id !== user?.id} />
         ))}
       </div>
     </div>

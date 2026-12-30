@@ -2,9 +2,8 @@ import { z } from "zod";
 import { createSearchParams } from "@/lib/handler";
 import type { User } from "@/lib/auth/store";
 import { permission } from "@/lib/auth/permission";
-import { listAudit, countAudit, type AuditFilters } from "@/lib/metadata/audit";
+import { listAudit, countAudit, type AuditFilters, type AuditRow } from "@/lib/metadata/audit";
 import { formatUtcInZone, rangeToUtc, requestTimezone } from "@/lib/timezone";
-import type { AuditRow } from "@/lib/types";
 
 export const MAX_PAGE_SIZE = 200;
 

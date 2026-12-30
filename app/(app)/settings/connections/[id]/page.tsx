@@ -7,10 +7,10 @@ import { usePermission } from "@/hooks/permission";
 import { useRequireAccess } from "@/hooks/require-access";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ActivityCard } from "../../activity-card";
 import { useConnection } from "../../hooks";
 import { ConnectionHeader } from "./connection-header";
 import { ConnectionOverviewCard } from "./connection-overview-card";
-import { ConnectionActivityCard } from "./connection-activity-card";
 import { ConnectionTeamAccessCard } from "./connection-team-access-card";
 
 export default function ConnectionDetailPage() {
@@ -64,7 +64,11 @@ export default function ConnectionDetailPage() {
           <ConnectionOverviewCard connection={connection} />
           {isAdmin && <ConnectionTeamAccessCard connectionId={connection.id} />}
         </div>
-        <ConnectionActivityCard connectionId={connection.id} createdAt={connection.createdAt} />
+        <ActivityCard
+          filter={{ connection: connection.id }}
+          addedAt={connection.createdAt}
+          emptyText="Nothing logged for this connection yet."
+        />
       </div>
     </div>
   );

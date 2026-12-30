@@ -4,6 +4,7 @@ import { createBody, handler } from "@/lib/handler";
 import { logAudit } from "@/lib/metadata/audit";
 import { addDashboard } from "@/lib/metadata/dashboard";
 import { blockSpecSchema } from "@/lib/schemas/block-spec";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { resolveDashboardAudience } from "@/lib/auth/session";
 import { SAVED_RESULT_PANEL_HEIGHT, SAVED_RESULT_PANEL_WIDTH } from "@/config";
@@ -44,6 +45,6 @@ export const POST = handler(getBody, async function POST(_req, body) {
       },
     ],
   });
-  logAudit({ actor: user.id, action: "dashboard_created", sql: dashboard.name });
+  logAudit({ actor: actorOf(user), action: "dashboard_created", sql: dashboard.name });
   return ok({ id: dashboard.id }, { status: 201 });
 });

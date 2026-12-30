@@ -6,8 +6,10 @@ import { v7 } from "@/lib/uuid";
 import { logAudit } from "@/lib/metadata/audit";
 import { dashboardExport, getDashboard, panelsFromExport, saveDashboardContent } from "@/lib/metadata/dashboard";
 import { dashboardExportSchema, rowsFromExport } from "@/lib/dashboard-export";
-import { assertCanReadPanels, assertCanReadVariableConnections } from "@/lib/auth/session";
+import { assertCanReadPanels } from "@/lib/auth/session";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
+import { dashboardBus } from "@/lib/dashboard-bus";
 
 const getRouteParams = createParams({ dashboard: z.string() });
 
@@ -29,7 +31,7 @@ export const PUT = handler(getBody, getRouteParams, async function PUT(_req, bod
   const panels = await panelsFromExport<PanelExport>(incoming.panels);
   const variables = incoming.variables as DashboardVariable[];
   await assertCanReadPanels(user, dash.panels);
-  await assertCanReadVariableConnections(user, variables);
+  await permission.dashboard.variables(user, "write", variables);
   await permission.connections([...new Set(panels.flatMap((p) => p.connections))]);
 
   const panelIds = panels.map(() => v7());
@@ -48,6 +50,7 @@ export const PUT = handler(getBody, getRouteParams, async function PUT(_req, bod
     },
     user.id,
   );
-  logAudit({ actor: user.id, action: "dashboard_edited", sql: incoming.name });
+  dashboardBus.publish(dashboard, { type: "dashboard" });
+  logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: incoming.name });
   return { saved: true };
 });

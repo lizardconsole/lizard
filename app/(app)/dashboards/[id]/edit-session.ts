@@ -1,16 +1,9 @@
 import type { Layout } from "react-grid-layout";
 import type { DashboardRow, DashboardVariable, Panel } from "@/lib/types";
-import type { PanelPosition } from "@/lib/dashboard-layout";
-import { rowLayoutId, type GridState } from "@/lib/dashboard-rows";
+import { rowLayoutId } from "@/lib/dashboard-rows";
 import { isDateRange } from "@/lib/dashboard-variables";
 import { isEqual } from "@/lib/is-equal";
 import { DEFAULT_RANGE, toTimeRange, type DatetimeDefault, type TimeRange } from "@/lib/date";
-
-export function nextPanelPosition({ rows, panels }: GridState): PanelPosition {
-  const panelBottom = panels.reduce((m, p) => Math.max(m, p.y + p.h), 0);
-  const rowBottom = rows.reduce((m, r) => Math.max(m, r.y + 1), 0);
-  return { x: 0, y: Math.max(panelBottom, rowBottom), w: 6, h: 8 };
-}
 
 export function movePanels(panels: Panel[], layout: Layout): Panel[] {
   const byId = new Map(layout.map((l) => [l.i, l]));

@@ -1,14 +1,13 @@
 "use client";
 
-import type { TeamRole } from "@/lib/auth/store";
 import type { CreatedResponse } from "@/lib/types/route";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { APP_MAX_CONNECTIONS, type AppDetail } from "@/lib/types/app";
+import { APP_MAX_CONNECTIONS, APP_ROLES, type AppDetail, type AppRole } from "@/lib/types/app";
 import { request } from "@/lib/request";
-import { useConfirm } from "@/hooks/alert";
+import { useAuth } from "@/components/auth-context";
 import { Button } from "@/components/button";
 import { ConnectionsPicker } from "@/components/connections/connections-picker";
 import { Card } from "@/components/ui/card";
@@ -19,23 +18,19 @@ import { useApps } from "./hooks";
 
 interface AppFormProps {
   app?: AppDetail;
-  readOnly?: boolean;
 }
 
 interface AppFormState {
   name: string;
-  role: TeamRole;
+  role: AppRole;
   connections: string[];
 }
 
-const ROLES: TeamRole[] = ["reader", "editor", "manager"];
+const ROLE_LABELS: Record<AppRole, string> = { reader: "Reader", editor: "Editor" };
 
-const ROLE_LABELS: Record<TeamRole, string> = { reader: "Reader", editor: "Editor", manager: "Manager" };
-
-const ROLE_DESCRIPTIONS: Record<TeamRole, string> = {
+const ROLE_DESCRIPTIONS: Record<AppRole, string> = {
   reader: "Can browse tables, run read-only queries and view dashboards.",
-  editor: "Can also create and edit dashboards.",
-  manager: "Can also share and delete dashboards.",
+  editor: "Can also create and edit dashboards. The ones it creates are private.",
 };
 
 function formFrom(app: AppDetail | undefined): AppFormState {
@@ -43,11 +38,14 @@ function formFrom(app: AppDetail | undefined): AppFormState {
   return { name: app.name, role: app.role, connections: app.connections };
 }
 
-export function AppForm({ app, readOnly = false }: AppFormProps) {
+export function AppForm({ app }: AppFormProps) {
   const router = useRouter();
   const qc = useQueryClient();
-  const confirmDelete = useConfirm({ confirmLabel: "Delete app", destructive: true });
+  const { user, isAdmin } = useAuth();
   const [form, setForm] = useState<AppFormState>(() => formFrom(app));
+
+  const canEdit = isAdmin || !!user?.teams.some((t) => t.role !== "reader");
+  const roles = APP_ROLES.filter((role) => role === "reader" || canEdit || app?.role === role);
 
   const canSubmit = form.name.trim() !== "" && form.connections.length > 0;
 
@@ -55,86 +53,64 @@ export function AppForm({ app, readOnly = false }: AppFormProps) {
     setForm((f) => ({ ...f, ...patch }));
   }
 
-  async function save() {
-    if (app) {
-      await request.patch(`/api/apps/${app.id}`, form);
-      await useApps.invalidate(qc);
-      toast(`Saved "${form.name.trim()}"`);
-      return;
-    }
-    const created = await request.post<CreatedResponse>("/api/apps", form);
-    await useApps.invalidate(qc);
-    router.push(`/settings/apps/${created.id}`);
+  async function submit(): Promise<string> {
+    if (!app) return (await request.post<CreatedResponse>("/api/apps", form)).id;
+    await request.patch(`/api/apps/${app.id}`, form);
+    return app.id;
   }
 
-  async function remove() {
-    if (!app) return;
-    if (!(await confirmDelete(`Delete "${app.name}"?`, { description: "Its keys stop working right away." }))) return;
-    await request.del(`/api/apps/${app.id}`);
-    router.push("/settings/apps");
+  async function save() {
+    const id = await submit();
     await useApps.invalidate(qc);
+    toast(`Saved "${form.name.trim()}"`);
+    router.push(`/settings/apps/${id}`);
   }
 
   return (
     <div className="flex flex-col gap-4">
-      {app && readOnly && (
-        <p className="text-[13px] text-muted-foreground">
-          This app belongs to {app.owner.name}. You can delete it or its keys, but only they can change it.
-        </p>
-      )}
       <Card className="p-4">
-        <fieldset disabled={readOnly} className="contents">
-          <FieldGroup>
-            <div className="grid grid-cols-1 sm:grid-cols-[1fr_16rem] gap-3">
-              <Field>
-                <FieldLabel htmlFor="app-name">Name</FieldLabel>
-                <Input
-                  id="app-name"
-                  value={form.name}
-                  maxLength={100}
-                  onChange={(e) => update({ name: e.target.value })}
-                  placeholder="Weekly report script"
-                />
-              </Field>
-              <Field>
-                <FieldLabel>Role</FieldLabel>
-                <DataSelect
-                  items={ROLES}
-                  value={form.role}
-                  onChange={(role) => role && update({ role })}
-                  getValue={(role) => role}
-                  getLabel={(role) => ROLE_LABELS[role]}
-                  className="w-full"
-                />
-              </Field>
-            </div>
-            <p className="text-[12px] text-muted-foreground">
-              {ROLE_DESCRIPTIONS[form.role]} An app can never do more than its owner, change table rows, or manage users, teams and
-              connections.
-            </p>
+        <FieldGroup>
+          <div className="grid grid-cols-1 sm:grid-cols-[1fr_16rem] gap-3">
             <Field>
-              <FieldLabel>Connections</FieldLabel>
-              <ConnectionsPicker
-                value={form.connections}
-                onChange={(connections) => update({ connections })}
-                max={APP_MAX_CONNECTIONS}
+              <FieldLabel htmlFor="app-name">Name</FieldLabel>
+              <Input
+                id="app-name"
+                value={form.name}
+                maxLength={100}
+                onChange={(e) => update({ name: e.target.value })}
+                placeholder="Weekly report script"
               />
             </Field>
-          </FieldGroup>
-        </fieldset>
+            <Field>
+              <FieldLabel>Role</FieldLabel>
+              <DataSelect
+                items={roles}
+                value={form.role}
+                onChange={(role) => role && update({ role })}
+                getValue={(role) => role}
+                getLabel={(role) => ROLE_LABELS[role]}
+                className="w-full"
+              />
+            </Field>
+          </div>
+          <p className="text-[12px] text-muted-foreground">
+            {ROLE_DESCRIPTIONS[form.role]} An app can never do more than its owner, change table rows, or manage users, teams and
+            connections.
+          </p>
+          <Field>
+            <FieldLabel>Connections</FieldLabel>
+            <ConnectionsPicker value={form.connections} onChange={(connections) => update({ connections })} max={APP_MAX_CONNECTIONS} />
+          </Field>
+        </FieldGroup>
       </Card>
 
       <div className="flex items-center gap-2">
-        {!readOnly && (
-          <Button onClick={save} disabled={!canSubmit}>
-            {app ? "Save app" : "Create app"}
-          </Button>
-        )}
-        {app && (
-          <Button variant="destructive" className="ml-auto" onClick={remove}>
-            Delete
-          </Button>
-        )}
+        <Button onClick={save} disabled={!canSubmit}>
+          {app ? "Save app" : "Create app"}
+        </Button>
+        <Button variant="ghost" onClick={() => router.push(app ? `/settings/apps/${app.id}` : "/settings/apps")}>
+          Cancel
+        </Button>
       </div>
     </div>
   );

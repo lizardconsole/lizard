@@ -6,6 +6,7 @@ import {
   type PlanQueryResult,
   type ViewHint,
 } from "@/lib/types";
+import type { Actor } from "@/lib/auth/actor";
 import { aiQueryPlanSchema, type AiQueryPlan } from "@/lib/schemas/ai-plan";
 import { runPlanningAgent } from "./agent";
 import { sqlRules, CHART_RULES, QUERY_CHART_HINT_RULES, variableRules } from "./prompts";
@@ -17,7 +18,7 @@ import { connectionIds, connectionNames } from "@/lib/metadata/dashboard";
 export interface PlanQueryOptions {
   autoDetectRelations: boolean | undefined;
   signal: AbortSignal;
-  actor: string | undefined;
+  actor: Actor | undefined;
   initialMessages: ModelMessage[] | undefined;
   schemas: string[] | undefined;
   maxExplorationSteps: number;
@@ -66,7 +67,7 @@ export interface PlanChartOptions {
   variables: AiPromptVariable[] | undefined;
   autoDetectRelations: boolean | undefined;
   signal: AbortSignal;
-  actor: string | undefined;
+  actor: Actor | undefined;
   initialMessages: ModelMessage[] | undefined;
   schemas: string[] | undefined;
   maxExplorationSteps: number;

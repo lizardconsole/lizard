@@ -2,6 +2,7 @@ import { z } from "zod";
 import { createBody, handler } from "@/lib/handler";
 import { sse } from "@/lib/sse";
 import { runGuardedQueryBatch, type BatchQuerySpec } from "@/lib/execute";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import { QUERY_BATCH_MAX_SIZE } from "@/config";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
@@ -29,5 +30,5 @@ export const POST = handler(getBody, async function POST(req, body) {
     if (cacheSeconds !== undefined) spec.cacheSeconds = cacheSeconds;
     return spec;
   });
-  return sse(runGuardedQueryBatch(queries, { actor: user.id, signal: req.signal }));
+  return sse(runGuardedQueryBatch(queries, { actor: actorOf(user), signal: req.signal }));
 });

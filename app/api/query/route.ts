@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createBody, handler } from "@/lib/handler";
 import { runGuardedQuery } from "@/lib/execute";
+import { actorOf } from "@/lib/auth/actor";
 import { permission } from "@/lib/auth/permission";
 import type { QueryRequest } from "@/lib/types";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
@@ -21,5 +22,5 @@ export const POST = handler(getBody, async function POST(req, { cacheSeconds, ma
   const request: QueryRequest = { ...body };
   if (cacheSeconds !== undefined) request.cacheSeconds = cacheSeconds;
   if (maxRows !== undefined) request.maxRows = maxRows;
-  return await runGuardedQuery(request, { actor: user.id, signal: req.signal });
+  return await runGuardedQuery(request, { actor: actorOf(user), signal: req.signal });
 });

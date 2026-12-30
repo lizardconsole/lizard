@@ -4,7 +4,7 @@ import type { IdParams } from "@/lib/types/route";
 import { useId, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/components/auth-context";
 import { useRequireAccess } from "@/hooks/require-access";
 import { useAsyncSubmit } from "@/hooks/async-submit";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
 import { canSetPasswords, membershipManagedBySSO } from "@/lib/auth/membership";
+import { useUserDetail } from "../../../hooks";
 import type { UserRow } from "../../../users-tab";
 import { UserAvatar } from "../../../user-combobox";
 
@@ -32,11 +33,7 @@ export default function EditUserPage() {
   const nameId = useId();
   const passwordId = useId();
 
-  const { data: user, isLoading } = useQuery<UserRow>({
-    queryKey: ["users", "byId", id],
-    queryFn: ({ signal }) => request<UserRow>(`/api/users/${id}`, { signal }),
-    enabled: isAdmin,
-  });
+  const { data: user, isLoading } = useUserDetail(id, { enabled: isAdmin });
 
   const [seeded, setSeeded] = useState<UserRow | null>(null);
   const [name, setName] = useState("");
@@ -58,7 +55,7 @@ export default function EditUserPage() {
         await request.patch(`/api/users/${id}`, fields);
       }
       qc.invalidateQueries({ queryKey: ["users"] });
-      router.push("/settings/users");
+      router.push(`/settings/users/${id}`);
     });
   }
 
@@ -129,7 +126,7 @@ export default function EditUserPage() {
             </div>
             {error && <p className="text-[12px] text-destructive">{error}</p>}
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" nativeButton={false} render={<Link href="/settings/users" />}>
+              <Button variant="secondary" nativeButton={false} render={<Link href={`/settings/users/${id}`} />}>
                 Cancel
               </Button>
               <Button disabled={busy || (password.length > 0 && password.length < 8)} onClick={submit}>

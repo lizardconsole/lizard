@@ -2,14 +2,13 @@ import { fail } from "@/lib/api";
 import { AuthError } from "@/lib/auth/session";
 import { permission } from "@/lib/auth/permission";
 import { readFeatureFlags } from "@/lib/flags";
-import { listAudit, type AuditFilters } from "@/lib/metadata/audit";
+import { listAudit, type AuditFilters, type AuditRow } from "@/lib/metadata/audit";
 import { formatUtcInZone, requestTimezone } from "@/lib/timezone";
 import { toCsvLine } from "@/lib/csv";
-import type { AuditRow } from "@/lib/types";
 import { auditFilters, getAuditQuery } from "../query";
 
 const BATCH_SIZE = 1000;
-const HEADER = ["when", "actor", "action", "connections", "sql", "rows", "duration_ms", "error"];
+const HEADER = ["when", "actor", "app", "action", "connections", "sql", "rows", "duration_ms", "error"];
 
 function connectionNames(row: AuditRow): string {
   try {
@@ -23,6 +22,7 @@ function csvRow(row: AuditRow, timezone: string): string {
   return toCsvLine([
     formatUtcInZone(row.created_at, timezone),
     row.actor_email ?? row.actor,
+    row.app_name ?? row.app_id ?? "",
     row.action,
     connectionNames(row),
     row.sql ?? "",

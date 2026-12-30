@@ -17,11 +17,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { DataSelect } from "@/components/ui/data-select";
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/components/ui/table";
+import { QueryTooltip } from "../query-tooltip";
 import { UserCombobox, useUser } from "../user-combobox";
 import { ConnectionPicker } from "@/components/connections/connection-picker";
 import { useConnection } from "@/components/connections/hooks";
 import { DatetimeRangePicker } from "@/components/range-pickers";
-import type { AuditRow } from "@/lib/types";
+import type { AuditRow } from "@/lib/metadata/audit";
 
 interface AuditPage {
   rows: AuditRow[];
@@ -45,7 +46,9 @@ function retentionSummary(): string {
 }
 
 export function actorLabel(row: AuditRow): string {
-  return row.actor_email ?? row.actor;
+  const actor = row.actor_email ?? row.actor;
+  if (!row.app_id) return actor;
+  return `${actor} via ${row.app_name ?? "a deleted app"}`;
 }
 
 function connectionEntries(row: AuditRow): ConnectionEntry[] {
@@ -77,6 +80,7 @@ function ConnectionLinks({ row }: ConnectionLinksProps) {
 }
 
 const ACTIONS = [
+  { value: "browse", label: "browse" },
   { value: "query", label: "query" },
   { value: "query_cached", label: "query (cached)" },
   { value: "federated_query", label: "federated query" },
@@ -273,7 +277,13 @@ export function AuditTab() {
                 <TableRow key={r.id}>
                   <TableCell className="text-muted-foreground">{r.created_at}</TableCell>
                   <TableCell className="max-w-56 truncate" title={actorLabel(r)}>
-                    {actorLabel(r)}
+                    {r.actor_email ? (
+                      <Link href={`/settings/users/${r.actor}`} className="hover:underline">
+                        {actorLabel(r)}
+                      </Link>
+                    ) : (
+                      actorLabel(r)
+                    )}
                   </TableCell>
                   <TableCell>
                     <span className="tag">{r.action}</span>
@@ -281,9 +291,7 @@ export function AuditTab() {
                   <TableCell className="code">
                     <ConnectionLinks row={r} />
                   </TableCell>
-                  <TableCell className="code max-w-md truncate" title={r.sql ?? ""}>
-                    {r.sql}
-                  </TableCell>
+                  <TableCell className="max-w-md">{r.sql && <QueryTooltip query={r.sql} />}</TableCell>
                   <TableCell>{r.row_count ?? ""}</TableCell>
                   <TableCell className="text-muted-foreground">{r.duration_ms ?? ""}</TableCell>
                   <TableCell className="max-w-xs truncate text-destructive" title={r.error ?? ""}>
