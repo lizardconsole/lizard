@@ -4,15 +4,18 @@ import { permission } from "@/lib/auth/permission";
 import { APP_SLUG } from "@/lib/brand";
 import { handler } from "@/lib/handler";
 import { version } from "@/package.json";
-import { registerCatalogTool } from "./catalog/tool";
-import { registerDashboardTool } from "./dashboard/tool";
+import { registerCatalogTools } from "./catalog/tool";
+import { registerDashboardTools } from "./dashboard/tool";
 import { registerQueryTool } from "./query/tool";
 
+const INSTRUCTIONS =
+  "Find tables with get-dbml and test the SQL with query before saving a panel. Read an existing dashboard before changing it.";
+
 function createServer(user: User): McpServer {
-  const server = new McpServer({ name: APP_SLUG, version });
-  registerCatalogTool(server, user);
+  const server = new McpServer({ name: APP_SLUG, version }, { instructions: INSTRUCTIONS });
+  registerCatalogTools(server, user);
   registerQueryTool(server, user);
-  registerDashboardTool(server, user);
+  registerDashboardTools(server, user);
   return server;
 }
 

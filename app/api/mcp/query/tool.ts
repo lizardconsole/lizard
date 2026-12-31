@@ -1,20 +1,20 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { QueryDialect, QuerySpec } from "@/lib/types";
 import type { User } from "@/lib/auth/store";
 import { z } from "zod";
 import { RESULT_MAX_ROWS } from "@/config";
-import { actorOf } from "@/lib/auth/actor";
-import { runGuardedQuery } from "@/lib/execute";
-import { abort } from "@/lib/handler";
-import { dialectForEngines, targetForEngines } from "@/lib/query-target";
 import { queryDialectSchema } from "@/lib/schemas/dashboard";
 import { optional } from "@/lib/zod";
-import { requireConnections } from "../access";
-import { toToolResult, type ActionContext } from "../tool-result";
+import { toToolResult } from "../tool-result";
+import { runQuery, SAMPLE_ROWS } from "./actions";
 
-const SAMPLE_ROWS = 5;
+const DESCRIPTION = `Read-only, to sample data or test an idea. Up to ${SAMPLE_ROWS} rows`;
 
-const DESCRIPTION = `Run a read-only query to sample data or test an idea. Up to ${SAMPLE_ROWS} rows. Several connections: DuckDB SQL.`;
+const TEMPLATE_HELP = [
+  "Can use filters: ${status | quote} for text and lists, ${col | ident} for table and column names, ${n | number}, ${n | int}.",
+  "Dates need no quote: created_at >= ${day}. ${day | start: 'month', -1} and end move to the edge of a day, week, month, quarter or year, shifted by that many.",
+  "${text | timestamp} turns text into a date. ${q | noLike | quote} and ${q | noRegex | quote} escape wildcards.",
+  "[[ and status = ${status | quote} ]] is dropped when status is empty",
+].join(" ");
 
 const offset = z
   .number()
@@ -22,59 +22,27 @@ const offset = z
   .min(0)
   .max(RESULT_MAX_ROWS - SAMPLE_ROWS);
 
+const variableName = z.string().min(1);
+
+const variableSchema = z.discriminatedUnion("type", [
+  z.strictObject({ name: variableName, type: z.enum(["text", "number", "date", "datetime"]), value: z.string() }),
+  z.strictObject({ name: variableName, type: z.literal("multiselect"), values: z.array(z.string()) }),
+  z.strictObject({ name: variableName, type: z.enum(["daterange", "datetimerange"]), from: z.string(), to: z.string() }),
+]);
+
 const inputSchema = z.object({
-  connections: z.array(z.string().min(1)).min(1).describe("Connection names or ids"),
-  query: z.string().min(1),
+  connections: z.array(z.string().min(1)).min(1).describe("Names or ids. More than one uses DuckDB SQL"),
+  query: z.string().min(1).describe(TEMPLATE_HELP),
+  variables: optional(z.array(variableSchema).describe("Filter values. Use text for select. ${_from} and ${_to} have defaults")),
   limit: optional(z.number().int().min(1).max(SAMPLE_ROWS)),
   offset: optional(offset),
-  dialect: optional(queryDialectSchema.describe("Only needed for mongo shell syntax")),
+  dialect: optional(queryDialectSchema.describe("Only for mongo shell syntax")),
 });
 
-export interface ResolvedQuery {
-  connections: string[];
-  query: QuerySpec;
-}
-
-interface QuerySample {
-  columns: string[];
-  rows: Record<string, unknown>[];
-  hasMore: boolean;
-}
-
-interface SampleOptions extends ActionContext {
-  limit?: number | undefined;
-  offset?: number | undefined;
-}
-
-export async function resolveQuery(user: User, names: string[], sql: string, dialect: QueryDialect | undefined): Promise<ResolvedQuery> {
-  const configs = await requireConnections(user, names);
-  const connections = configs.map((c) => c.id);
-  if (dialect === "mongo") return { connections, query: { target: "single", sql, dialect } };
-  const engines = configs.map((c) => c.engine);
-  const target = targetForEngines(engines);
-  const resolved = dialectForEngines(target, engines);
-  if (dialect && dialect !== resolved) abort.badRequest(`These connections use the ${resolved} dialect, not ${dialect}`);
-  return { connections, query: { target, sql, dialect: resolved } };
-}
-
-async function sampleQuery(
-  { connections, query }: ResolvedQuery,
-  { user, signal, limit = SAMPLE_ROWS, offset: start = 0 }: SampleOptions,
-): Promise<QuerySample> {
-  const end = start + limit;
-  const result = await runGuardedQuery({ ...query, connections, maxRows: end + 1 }, { actor: actorOf(user), signal });
-  return {
-    columns: result.columns.map((c) => c.name),
-    rows: result.rows.slice(start, end),
-    hasMore: result.rows.length > end,
-  };
-}
+export type VariableInput = z.infer<typeof variableSchema>;
+export type QueryParams = z.infer<typeof inputSchema>;
 
 export function registerQueryTool(server: McpServer, user: User): void {
-  server.registerTool("query", { title: "Query", description: DESCRIPTION, inputSchema }, (input, ctx) =>
-    toToolResult(async () => {
-      const resolved = await resolveQuery(user, input.connections, input.query, input.dialect);
-      return sampleQuery(resolved, { user, signal: ctx.mcpReq.signal, limit: input.limit, offset: input.offset });
-    }),
-  );
+  const config = { title: "Query", description: DESCRIPTION, inputSchema, annotations: { readOnlyHint: true } };
+  server.registerTool("query", config, (input, ctx) => toToolResult(() => runQuery(input, { user, signal: ctx.mcpReq.signal })));
 }

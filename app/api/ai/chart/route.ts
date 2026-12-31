@@ -50,11 +50,7 @@ const bodySchema = z
 
 export const maxDuration = 120;
 
-async function* runChart(
-  body: z.infer<typeof bodySchema>,
-  actor: Actor,
-  signal: AbortSignal,
-): AsyncGenerator<AiChartEvent, void, unknown> {
+async function* runChart(body: z.infer<typeof bodySchema>, actor: Actor, signal: AbortSignal): AsyncGenerator<AiChartEvent, void, unknown> {
   let initialMessages: ModelMessage[] | undefined = undefined;
   let attempts = 0;
 

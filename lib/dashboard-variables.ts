@@ -62,10 +62,7 @@ export function defaultDatetimeVariable(stored?: DatetimeDefault | null): DateRa
   };
 }
 
-export function applySearchParamsToDatetime(
-  dt: DateRangeVariable,
-  params: URLSearchParams,
-): DateRangeVariable {
+export function applySearchParamsToDatetime(dt: DateRangeVariable, params: URLSearchParams): DateRangeVariable {
   return { ...dt, from: params.get("from") || dt.from, to: params.get("to") || dt.to };
 }
 
@@ -79,11 +76,7 @@ export function sameVariableValue(a: VariableState, b: VariableState | undefined
   return false;
 }
 
-export function withDatetimeInSearchParams(
-  base: URLSearchParams,
-  dt: DateRangeVariable,
-  defaultDt: DateRangeVariable,
-): URLSearchParams {
+export function withDatetimeInSearchParams(base: URLSearchParams, dt: DateRangeVariable, defaultDt: DateRangeVariable): URLSearchParams {
   const params = new URLSearchParams(base);
   if (sameVariableValue(dt, defaultDt)) {
     params.delete("from");
@@ -294,6 +287,11 @@ export function referencedVariableNames(sql: string): string[] {
   return [...names];
 }
 
+export function unknownVariables(sql: string, variables: DashboardVariable[]): string[] {
+  const known = new Set([...variables.map((v) => v.name), ...Object.keys(templateData([defaultDatetimeVariable()]))]);
+  return templateVariables(sql).filter((name) => !known.has(name));
+}
+
 export function variableConnections(v: DashboardVariable): string[] {
   if (v.type === "autocomplete") return v.connections;
   if (hasOptionList(v) && v.source.kind === "query") return v.source.connections;
@@ -452,8 +450,7 @@ export function withVariableValues(definitions: DashboardVariable[], values: Var
     if (isDateRange(def) && def.name === DATETIME_VARIABLE_NAME) return withDatetimeValues(def, values);
     const value = values[def.name];
     if (value === undefined) return def;
-    if (isDateRange(def))
-      return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
+    if (isDateRange(def)) return typeof value === "object" && !Array.isArray(value) ? { ...def, from: value.from, to: value.to } : def;
     if (def.type === "multiselect") return Array.isArray(value) ? { ...def, values: value } : def;
     return typeof value === "string" ? { ...def, value } : def;
   });

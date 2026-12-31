@@ -289,6 +289,14 @@ export interface DashboardDefinition {
 
 export type WithPermissionSet<T extends DashboardUserState> = Omit<T, "permissions"> & { permissions: ReadonlySet<DashboardPermission> };
 
+export interface FetchedPanel extends Omit<PanelView, "dependsOn"> {
+  dependsOn: ReadonlySet<string>;
+}
+
+export interface FetchedDashboard extends Omit<WithPermissionSet<DashboardView>, "panels"> {
+  panels: FetchedPanel[];
+}
+
 export type EditableDashboard = Omit<WithPermissionSet<DashboardView>, "panels" | "variables"> & DashboardDefinition;
 
 export type DashboardVisibility = "private" | "team" | "public";

@@ -46,7 +46,12 @@ export function SettingsHome() {
       </SettingsGroup>
       <SettingsGroup label="Access">
         {canManage && (
-          <SettingsCard href="/settings/users" icon={User} title="Users" description="People who can sign in and the teams they belong to" />
+          <SettingsCard
+            href="/settings/users"
+            icon={User}
+            title="Users"
+            description="People who can sign in and the teams they belong to"
+          />
         )}
         <SettingsCard href="/settings/teams" icon={Users} title="Teams" description="Who can reach which connections and dashboards" />
         <SettingsCard href="/settings/apps" icon={KeyRound} title="Apps" description="Keys that let AI tools use Lizard through MCP" />
@@ -63,12 +68,7 @@ export function SettingsHome() {
             />
           )}
           {isAdmin && config.features.backup && (
-            <SettingsCard
-              href="/settings/backup"
-              icon={DatabaseBackup}
-              title="Backup"
-              description="Export or restore Lizard's own data"
-            />
+            <SettingsCard href="/settings/backup" icon={DatabaseBackup} title="Backup" description="Export or restore Lizard's own data" />
           )}
         </SettingsGroup>
       )}

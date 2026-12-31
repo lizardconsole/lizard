@@ -2,7 +2,7 @@
 
 import { CircleCheck, CircleX, Loader2 } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { useTick } from "@/hooks/timer";
+import { useInterval } from "@/hooks/timer";
 import { request } from "@/lib/request";
 import { cn } from "@/lib/utils";
 import type { ExportStreamProgress } from "@/lib/exports/streams";
@@ -16,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { DialogRoot as Dialog, DialogContent, DialogTitle, DialogFooter } from "@/components/dialog";
 
-const PROGRESS_POLL_MS = 500;
+const PROGRESS_POLL_INTERVAL = 500;
 
 function rowsLabel(rowCount: number): string {
   return `${rowCount.toLocaleString()} ${rowCount === 1 ? "row" : "rows"}`;
@@ -108,7 +108,7 @@ export function ExportStreams() {
     return () => controller.abort();
   }, []);
 
-  useTick(
+  useInterval(
     () => {
       const signal = unmounted.current?.signal;
       if (!signal) return;
@@ -128,7 +128,7 @@ export function ExportStreams() {
           .finally(() => inFlight.current.delete(s.token));
       }
     },
-    anyStreaming ? PROGRESS_POLL_MS : null,
+    { delay: PROGRESS_POLL_INTERVAL, enabled: anyStreaming },
   );
 
   const hidden = streams.filter((s) => s.hidden);

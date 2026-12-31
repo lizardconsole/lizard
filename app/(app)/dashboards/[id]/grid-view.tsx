@@ -1,6 +1,6 @@
 "use client";
 
-import type { DashboardRow, Panel, PanelLayoutItem, PanelView } from "@/lib/types";
+import type { DashboardRow, FetchedPanel, Panel, PanelLayoutItem } from "@/lib/types";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -17,7 +17,14 @@ import { DashboardGrid } from "./dashboard-grid";
 import { DashboardHeader } from "./dashboard-header";
 import { DuplicateDashboardDialog } from "./duplicate-dashboard-dialog";
 import { EditPanelModal } from "./edit-panel-modal";
-import { useDashboardEditor, useDashboardLive, usePanelActions, type DashboardEditorOptions, type VariablePatch } from "./hooks";
+import {
+  useDashboardEditor,
+  useDashboardLive,
+  useDashboardRefresh,
+  usePanelActions,
+  type DashboardEditorOptions,
+  type VariablePatch,
+} from "./hooks";
 import { PanelCard } from "./panel-card";
 import { RowHeader } from "./row-header";
 import { SavedPanel } from "./saved-panel";
@@ -59,6 +66,7 @@ export function GridDashboardView({
   const actions = usePanelActions({ dashboardId: dash.id, variables, editor });
   const { editMode, rows, editingPanel, usesSavedData, liveVariables, hasDatetime } = editor;
   useDashboardLive(dash.id, { enabled: !editMode });
+  useDashboardRefresh(dash.refreshSeconds);
   const [addingTo, setAddingTo] = useState<AddPanelTarget | null>(null);
   const [duplicating, setDuplicating] = useState(false);
   const [collapsed, setCollapsed] = usePref<Record<string, boolean>>(`dashboard.${dash.id}.rows.collapsed`, EMPTY_OBJECT);
@@ -79,7 +87,6 @@ export function GridDashboardView({
   function cardProps(id: string): Omit<DashboardPanelProps, "panel"> {
     return {
       locked: lockedIds.has(id),
-      refreshSeconds: dash.refreshSeconds,
       editable: editMode,
       onCopy: canChange ? () => copyPanel(dash.id, id) : undefined,
       onDelete: () => actions.deletePanel(id),
@@ -90,9 +97,14 @@ export function GridDashboardView({
     };
   }
 
-  function renderSaved(panel: PanelView) {
+  function renderSaved(panel: FetchedPanel) {
     return (
-      <SavedPanel {...cardProps(panel.id)} panel={panel} variables={hasDatetime ? [...variables, datetime] : variables} dashboardId={dash.id} />
+      <SavedPanel
+        {...cardProps(panel.id)}
+        panel={panel}
+        variables={hasDatetime ? [...variables, datetime] : variables}
+        dashboardId={dash.id}
+      />
     );
   }
 

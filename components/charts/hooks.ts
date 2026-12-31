@@ -1,5 +1,6 @@
 "use client";
 
+import { usePanelQuery } from "@/lib/dashboard/panel";
 import { request } from "@/lib/request";
 import { toast } from "sonner";
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -10,6 +11,7 @@ import type {
   DashboardSummary,
   DashboardUserState,
   DashboardView,
+  FetchedDashboard,
   WithPermissionSet,
 } from "@/lib/types";
 import { DASHBOARDS_QUERY_KEY, dashboardListKey } from "@/lib/query-keys";
@@ -48,6 +50,11 @@ export interface DashboardsPage {
 
 function withPermissionSet<T extends DashboardUserState>(dashboard: T): WithPermissionSet<T> {
   return { ...dashboard, permissions: new Set(dashboard.permissions) };
+}
+
+function selectDashboard(dashboard: DashboardView): FetchedDashboard {
+  const panels = dashboard.panels.map((panel) => ({ ...panel, dependsOn: new Set(panel.dependsOn) }));
+  return { ...withPermissionSet(dashboard), panels };
 }
 
 function selectDashboards({ rows, total }: DashboardsPage) {
@@ -100,19 +107,27 @@ interface InvalidateDashboardOptions {
 
 export function useDashboard(id: string) {
   return useQuery({
-    queryKey: ["dashboard", id],
+    queryKey: useDashboard.key(id),
     queryFn: ({ signal }) => request<DashboardView>(`/api/dashboards/${id}`, { signal }),
-    select: withPermissionSet<DashboardView>,
+    select: selectDashboard,
   });
 }
 
 export namespace useDashboard {
+  export function key(id: string) {
+    return ["dashboard", id];
+  }
+
+  export function update(qc: QueryClient, id: string, change: (dash: DashboardView) => DashboardView): void {
+    qc.setQueryData<DashboardView>(key(id), (dash) => dash && change(dash));
+  }
+
   export function definition(id: string) {
     return queryOptions({
-      queryKey: ["dashboard", id, "definition"],
+      queryKey: [...key(id), "definition"],
       queryFn: async ({ client, signal }) => {
         const definition = await request<DashboardDefinition>(`/api/dashboards/${id}/content`, { signal });
-        await client.refetchQueries({ queryKey: ["dashboard", id], exact: true }, { throwOnError: true });
+        await client.refetchQueries({ queryKey: key(id), exact: true }, { throwOnError: true });
         return definition;
       },
       staleTime: 0,
@@ -130,8 +145,8 @@ export namespace useDashboard {
         predicate: ({ queryKey: [scope, , kind, dashboardId] }) => scope === "panel" && kind === "saved" && dashboardId === id,
       });
     }
-    for (const panelId of panels) void qc.invalidateQueries({ queryKey: ["panel", panelId, "saved"] });
-    await qc.invalidateQueries({ queryKey: ["dashboard", id] });
+    for (const panelId of panels) void usePanelQuery.invalidate(qc, panelId, "saved");
+    await qc.invalidateQueries({ queryKey: key(id) });
   }
 }
 
@@ -145,7 +160,7 @@ export function useDashboardPin(dashboardId: string) {
       qc.setQueriesData<DashboardsPage>({ queryKey: useDashboards.key }, (old) =>
         Array.isArray(old?.rows) ? { ...old, rows: old.rows.map((d) => (d.id === dashboardId ? { ...d, pinned: next } : d)) } : old,
       );
-      qc.setQueryData<DashboardView>(["dashboard", dashboardId], (old) => (old ? { ...old, pinned: next } : old));
+      useDashboard.update(qc, dashboardId, (dash) => ({ ...dash, pinned: next }));
     },
     onError: (e, next) =>
       toast.error(e instanceof Error ? e.message : next ? "Couldn't pin the dashboard" : "Couldn't unpin the dashboard"),

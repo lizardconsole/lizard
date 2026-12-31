@@ -196,6 +196,11 @@ async function panelsByDashboard(ids: string[]): Promise<Map<string, Panel[]>> {
   return Map.groupBy(rows.map(rowToPanel), (p) => p.dashboardId);
 }
 
+export async function dashboardIdsByPanel(panelIds: string[]): Promise<Map<string, string>> {
+  const rows = await db().selectFrom("panels").select(["id", "dashboard_id"]).where("id", "in", panelIds).execute();
+  return new Map(rows.map((r) => [r.id, r.dashboard_id]));
+}
+
 export async function connectionNamesById(ids: string[]): Promise<Map<string, string>> {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return new Map();
@@ -637,6 +642,16 @@ export async function saveDashboardPanels(id: string, changes: PanelChange[], sa
     }
     await recordVersionIfChanged(existing, savedBy);
     return saved;
+  });
+}
+
+export async function removeDashboardPanels(id: string, panelIds: string[], savedBy: string | null): Promise<void> {
+  await transaction(async () => {
+    await lockKeys(`dashboard:${id}`);
+    const existing = await getDashboard(id);
+    if (!existing) throw new CrudError("Dashboard not found", 404);
+    await db().deleteFrom("panels").where("dashboard_id", "=", id).where("id", "in", panelIds).execute();
+    await recordVersionIfChanged(existing, savedBy);
   });
 }
 

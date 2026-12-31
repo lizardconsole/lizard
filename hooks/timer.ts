@@ -30,27 +30,20 @@ export function useDebounced<T>(value: T, delayMs: number): T {
   return debounced;
 }
 
-export function useInterval(callback: () => void, delayMs: number | null) {
-  const savedCallback = useRef(callback);
-  savedCallback.current = callback;
-
-  useEffect(() => {
-    if (delayMs === null) return;
-    const id = setInterval(() => savedCallback.current(), delayMs);
-    return () => clearInterval(id);
-  }, [delayMs]);
+export interface IntervalOptions {
+  delay: number;
+  enabled?: boolean;
 }
 
-export function useTick(callback: () => void, delayMs: number | null) {
+export function useInterval(callback: () => void, { delay, enabled = true }: IntervalOptions): void {
   const savedCallback = useRef(callback);
   savedCallback.current = callback;
 
   useEffect(() => {
-    if (delayMs === null) return;
-    savedCallback.current();
-    const id = setInterval(() => savedCallback.current(), delayMs);
+    if (!enabled) return;
+    const id = setInterval(() => savedCallback.current(), delay);
     return () => clearInterval(id);
-  }, [delayMs]);
+  }, [delay, enabled]);
 }
 
 export type TimeoutCallback = () => void;

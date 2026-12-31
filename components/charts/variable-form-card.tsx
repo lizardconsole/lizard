@@ -515,8 +515,8 @@ export function VariableFormCard({ initial, variables = [], onCancel, onSave }: 
             />
             <p className="text-[11.5px] text-muted-foreground-faint">
               Goes in as a complete timestamp, so it needs no quotes. To match the whole day:{" "}
-              <span className="code">{`created_at BETWEEN \${${draft.name || "name"} | start} AND \${${draft.name || "name"} | end}`}</span>. For
-              a month, use <span className="code">start: &apos;month&apos;</span>.
+              <span className="code">{`created_at BETWEEN \${${draft.name || "name"} | start} AND \${${draft.name || "name"} | end}`}</span>
+              . For a month, use <span className="code">start: &apos;month&apos;</span>.
             </p>
           </Field>
         )}

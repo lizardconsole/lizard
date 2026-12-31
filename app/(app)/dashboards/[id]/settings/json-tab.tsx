@@ -34,7 +34,7 @@ export function JsonTab({ dash }: JsonTabProps) {
   const confirmReplace = useConfirm({ confirmLabel: "Replace", destructive: false });
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { data: exported } = useQuery({
-    queryKey: ["dashboard", dash.id, "export"],
+    queryKey: [...useDashboard.key(dash.id), "export"],
     queryFn: ({ signal }) => request<DashboardExport>(`/api/dashboards/${dash.id}/export`, { signal }),
   });
   const exportedJson = useMemo(() => (exported ? JSON.stringify(exported, null, 2) : ""), [exported]);

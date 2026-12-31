@@ -1,195 +1,252 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { z } from "zod";
-import type { Panel } from "@/lib/types";
 import type { User } from "@/lib/auth/store";
-import type { DashboardPatch } from "@/lib/schemas/dashboard";
-import { abort } from "@/lib/handler";
-import { permission } from "@/lib/auth/permission";
-import { lockedPanelIds } from "@/lib/auth/session";
-import { connectionNamesById, listDashboardsFor, type PanelChange } from "@/lib/metadata/dashboard";
-import { toDashboardView } from "@/lib/dashboard-view";
-import { variableConnections, withVariableConnections } from "@/lib/dashboard-variables";
-import { DEFAULT_DASHBOARD_SORT, dashboardVisibility } from "@/lib/types";
-import { v7 } from "@/lib/uuid";
-import { createDashboard, editDashboard, savePanels } from "../../dashboards/save";
-import { requireConnections, requireDashboard, requireEditorApp } from "../access";
-import { resolveQuery, type ResolvedQuery } from "../query/tool";
-import { toolError, toToolResult, type ActionContext } from "../tool-result";
-import { inputSchema, type createParams, type getParams, type listParams, type PanelInput, type panelsParams, type updateParams } from "./schemas";
+import { z } from "zod";
+import { QUERY_BATCH_MAX_SIZE } from "@/config";
+import { optional } from "@/lib/zod";
+import { blockViewSchema } from "@/lib/schemas/block-spec";
+import { queryDialectSchema, variableNameSchema } from "@/lib/schemas/dashboard";
+import { DASHBOARD_GRID_COLUMNS, MAX_PANEL_HEIGHT, MIN_PANEL_HEIGHT } from "@/lib/dashboard-layout";
+import { DASHBOARD_SORTS } from "@/lib/types";
+import { toToolResult } from "../tool-result";
+import {
+  addOrUpdatePanels,
+  createDashboard,
+  getDashboard,
+  getPanels,
+  listDashboards,
+  removeSavedPanels,
+  runSavedPanels,
+  updateDashboard,
+} from "./actions";
 
-const DESCRIPTION = "Manage dashboards and their panels. Filters in SQL: status = ${status | quote}, created_at >= ${_from}";
+const dashboardId = z.string().min(1);
+const name = z.string().min(1);
+const tags = z.array(z.string().min(1));
+const refreshSeconds = z.number().int().min(0).describe("0 turns it off");
+const showDatetime = z.boolean().describe("Date range picker, fills ${_from} and ${_to}");
+const panelIds = z.array(z.uuid()).min(1).describe("All from one dashboard");
+const connections = z.array(z.string().min(1)).min(1).describe("Names or ids. More than one uses DuckDB SQL");
+const sql = z.string().min(1).describe("Read-only");
+const dialect = queryDialectSchema.describe("Only for mongo shell syntax");
+const view = z.discriminatedUnion("kind", blockViewSchema.options.map((o) => o.strict()) as unknown as typeof blockViewSchema.options);
 
-const LIST_PAGE_SIZE = 20;
+const variableBase = { name: variableNameSchema, label: z.string() };
 
-interface PanelResult {
-  id: string;
-  title?: string | undefined;
-  status: "added" | "updated" | "failed";
-  error?: string;
-}
+const optionQuery = {
+  connections,
+  sql,
+  dialect: optional(dialect),
+  valueField: optional(z.string()),
+  labelField: optional(z.string()),
+};
 
-interface PreparedPanel {
-  result: PanelResult;
-  change?: PanelChange;
-}
+const optionSource = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("static"), options: z.array(z.object({ label: z.string(), value: z.string().min(1) })) }),
+  z.object({ kind: z.literal("query"), ...optionQuery }),
+]);
 
-function dashboardPath(id: string): string {
-  return `/dashboards/${id}`;
-}
+const variableSchema = z.discriminatedUnion("type", [
+  z.object({ ...variableBase, type: z.enum(["text", "number", "date", "datetime"]), value: z.string().default("") }),
+  z.object({ ...variableBase, type: z.enum(["daterange", "datetimerange"]), from: z.string(), to: z.string() }),
+  z.object({ ...variableBase, type: z.literal("select"), source: optionSource, value: z.string().default("") }),
+  z.object({ ...variableBase, type: z.literal("multiselect"), source: optionSource, values: z.array(z.string()).default([]) }),
+  z.object({
+    ...variableBase,
+    type: z.literal("autocomplete"),
+    ...optionQuery,
+    descriptionField: optional(z.string()),
+    limit: optional(z.number().int().min(1).max(200)),
+    value: z.string().default(""),
+  }),
+]);
 
-async function list(params: z.infer<typeof listParams>, { user }: ActionContext) {
-  const { page = 1 } = params;
-  const configs = await requireConnections(user, params.connections ?? []);
-  const { rows, total } = await listDashboardsFor(user, {
-    q: params.q ?? "",
-    tags: params.tags ?? [],
-    ownerId: params.owner,
-    audience: params.audience,
-    connections: configs.map((c) => c.id),
-    pinnedOnly: params.pinned ?? false,
-    sort: params.sort ?? DEFAULT_DASHBOARD_SORT,
-    limit: LIST_PAGE_SIZE,
-    offset: (page - 1) * LIST_PAGE_SIZE,
-  });
-  const dashboards = rows.map((d) => ({
-    id: d.id,
-    name: d.name,
-    path: dashboardPath(d.id),
-    tags: d.tags,
-    owner: d.owner && { id: d.owner.id, name: d.owner.name },
-    visibility: dashboardVisibility(d),
-    teams: d.teams,
-    panels: d.panelCount,
-    canEdit: d.permissions.includes("edit"),
-  }));
-  return { dashboards, page, pages: Math.ceil(total / LIST_PAGE_SIZE), total };
-}
+const variables = z.array(variableSchema).describe("Filters to add or replace by name");
 
-async function get({ dashboard: id }: z.infer<typeof getParams>, { user }: ActionContext) {
-  const dashboard = await requireDashboard(user, id);
-  const permissions = (await permission.dashboard.checker(user))(dashboard);
-  const details = {
-    id,
-    name: dashboard.name,
-    path: dashboardPath(id),
-    tags: dashboard.tags,
-    visibility: dashboardVisibility(dashboard),
-    refreshSeconds: dashboard.refreshSeconds ?? 0,
-    showDatetime: dashboard.options.showDatetime ?? false,
-    canEdit: permissions.includes("edit"),
-  };
-  if (!details.canEdit) {
-    const locked = await lockedPanelIds(user, dashboard.panels);
-    const { panels, variables } = toDashboardView(dashboard, { owner: null, permissions, pinned: false, lockedPanelIds: locked });
-    return { ...details, panels: panels.map(({ id: panelId, title, spec }) => ({ id: panelId, title, view: spec.view })), variables };
-  }
-  const nameById = await connectionNamesById([
-    ...dashboard.panels.flatMap((p) => p.connections),
-    ...dashboard.variables.flatMap(variableConnections),
-  ]);
-  const toNames = (ids: string[]) => ids.map((key) => nameById.get(key) ?? key);
-  return {
-    ...details,
-    rows: (dashboard.options.rows ?? []).map(({ title, y }) => ({ title, y })),
-    panels: dashboard.panels.map(({ id: panelId, title, connections: ids, spec, x, y, w, h }) => ({
-      id: panelId,
-      title,
-      connections: toNames(ids),
-      sql: spec.query.sql,
-      dialect: spec.query.dialect,
-      view: spec.view,
-      cacheSeconds: spec.cacheSeconds,
-      x,
-      y,
-      w,
-      h,
-    })),
-    variables: dashboard.variables.map((v) => withVariableConnections(v, toNames(variableConnections(v)))),
-  };
-}
+const rowSchema = z.strictObject({
+  id: optional(z.string().min(1).describe("Leave out to add")),
+  title: optional(z.string().min(1)),
+  y: optional(z.number().int().min(0).describe("The header is 1 high")),
+});
 
-async function create({ name, tags, refreshSeconds, showDatetime }: z.infer<typeof createParams>, { user }: ActionContext) {
-  requireEditorApp(user);
-  if (!(await permission.can.role(user, "editor"))) abort.forbidden("The owner of this app needs the editor role on a team to create dashboards");
-  const dashboard = await createDashboard(user, {
-    name,
-    tags,
-    showDatetime,
-    refreshSeconds: refreshSeconds || null,
-    shared: false,
-    teams: [],
-  });
-  return { id: dashboard.id, name: dashboard.name, path: dashboardPath(dashboard.id) };
-}
+const rows = z.array(rowSchema).min(1).describe("Sections. Each holds the panels below it, up to the next one");
 
-async function update(params: z.infer<typeof updateParams>, { user }: ActionContext) {
-  const { dashboard: id, name, tags, refreshSeconds, showDatetime, variables } = params;
-  await requireDashboard(user, id, "edit");
-  const patch: DashboardPatch = { name, tags, variables };
-  if (refreshSeconds !== undefined) patch.refreshSeconds = refreshSeconds || null;
-  if (showDatetime !== undefined) patch.options = { showDatetime };
-  await editDashboard(user, id, patch);
-  return { id, path: dashboardPath(id), updated: true };
-}
+const panelSchema = z.strictObject({
+  id: optional(z.uuid().describe("Leave out to add")),
+  title: optional(z.string()),
+  connections: optional(connections),
+  sql: optional(sql),
+  dialect: optional(dialect),
+  view: optional(view.describe("Fields are result column names")),
+  cacheSeconds: optional(z.number().min(0).max(3600)),
+  x: optional(z.number().int().min(0)),
+  y: optional(z.number().int().min(0)),
+  w: optional(z.number().int().min(1).max(DASHBOARD_GRID_COLUMNS)),
+  h: optional(z.number().int().min(MIN_PANEL_HEIGHT).max(MAX_PANEL_HEIGHT).describe("8 is normal")),
+});
 
-function resolvePanelQuery(
-  user: User,
-  { connections: names, sql, dialect }: PanelInput,
-  before: Panel | undefined,
-): Promise<ResolvedQuery> | null {
-  if (before && !names && !sql && !dialect) return null;
-  const saved = before?.spec.query;
-  const nextNames = names ?? before?.connections;
-  const nextSql = sql ?? saved?.sql;
-  if (!nextNames || !nextSql) return null;
-  return resolveQuery(user, nextNames, nextSql,dialect ?? (saved?.dialect === "mongo" ? saved.dialect : undefined));
-}
-
-function isComplete({ title, connections: names, sql, view }: PanelInput): boolean {
-  return title !== undefined && !!names && !!sql && !!view;
-}
-
-async function preparePanel(user: User, input: PanelInput, before: Panel | undefined): Promise<PreparedPanel> {
-  const id = input.id ?? v7();
-  const title = input.title ?? before?.title;
-  try {
-    if (!before && !isComplete(input)) {
-      abort.badRequest("This dashboard has no panel with this id. A new panel needs title, connections, sql and view");
-    }
-    const { view, cacheSeconds, x, y, w, h } = input;
-    const change: PanelChange = { id, title: input.title, view, cacheSeconds, x, y, w, h };
-    const resolved = await resolvePanelQuery(user, input, before);
-    return { result: { id, title, status: before ? "updated" : "added" }, change: { ...change, ...resolved } };
-  } catch (e) {
-    return { result: { id, title, status: "failed", error: toolError(e) } };
-  }
-}
-
-async function addOrUpdatePanels({ dashboard: id, panels }: z.infer<typeof panelsParams>, { user }: ActionContext) {
-  const dashboard = await requireDashboard(user, id, "edit");
-  const byId = new Map(dashboard.panels.map((p) => [p.id, p]));
-  const prepared = await Promise.all(panels.map((panel) => preparePanel(user, panel, panel.id ? byId.get(panel.id) : undefined)));
-  const changes = prepared.flatMap((p) => p.change ?? []);
-  if (changes.length > 0) await savePanels(user, id, changes);
-  return { path: dashboardPath(id), panels: prepared.map((p) => p.result) };
-}
-
-export function registerDashboardTool(server: McpServer, user: User): void {
-  server.registerTool("dashboard", { title: "Dashboards", description: DESCRIPTION, inputSchema }, ({ request }, ctx) =>
-    toToolResult(async () => {
-      const context: ActionContext = { user, signal: ctx.mcpReq.signal };
-      switch (request.action) {
-        case "list":
-          return list(request.params, context);
-        case "get":
-          return get(request.params, context);
-        case "create":
-          return create(request.params, context);
-        case "update":
-          return update(request.params, context);
-        case "save-panels":
-          return addOrUpdatePanels(request.params, context);
-      }
-    }),
+const panels = z
+  .array(panelSchema)
+  .min(1)
+  .describe(
+    `${DASHBOARD_GRID_COLUMNS} column grid. A new panel needs title, connections, sql and view, and goes last without x and y. Save 1 or 2 at a time`,
   );
+
+const listParams = z.strictObject({
+  q: optional(z.string()),
+  tags: optional(tags),
+  owner: optional(z.string().min(1).describe("Id")),
+  audience: optional(z.string().min(1).describe("public, private or a team id")),
+  connections: optional(z.array(z.string().min(1)).min(1).describe("Uses any of these")),
+  pinned: optional(z.boolean()),
+  sort: optional(z.enum(DASHBOARD_SORTS)),
+  page: optional(z.number().int().min(1)),
+});
+
+const getParams = z.strictObject({ dashboard: dashboardId });
+
+const getPanelsParams = z.strictObject({ panels: panelIds });
+
+const createParams = z.strictObject({
+  name,
+  tags: optional(tags),
+  refreshSeconds: optional(refreshSeconds),
+  showDatetime: optional(showDatetime),
+});
+
+const updateParams = z.strictObject({
+  dashboard: dashboardId,
+  name: optional(name),
+  tags: optional(tags),
+  refreshSeconds: optional(refreshSeconds),
+  showDatetime: optional(showDatetime),
+  variables: optional(variables),
+  removeVariables: optional(z.array(z.string().min(1)).describe("Names")),
+  rows: optional(rows),
+  removeRows: optional(z.array(z.string().min(1)).describe("Ids. Their panels stay")),
+});
+
+const savePanelsParams = z.strictObject({
+  dashboard: dashboardId,
+  panels: panels.refine(
+    (items) => {
+      const ids = items.flatMap((p) => p.id ?? []);
+      return new Set(ids).size === ids.length;
+    },
+    { message: "Panel ids must be unique" },
+  ),
+});
+
+const runPanelsParams = z.strictObject({
+  panels: z.array(z.uuid()).min(1).max(QUERY_BATCH_MAX_SIZE).describe("All from one dashboard"),
+});
+
+const removePanelsParams = z.strictObject({ panels: panelIds });
+
+export type RowInput = z.infer<typeof rowSchema>;
+export type PanelInput = z.infer<typeof panelSchema>;
+export type VariableInput = z.infer<typeof variableSchema>;
+export type ListParams = z.infer<typeof listParams>;
+export type GetParams = z.infer<typeof getParams>;
+export type GetPanelsParams = z.infer<typeof getPanelsParams>;
+export type CreateParams = z.infer<typeof createParams>;
+export type UpdateParams = z.infer<typeof updateParams>;
+export type SavePanelsParams = z.infer<typeof savePanelsParams>;
+export type RunPanelsParams = z.infer<typeof runPanelsParams>;
+export type RemovePanelsParams = z.infer<typeof removePanelsParams>;
+
+function registerReadTools(server: McpServer, user: User): void {
+  server.registerTool(
+    "list-dashboards",
+    {
+      title: "List dashboards",
+      description: "Find dashboards",
+      inputSchema: listParams,
+      annotations: { readOnlyHint: true },
+    },
+    (params, ctx) => toToolResult(() => listDashboards(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "get-dashboard",
+    {
+      title: "Get dashboard",
+      description: "Settings, filters, sections and panels, without SQL",
+      inputSchema: getParams,
+      annotations: { readOnlyHint: true },
+    },
+    (params, ctx) => toToolResult(() => getDashboard(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "run-panels",
+    {
+      title: "Run panels",
+      description: "A few rows or the error of each saved panel",
+      inputSchema: runPanelsParams,
+      annotations: { readOnlyHint: true },
+    },
+    (params, ctx) => toToolResult(() => runSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
+  );
+}
+
+function registerEditTools(server: McpServer, user: User): void {
+  server.registerTool(
+    "get-panels",
+    {
+      title: "Get panels",
+      description: "Panels with their SQL and view",
+      inputSchema: getPanelsParams,
+      annotations: { readOnlyHint: true },
+    },
+    (params, ctx) => toToolResult(() => getPanels(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "create-dashboard",
+    {
+      title: "Create dashboard",
+      description: "Starts empty, fill it with save-panels",
+      inputSchema: createParams,
+      annotations: { destructiveHint: false },
+    },
+    (params, ctx) => toToolResult(() => createDashboard(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "update-dashboard",
+    {
+      title: "Update dashboard",
+      description: "Settings, filters and sections. Send only what changes",
+      inputSchema: updateParams,
+    },
+    (params, ctx) => toToolResult(() => updateDashboard(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "save-panels",
+    {
+      title: "Save panels",
+      description:
+        "Add or change panels, sending only what changes. SQL isn't run, so test it with query first. Filters: status = ${status | quote}, created_at >= ${_from}",
+      inputSchema: savePanelsParams,
+    },
+    (params, ctx) => toToolResult(() => addOrUpdatePanels(params, { user, signal: ctx.mcpReq.signal })),
+  );
+
+  server.registerTool(
+    "remove-panels",
+    {
+      title: "Remove panels",
+      description: "Remove panels",
+      inputSchema: removePanelsParams,
+      annotations: { destructiveHint: true },
+    },
+    (params, ctx) => toToolResult(() => removeSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
+  );
+}
+
+export function registerDashboardTools(server: McpServer, user: User): void {
+  registerReadTools(server, user);
+  if (user.app?.role === "reader") return;
+  registerEditTools(server, user);
 }

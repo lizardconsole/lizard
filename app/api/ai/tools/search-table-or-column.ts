@@ -138,17 +138,21 @@ function buildDBMLResult(
   return schema2prompt(text).length > charBudget ? null : text;
 }
 
+export interface SearchTableOrColumnOptions {
+  connections?: string[] | undefined;
+  limit?: number;
+  charBudget?: number;
+}
+
 export async function searchTableOrColumn(
   catalog: Catalog,
   queries: string[],
-  scope?: string[],
-  limit = 15,
-  dbmlCharBudget = LLM_SEARCH_DBML_CHAR_BUDGET,
+  { connections, limit = 15, charBudget = LLM_SEARCH_DBML_CHAR_BUDGET }: SearchTableOrColumnOptions = {},
 ): Promise<SearchTableOrColumnResult> {
   const terms = queries.map((q) => q.trim()).filter(Boolean);
   if (terms.length === 0) return { format: "text", text: "no matches" };
 
-  const tables = [...scopedTables(catalog, scope)];
+  const tables = [...scopedTables(catalog, connections)];
   const tableByKey = new Map(
     tables.map((found) => [qualifiedName(found.conn.connectionName, found.table.schema, found.table.name), found]),
   );
@@ -206,7 +210,7 @@ export async function searchTableOrColumn(
       matchedColumnsByTable,
       bestScore,
       tableByKey,
-      charBudget: dbmlCharBudget,
+      charBudget,
     });
     if (dbml === null) continue;
     const rest = matchedKeys.slice(shown);
@@ -215,12 +219,16 @@ export async function searchTableOrColumn(
   return { format: "dbml", text: `// Matches, too large to show in full: ${matchedKeys.join(", ")}` };
 }
 
-export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog, scope?: string[]) {
+export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog, connections?: string[]) {
   return tool({
     description:
       "Fuzzy-match table/column names and comments fleet-wide. Returns DBML of the best-matching tables plus their direct relations, most relevant first (score 1.0 = exact match); matches that don't fit are listed by name.",
     inputSchema: z.object({ queries: z.array(z.string()).min(1) }),
-    execute: async ({ queries }) => (await searchTableOrColumn("catalog" in catalog ? catalog.catalog : catalog, queries, scope)).text,
+    execute: async ({ queries }) => {
+      const current = "catalog" in catalog ? catalog.catalog : catalog;
+      const { text } = await searchTableOrColumn(current, queries, { connections });
+      return text;
+    },
     toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
   });
 }

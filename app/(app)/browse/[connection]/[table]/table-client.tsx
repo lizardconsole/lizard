@@ -261,7 +261,7 @@ export function TableClient() {
     enabled: !!meta,
   });
 
-  useInterval(() => refetch(), refreshMs > 0 ? refreshMs : null);
+  useInterval(() => refetch(), { delay: refreshMs, enabled: refreshMs > 0 });
 
   if (catalogLoading) return <TableSkeleton />;
   if (catalogError) return <PagePad className="text-destructive">Failed to load catalog.</PagePad>;

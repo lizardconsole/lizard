@@ -342,9 +342,7 @@ export function Sidebar() {
                       <span className="ml-auto text-[10px] group-data-[collapsible=icon]:hidden text-muted-foreground-faint">⌘,</span>
                     )}
                   </SidebarMenuButton>
-                  {pinnedGroups[item.href] && (
-                    <PinnedSubmenu group={pinnedGroups[item.href]!} moreHref={linkHref} pathname={pathname} />
-                  )}
+                  {pinnedGroups[item.href] && <PinnedSubmenu group={pinnedGroups[item.href]!} moreHref={linkHref} pathname={pathname} />}
                 </SidebarMenuItem>
               );
             })}

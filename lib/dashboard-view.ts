@@ -1,4 +1,13 @@
-import type { Dashboard, DashboardUserState, DashboardVariable, DashboardView, LivePanel, Panel, PanelView, VariableView } from "@/lib/types";
+import type {
+  Dashboard,
+  DashboardUserState,
+  DashboardVariable,
+  DashboardView,
+  LivePanel,
+  Panel,
+  PanelView,
+  VariableView,
+} from "@/lib/types";
 import { sha1 } from "@/lib/hash";
 import { utcToIso } from "@/lib/timezone";
 import { DATETIME_VARIABLE_NAME, referencedVariableNames, variableDependencies } from "@/lib/dashboard-variables";

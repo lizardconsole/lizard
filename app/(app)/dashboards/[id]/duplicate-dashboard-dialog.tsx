@@ -1,12 +1,12 @@
 "use client";
 
-import type { DashboardView, WithPermissionSet } from "@/lib/types";
+import type { FetchedDashboard } from "@/lib/types";
 import type { CreatedResponse } from "@/lib/types/route";
 import { request } from "@/lib/request";
 import { DashboardSaveDialog } from "../dashboard-save-dialog";
 
 export interface DuplicateDashboardDialogProps {
-  dash: WithPermissionSet<DashboardView>;
+  dash: FetchedDashboard;
   open: boolean;
   onOpenChange(open: boolean): void;
 }

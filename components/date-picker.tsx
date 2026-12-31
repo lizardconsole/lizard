@@ -77,13 +77,7 @@ export function DatePicker({ id, value, includeTime, onChange, className }: Date
           }))}
         >
           <div className="flex items-center gap-2">
-            <Input
-              type="date"
-              aria-label="Date"
-              className="w-36 flex-1"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
+            <Input type="date" aria-label="Date" className="w-36 flex-1" value={date} onChange={(e) => setDate(e.target.value)} />
             {includeTime && <TimeInput value={time} disabled={!date} emptyHint="start of day" onChange={setTime} />}
             <Button size="sm" disabled={!date} onClick={() => pick(joinDateAndTime(date, includeTime ? time : ""))}>
               Apply

@@ -74,33 +74,35 @@ export namespace history {
     const pkJson = JSON.stringify(entry.pk);
     const schema = entry.schema ?? "";
     const lock = `history:${JSON.stringify([entry.connectionId, schema, entry.table, pkJson])}`;
-    void historyWrites.run(async () => {
-      await lockKeys(lock);
-      const latest = await statement(
-        `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
-      ).get<MaxRow>(entry.connectionId, schema, entry.table, pkJson);
-      const nextRevision = (latest?.m ?? 0) + 1;
-      await statement(
-        `INSERT INTO histories (id, connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        v7(),
-        entry.connectionId,
-        schema,
-        entry.table,
-        pkJson,
-        nextRevision,
-        entry.action,
-        entry.data ? JSON.stringify(entry.data) : null,
-        entry.actor || SYSTEM_ACTOR,
-      );
-      await statement(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
-        entry.connectionId,
-        schema,
-        entry.table,
-        pkJson,
-        nextRevision - HISTORY_MAX_REVISIONS,
-      );
-    }, [lock]).catch((err) => logger.warn({ err }, "failed to save row history"));
+    void historyWrites
+      .run(async () => {
+        await lockKeys(lock);
+        const latest = await statement(
+          `SELECT MAX(revision) AS m FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ?`,
+        ).get<MaxRow>(entry.connectionId, schema, entry.table, pkJson);
+        const nextRevision = (latest?.m ?? 0) + 1;
+        await statement(
+          `INSERT INTO histories (id, connection_id, "schema", "table", pk, revision, action, data, actor) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).run(
+          v7(),
+          entry.connectionId,
+          schema,
+          entry.table,
+          pkJson,
+          nextRevision,
+          entry.action,
+          entry.data ? JSON.stringify(entry.data) : null,
+          entry.actor || SYSTEM_ACTOR,
+        );
+        await statement(`DELETE FROM histories WHERE connection_id = ? AND "schema" = ? AND "table" = ? AND pk = ? AND revision <= ?`).run(
+          entry.connectionId,
+          schema,
+          entry.table,
+          pkJson,
+          nextRevision - HISTORY_MAX_REVISIONS,
+        );
+      }, [lock])
+      .catch((err) => logger.warn({ err }, "failed to save row history"));
     return Promise.resolve();
   }
 

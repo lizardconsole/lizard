@@ -2,10 +2,12 @@ import type { Dashboard, DashboardVariable } from "@/lib/types";
 import type { User } from "@/lib/auth/store";
 import type { DashboardPatch, NewDashboard } from "@/lib/schemas/dashboard";
 import { abort } from "@/lib/handler";
+import { afterCommit } from "@/lib/metadata";
 import { logAudit } from "@/lib/metadata/audit";
 import {
   addDashboard,
   getDashboard,
+  removeDashboardPanels,
   saveDashboardContent,
   saveDashboardPanels,
   updateDashboard,
@@ -71,7 +73,7 @@ export async function editDashboard(user: User, id: string, patch: DashboardPatc
     );
   }
   await updateDashboard(id, patch, user.id);
-  dashboardBus.publish(id, { type: "dashboard" });
+  afterCommit(() => dashboardBus.publish(id, { type: "dashboard" }));
   logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: patch.name ?? existing.name });
 }
 
@@ -95,8 +97,20 @@ export async function saveContent(id: string, content: DashboardContent): Promis
   await permission.connections([...new Set(newSpecs.flatMap((p) => p.connections))]);
 
   await saveDashboardContent(id, content, user.id);
-  dashboardBus.publish(id, { type: "dashboard" });
+  const changed = content.panels.filter((p) => !isEqual({ ...p, dashboardId: id }, saved.get(p.id)));
+  const removed = existing.panels.filter((p) => !incoming.has(p.id)).map((p) => p.id);
+  dashboardBus.publish(id, { type: "panel", panels: toLivePanels(changed, content.variables ?? existing.variables), removed });
   logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: content.name ?? existing.name });
+}
+
+export async function removePanels(user: User, { id, name, panels }: Dashboard, panelIds: string[]): Promise<void> {
+  await assertCanReadPanels(
+    user,
+    panels.filter((p) => panelIds.includes(p.id)),
+  );
+  await removeDashboardPanels(id, panelIds, user.id);
+  dashboardBus.publish(id, { type: "panel", panels: [], removed: panelIds });
+  logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: name });
 }
 
 export async function savePanels(user: User, id: string, changes: PanelChange[]): Promise<void> {
@@ -109,6 +123,6 @@ export async function savePanels(user: User, id: string, changes: PanelChange[])
   ]);
 
   const saved = await saveDashboardPanels(id, changes, user.id);
-  dashboardBus.publish(id, { type: "panel", panels: toLivePanels(saved, existing.variables) });
+  dashboardBus.publish(id, { type: "panel", panels: toLivePanels(saved, existing.variables), removed: [] });
   logAudit({ actor: actorOf(user), action: "dashboard_edited", sql: existing.name });
 }

@@ -2,6 +2,7 @@
 
 import { request } from "@/lib/request";
 import { config } from "@/config/client";
+import { WaitingForVariablesError } from "@/lib/dashboard/panel";
 import { variableValues } from "@/lib/dashboard-variables";
 import type { PanelResult, QueryDialect, QueryResult, QueryTarget, VariableOption, VariableView } from "@/lib/types";
 
@@ -30,13 +31,6 @@ interface BatchResultItem {
   result?: unknown;
   error?: string;
   waiting?: boolean;
-}
-
-export class WaitingForVariablesError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "WaitingForVariablesError";
-  }
 }
 
 function itemError({ error = "Query failed", waiting }: BatchResultItem): Error {

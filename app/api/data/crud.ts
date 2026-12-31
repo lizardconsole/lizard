@@ -883,12 +883,15 @@ export async function createRow(
       data: row,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
-      type: "row",
-      action: "create",
-      pk: pkFromRow(table, row),
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: tableName },
+      {
+        type: "row",
+        action: "create",
+        pk: pkFromRow(table, row),
+        ...(actor !== undefined && { actor }),
+      },
+    );
     normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
@@ -1096,12 +1099,15 @@ export async function updateRow(
       data: beforeRow,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
-      type: "row",
-      action: "update",
-      pk,
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: tableName },
+      {
+        type: "row",
+        action: "update",
+        pk,
+        ...(actor !== undefined && { actor }),
+      },
+    );
     normalizeJsonColumns([row], jsonDocumentColumns(table, jsonCols));
     return row;
   } catch (e) {
@@ -1162,12 +1168,15 @@ export async function deleteRow(
       data: beforeRow,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: tableName }, {
-      type: "row",
-      action: "delete",
-      pk,
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: tableName },
+      {
+        type: "row",
+        action: "delete",
+        pk,
+        ...(actor !== undefined && { actor }),
+      },
+    );
     return { deleted: res.rowCount };
   } catch (e) {
     await client.rollback().catch(() => {});

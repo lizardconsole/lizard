@@ -184,7 +184,7 @@ describe("searchTableOrColumn", () => {
   });
 
   it("stays DBML when the matches don't fit, naming the tables it couldn't show", async () => {
-    const { format, text } = await searchTableOrColumn(catalog, ["revenue"], undefined, 15, 10);
+    const { format, text } = await searchTableOrColumn(catalog, ["revenue"], { charBudget: 10 });
     expect(format).toBe("dbml");
     expect(text).toContain("mydb.public.orders");
     expect(text).not.toContain("table,score,columns");

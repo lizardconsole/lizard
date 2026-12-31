@@ -17,7 +17,7 @@ async function* dashboardMessages(id: string, { signal }: AbortOptions): AsyncGe
           user,
           event.panels.map(({ view, connections }) => ({ id: view.id, connections })),
         );
-        yield { type: "panel", panels: event.panels.map((p) => p.view), lockedPanelIds: locked };
+        yield { type: "panel", panels: event.panels.map((p) => p.view), removed: event.removed, lockedPanelIds: locked };
       }
     }
   } catch (err) {

@@ -105,7 +105,11 @@ describe("app sign-in", () => {
     await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
     await auth.updateUser(owner.id, { name: undefined, disabled: false, password: undefined });
 
-    await db().updateTable("app_keys").set({ expires_at: new Date(0).toISOString() }).where("id", "=", keyId).execute();
+    await db()
+      .updateTable("app_keys")
+      .set({ expires_at: new Date(0).toISOString() })
+      .where("id", "=", keyId)
+      .execute();
     await expect(permission.app.signIn()).rejects.toMatchObject({ status: 401 });
   });
 
@@ -199,7 +203,12 @@ describe("app access", () => {
     await signInAsApp(adminId, "reader", [shopId]);
     const app = await permission.app.signIn();
     await expect(permission.dashboard.variables(app, "read", [variable])).rejects.toMatchObject({ status: 403 });
-    expect(await lockedPanelIds(app, [{ id: "a", connections: [billingId] }, { id: "b", connections: [shopId] }])).toEqual(["a"]);
+    expect(
+      await lockedPanelIds(app, [
+        { id: "a", connections: [billingId] },
+        { id: "b", connections: [shopId] },
+      ]),
+    ).toEqual(["a"]);
 
     const { app: _app, ...person } = app;
     await expect(permission.dashboard.variables(person, "read", [variable])).resolves.toBeUndefined();

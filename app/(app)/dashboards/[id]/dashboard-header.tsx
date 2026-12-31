@@ -1,6 +1,6 @@
 "use client";
 
-import type { DashboardView, DateRangeVariable, WithPermissionSet } from "@/lib/types";
+import type { DateRangeVariable, FetchedDashboard } from "@/lib/types";
 import type { RefreshSecondsPatch } from "@/lib/types/dashboard";
 import Link from "next/link";
 import { ChevronDown, ClipboardPaste, Copy, Edit, Loader2, Plus, Rows3, Settings2, Undo2 } from "lucide-react";
@@ -120,7 +120,7 @@ function EditActions({ editor, canDuplicate, onDuplicate }: EditActionsProps) {
 }
 
 export interface DashboardHeaderProps extends AddMenuProps {
-  dash: WithPermissionSet<DashboardView>;
+  dash: FetchedDashboard;
   datetime: DateRangeVariable;
   editor: DashboardEditor;
   onDatetimeChange(patch: VariablePatch): void;

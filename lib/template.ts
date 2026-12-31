@@ -133,6 +133,10 @@ export function template(content: string, data: TemplateData, dialect: QueryDial
   }
 }
 
+export function assertTemplate(content: string, dialect: QueryDialect): void {
+  parsed(content, dialect);
+}
+
 export function templateVariables(content: string): string[] {
   try {
     return [...new Set(SQL.globalVariablesSync(content))];

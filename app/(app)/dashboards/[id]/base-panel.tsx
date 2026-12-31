@@ -1,13 +1,10 @@
 "use client";
 
 import type { RefObject } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient, type QueryFunction } from "@tanstack/react-query";
-import { useTimeout } from "@/hooks/timer";
+import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { ClipboardCopy, Copy, Download, Expand, GripVertical, ImageDown, MoreVertical, Pencil, RefreshCw, Trash2 } from "lucide-react";
-import type { PanelLayoutItem, PanelResult, PanelView } from "@/lib/types";
-import { config } from "@/config/client";
-import { stableJitter } from "@/lib/jitter";
+import type { PanelView } from "@/lib/types";
 import { BlockRenderer } from "@/components/charts/block-renderer";
 import { formatNumber, type EchartsExportHandle } from "@/components/charts/chart-renderer";
 import { StatIcon } from "@/components/charts/stat";
@@ -25,16 +22,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { resultToCsv, downloadBlob } from "@/lib/csv";
 import { useConnectionNames } from "@/components/connections/hooks";
-import { WaitingForVariablesError } from "./query-batch-loader";
-
-const PANEL_CANCEL_DELAY_MS = 1_000;
+import { usePanelQuery, WaitingForVariablesError, type PanelQueryState } from "@/lib/dashboard/panel";
 
 export const PANEL_LOOKAHEAD_MARGIN = "50% 0px";
 
 export interface DashboardPanelProps {
   panel: Omit<PanelView, "dependsOn" | "revision">;
   locked: boolean;
-  refreshSeconds: number | null;
   editable: boolean;
   onCopy?: (() => void) | undefined;
   onDelete(): void;
@@ -44,60 +38,7 @@ export interface DashboardPanelProps {
   onTimeRangeSelect?: ((from: string, to: string) => void) | undefined;
 }
 
-export interface PanelQueryOptions {
-  panel: PanelLayoutItem;
-  enabled: boolean;
-  visible: boolean;
-  refreshSeconds: number | null;
-  queryKey: readonly unknown[];
-  queryFn: QueryFunction<PanelResult>;
-}
-
-export interface PanelQueryState {
-  data: PanelResult | undefined;
-  error: Error | null;
-  isPending: boolean;
-}
-
-function retryQuery(failures: number, error: Error): boolean {
-  return failures < 1 && !(error instanceof WaitingForVariablesError);
-}
-
-export function usePanelQuery({ panel, enabled, visible, refreshSeconds, queryKey, queryFn }: PanelQueryOptions): PanelQueryState {
-  const qc = useQueryClient();
-  const refreshJitterMs = useMemo(
-    () => (refreshSeconds ? stableJitter(panel.id, Math.min(refreshSeconds * 200, config.PANEL_REFRESH_MAX_JITTER)) : 0),
-    [panel.id, refreshSeconds],
-  );
-  const fullKey = ["panel", panel.id, ...queryKey];
-  const cancelled = useRef(false);
-  const { data, error, isPending, isFetching, refetch } = useQuery<PanelResult>({
-    enabled,
-    queryKey: fullKey,
-    queryFn,
-    retry: retryQuery,
-    staleTime: 30_000,
-    refetchInterval: enabled && refreshSeconds ? refreshSeconds * 1000 + refreshJitterMs : false,
-  });
-
-  useTimeout(
-    () => {
-      cancelled.current = true;
-      void qc.cancelQueries({ queryKey: fullKey, exact: true });
-    },
-    { delay: PANEL_CANCEL_DELAY_MS, enabled: !visible && isFetching },
-  );
-
-  useEffect(() => {
-    if (!visible || !enabled || !cancelled.current) return;
-    cancelled.current = false;
-    void refetch();
-  }, [visible, enabled, refetch]);
-
-  return { data, error, isPending };
-}
-
-export interface BasePanelProps extends Omit<DashboardPanelProps, "refreshSeconds">, PanelQueryState {
+export interface BasePanelProps extends DashboardPanelProps, PanelQueryState {
   viewportRef: RefObject<HTMLDivElement | null>;
   waitingMessage?: string | null;
 }
@@ -141,7 +82,7 @@ export function BasePanel({
   const statView = spec.view.kind === "chart" && spec.view.chartType === "stat" ? spec.view : null;
   const canExportImage = spec.view.kind === "chart" && !statView;
   const frame = spec.view.kind === "gallery" ? "p-3" : "panel p-3";
-  const refresh = () => qc.invalidateQueries({ queryKey: ["panel", panel.id] });
+  const refresh = () => usePanelQuery.invalidate(qc, panel.id);
   const exportCsv = () => {
     if (!data) return;
     downloadBlob(resultToCsv(data), "text/csv;charset=utf-8", `${title || "panel"}.csv`);

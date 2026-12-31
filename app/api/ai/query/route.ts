@@ -83,11 +83,7 @@ async function planResult({ plan, execution }: PlanQueryResult, options: PlanRes
   return runGuardedQuery({ target, connections, sql, dialect }, options);
 }
 
-async function* runQuery(
-  body: z.infer<typeof bodySchema>,
-  actor: Actor,
-  signal: AbortSignal,
-): AsyncGenerator<AiQueryEvent, void, unknown> {
+async function* runQuery(body: z.infer<typeof bodySchema>, actor: Actor, signal: AbortSignal): AsyncGenerator<AiQueryEvent, void, unknown> {
   const today = todayInZone(await requestTimezone());
 
   let initialMessages: ModelMessage[] | undefined;

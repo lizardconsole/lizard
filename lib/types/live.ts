@@ -29,6 +29,7 @@ export interface LivePanel {
 export interface LivePanelEvent {
   type: "panel";
   panels: LivePanel[];
+  removed: string[];
 }
 
 export type DashboardEvent = LiveDashboardEvent | LivePanelEvent;
@@ -38,6 +39,7 @@ export type TableEvent = LiveRowEvent | LiveCommentEvent;
 export interface LivePanelMessage {
   type: "panel";
   panels: PanelView[];
+  removed: string[];
   lockedPanelIds: string[];
 }
 

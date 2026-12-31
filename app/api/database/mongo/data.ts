@@ -452,12 +452,15 @@ export async function mongoCreateRow(
       data: serialized,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
-      type: "row",
-      action: "create",
-      pk: pkFromRow(table, serialized),
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: table.name },
+      {
+        type: "row",
+        action: "create",
+        pk: pkFromRow(table, serialized),
+        ...(actor !== undefined && { actor }),
+      },
+    );
     return serialized;
   } catch (e) {
     throw friendlyError(e);
@@ -568,12 +571,15 @@ export async function mongoUpdateRow(
       data: beforeSerialized,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
-      type: "row",
-      action: "update",
-      pk,
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: table.name },
+      {
+        type: "row",
+        action: "update",
+        pk,
+        ...(actor !== undefined && { actor }),
+      },
+    );
     return serialized;
   } catch (e) {
     if (e instanceof CrudError) throw e;
@@ -614,12 +620,15 @@ export async function mongoDeleteRow(
       data: beforeSerialized,
       actor,
     });
-    tableBus.publishRow({ connectionId: conn.id, schema: table.schema, table: table.name }, {
-      type: "row",
-      action: "delete",
-      pk,
-      ...(actor !== undefined && { actor }),
-    });
+    tableBus.publishRow(
+      { connectionId: conn.id, schema: table.schema, table: table.name },
+      {
+        type: "row",
+        action: "delete",
+        pk,
+        ...(actor !== undefined && { actor }),
+      },
+    );
     return { deleted: res.deletedCount };
   } catch (e) {
     if (e instanceof CrudError) throw e;

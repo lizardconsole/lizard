@@ -6,17 +6,17 @@ import type {
   DashboardView,
   DateRangeVariable,
   DashboardLiveMessage,
+  FetchedDashboard,
+  FetchedPanel,
   LivePanelMessage,
   Panel,
   PanelDraft,
-  PanelView,
   VariableView,
-  WithPermissionSet,
 } from "@/lib/types";
 import type { TimeRange } from "@/lib/date";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { focusManager, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Layout } from "react-grid-layout";
 import { toast, type ExternalToast } from "sonner";
 import { z } from "zod";
@@ -24,7 +24,10 @@ import { useDashboard } from "@/components/charts/hooks";
 import { useConfirm } from "@/hooks/alert";
 import { createLocalStorage } from "@/hooks/localstorage";
 import { createQuerySchema } from "@/hooks/query-schema";
+import { useInterval } from "@/hooks/timer";
 import { usePageVisible } from "@/hooks/visibility";
+import { config } from "@/config/client";
+import { usePanelQuery } from "@/lib/dashboard/panel";
 import { parsePanelExport } from "@/lib/dashboard-export";
 import { clampPanelSize, nextPanelPosition } from "@/lib/dashboard-layout";
 import { appendRow, insertPanelInRow, removeRow, restoreRow, type GridState } from "@/lib/dashboard-rows";
@@ -49,13 +52,7 @@ import {
   withVariablesInSearchParams,
   withVariableValues,
 } from "@/lib/dashboard-variables";
-import {
-  detectDatetimeDefaultChange,
-  movePanels,
-  moveRows,
-  variablesChanged,
-  variablesToPersist,
-} from "./edit-session";
+import { detectDatetimeDefaultChange, movePanels, moveRows, variablesChanged, variablesToPersist } from "./edit-session";
 
 const draftPanelSchema = z.object({ id: z.string(), dashboardId: z.string() }).and(panelSchema);
 
@@ -65,13 +62,9 @@ const dashboardDraftSchema = z.object({
   rows: z.array(dashboardRowSchema),
 });
 
-const useDashboardDraft = createLocalStorage(
-  (dashboardId: string) => `dashboard.drafts.${dashboardId}`,
-  dashboardDraftSchema.nullable(),
-  {
-    default: null,
-  },
-);
+const useDashboardDraft = createLocalStorage((dashboardId: string) => `dashboard.drafts.${dashboardId}`, dashboardDraftSchema.nullable(), {
+  default: null,
+});
 
 export type VariablePatch = Partial<VariableView>;
 
@@ -155,8 +148,8 @@ interface DashboardContentBody {
 }
 
 export interface DashboardEditorOptions extends VariablesState {
-  dash: WithPermissionSet<DashboardView>;
-  sortedPanels: PanelView[];
+  dash: FetchedDashboard;
+  sortedPanels: FetchedPanel[];
 }
 
 export interface DashboardEditor {
@@ -267,7 +260,7 @@ export function useDashboardEditor({ dash, sortedPanels, variables, datetime }: 
   const liveVariables = useMemo(() => withVariableValues(savedVariables, variableValues(variables)), [savedVariables, variables]);
   const usesDatetimeToken = useMemo(() => {
     if (editMode) return panels.some((p) => referencesVariable(p.spec.query.sql, DATETIME_VARIABLE_NAME));
-    return sortedPanels.some((p) => p.dependsOn.includes(DATETIME_VARIABLE_NAME));
+    return sortedPanels.some((p) => p.dependsOn.has(DATETIME_VARIABLE_NAME));
   }, [editMode, panels, sortedPanels]);
   const hasDatetime = dash.options.showDatetime || usesDatetimeToken;
 
@@ -368,7 +361,25 @@ function withPanels(dash: DashboardView, saved: LivePanelMessage): DashboardView
     panels.set(panel.id, panel);
     locked.delete(panel.id);
   }
+  for (const id of saved.removed) {
+    panels.delete(id);
+    locked.delete(id);
+  }
   return { ...dash, panels: [...panels.values()], lockedPanelIds: [...locked, ...saved.lockedPanelIds] };
+}
+
+export function useDashboardRefresh(refreshSeconds: number | null): void {
+  const qc = useQueryClient();
+  const [spread] = useState(Math.random);
+  const seconds = refreshSeconds ?? 0;
+  const jitter = spread * Math.min(seconds * 200, config.PANEL_REFRESH_MAX_JITTER);
+
+  useInterval(
+    () => {
+      if (focusManager.isFocused()) void usePanelQuery.refetchActive(qc);
+    },
+    { delay: seconds * 1000 + jitter, enabled: seconds > 0 },
+  );
 }
 
 interface DashboardLiveOptions {
@@ -382,13 +393,16 @@ export function useDashboardLive(id: string, { enabled }: DashboardLiveOptions):
   useEffect(() => {
     if (!enabled || !visible) return;
     const controller = new AbortController();
-    const view = { queryKey: ["dashboard", id], exact: true };
+    const view = { queryKey: useDashboard.key(id), exact: true };
     void qc.refetchQueries({ ...view, stale: true }, { cancelRefetch: false });
 
     (async () => {
       for await (const message of request.sse<DashboardLiveMessage>(`/api/dashboards/${id}/live`, { signal: controller.signal })) {
-        if (message.type === "dashboard" || qc.isFetching(view) > 0) void qc.invalidateQueries(view);
-        else qc.setQueryData<DashboardView>(view.queryKey, (dash) => dash && withPanels(dash, message));
+        if (message.type === "dashboard" || qc.isFetching(view) > 0) {
+          void useDashboard.invalidate(qc, id);
+          continue;
+        }
+        useDashboard.update(qc, id, (dash) => withPanels(dash, message));
       }
     })();
 
