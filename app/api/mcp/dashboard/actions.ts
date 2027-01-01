@@ -26,6 +26,7 @@ import type {
   VariableInput,
 } from "./tool";
 import { dashboardVariablesSchema, type DashboardPatch } from "@/lib/schemas/dashboard";
+import { MCP_MAX_ROWS } from "@/config";
 import { abort } from "@/lib/handler";
 import { permission, type DashboardAccess } from "@/lib/auth/permission";
 import { lockedPanelIds } from "@/lib/auth/session";
@@ -41,7 +42,7 @@ import { v7 } from "@/lib/uuid";
 import { runPanels, type PanelResultItem } from "../../dashboards/run";
 import { createDashboard as saveNewDashboard, editDashboard, removePanels, savePanels } from "../../dashboards/save";
 import { requireConnections, requireDashboard, requireEditorApp } from "../access";
-import { resolveQuery, SAMPLE_ROWS, shortRows, type ResolvedQuery } from "../query/actions";
+import { resolveQuery, shortRows, type ResolvedQuery } from "../query/actions";
 import { toolError, type ActionContext } from "../tool-result";
 
 const LIST_PAGE_SIZE = 20;
@@ -166,7 +167,7 @@ interface PanelRun {
   id: string;
   title: string;
   columns?: string[];
-  rows?: Record<string, unknown>[];
+  rows?: unknown[][];
   hasMore?: boolean;
   error?: string | undefined;
 }
@@ -495,8 +496,8 @@ export async function runSavedPanels({ panels: ids }: RunPanelsParams, { user, s
         id,
         title,
         columns,
-        rows: shortRows(item.result.rows.slice(0, SAMPLE_ROWS)),
-        hasMore: item.result.rows.length > SAMPLE_ROWS,
+        rows: shortRows(columns, item.result.rows.slice(0, MCP_MAX_ROWS)),
+        hasMore: item.result.rows.length > MCP_MAX_ROWS,
         error: viewProblem(spec.view, columns),
       };
     }),

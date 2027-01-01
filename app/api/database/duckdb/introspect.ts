@@ -106,9 +106,7 @@ function toColumn(row: ColumnRow): ColumnInfo {
     isGenerated: false,
     ordinal: Number(row.ordinal_position),
     comment: null,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric:
       udtName === "numeric" && row.numeric_precision != null

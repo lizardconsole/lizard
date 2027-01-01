@@ -6,7 +6,7 @@ import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { scopedTables, connectionNameResolver, type FoundTable } from "../catalog-text";
 import { getConnection } from "@/lib/metadata/store";
 import { findTableIn, incomingFksFor } from "@/lib/introspect/catalog-index";
-import { connectionToDBML, schema2prompt, estimateDBMLChars, virtualFkRefs, isMultiConnectionDBML } from "@/lib/introspect/dbml";
+import { connectionToDBML, dbml2prompt, estimateDBMLChars, virtualFkRefs, isMultiConnectionDBML } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
 import { vfkMatchesSource, matchesGlob, resolveToSchema, isPattern } from "@/lib/introspect/virtual-fk";
 import { LLM_SEARCH_DBML_CHAR_BUDGET, MONGO_COLLECTION_INTROSPECT_CONCURRENCY } from "@/config";
@@ -135,7 +135,7 @@ function buildDBMLResult(
     ...[...groups.values()].map((group) => connectionToDBML(group.conn, { tables: group.tables, tableNotes: group.notes, qualified })),
     ...(refs ? [refs] : []),
   ].join("\n\n");
-  return schema2prompt(text).length > charBudget ? null : text;
+  return dbml2prompt(text).length > charBudget ? null : text;
 }
 
 export interface SearchTableOrColumnOptions {
@@ -229,7 +229,7 @@ export function createSearchTableOrColumnTool(catalog: Catalog | OnDemandCatalog
       const { text } = await searchTableOrColumn(current, queries, { connections });
       return text;
     },
-    toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
+    toModelOutput: ({ output }) => ({ type: "text", value: dbml2prompt(output) }),
   });
 }
 

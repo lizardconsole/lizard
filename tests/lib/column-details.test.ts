@@ -13,9 +13,7 @@ function column(name: string): ColumnInfo {
     isGenerated: false,
     ordinal: 1,
     comment: null,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric: null,
   };

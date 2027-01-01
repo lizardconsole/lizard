@@ -14,9 +14,7 @@ function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
     isGenerated: false,
     ordinal: 1,
     comment: null,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric: null,
     ...over,
@@ -51,7 +49,7 @@ const orders = table(
   [
     column("id", { udtName: "int8", nullable: false }),
     column("customer_id", { udtName: "int8", nullable: false }),
-    column("status", { enumValues: ["paid", "refunded"] }),
+    column("status", { enum: { schema: null, values: ["paid", "refunded"], labels: {} } }),
   ],
   {
     uniqueConstraints: [["id"]],
@@ -318,13 +316,13 @@ describe("catalogToDBML", () => {
   };
 
   it("names each connection in a comment and skips the ones that failed", () => {
-    const dbml = catalogToDBML(catalog, { scope: undefined, resolveConnectionName: (id) => id });
+    const dbml = catalogToDBML(catalog, { connections: undefined,resolveConnectionName: (id) => id });
     expect(dbml).toContain('// connection "shop"');
     expect(dbml).not.toContain("broken");
   });
 
-  it("honours the scope filter", () => {
-    expect(catalogToDBML(catalog, { scope: ["other"], resolveConnectionName: (id) => id })).toBe("");
+  it("honours the connections filter", () => {
+    expect(catalogToDBML(catalog, { connections: ["other"], resolveConnectionName: (id) => id })).toBe("");
   });
 });
 
@@ -375,7 +373,7 @@ describe("catalogToDBML with virtual FKs", () => {
   const resolveConnectionName = (id: string) => (id === "c1" ? "shop" : "billing");
 
   it("qualifies a same-connection virtual relationship with its connection in a multi-connection document", () => {
-    const dbml = catalogToDBML(catalogWith([sameConnVfk]), { scope: undefined, resolveConnectionName });
+    const dbml = catalogToDBML(catalogWith([sameConnVfk]), { connections: undefined,resolveConnectionName });
     expect(dbml).toMatch(/^Ref invoice_order: "shop\.public"\."invoices"\."order_ref" > "shop\.public"\."orders"\."id"$/m);
     expect(dbml).toContain('Table "shop.public"."invoices"');
     expect(dbml).not.toMatch(/VIRTUAL/i);
@@ -384,14 +382,14 @@ describe("catalogToDBML with virtual FKs", () => {
 
   it("emits a cross-connection relationship as a Ref with connection-qualified schemas", () => {
     const cross: VirtualFk = { ...sameConnVfk, label: null, toConnection: "c2" };
-    const dbml = catalogToDBML(catalogWith([cross]), { scope: undefined, resolveConnectionName });
+    const dbml = catalogToDBML(catalogWith([cross]), { connections: undefined,resolveConnectionName });
     expect(dbml).toMatch(/^Ref: "shop\.public"\."invoices"\."order_ref" > "billing\.public"\."orders"\."id"$/m);
     expect(dbml).not.toMatch(/VIRTUAL/i);
   });
 
   it("still yields a diagram graph for cross-connection refs", () => {
     const cross: VirtualFk = { ...sameConnVfk, label: null, toConnection: "c2" };
-    const graph = parseDBMLToGraph([catalogToDBML(catalogWith([cross]), { scope: undefined, resolveConnectionName })]);
+    const graph = parseDBMLToGraph([catalogToDBML(catalogWith([cross]), { connections: undefined,resolveConnectionName })]);
     expect(graph.tables.length).toBeGreaterThan(0);
   });
 });

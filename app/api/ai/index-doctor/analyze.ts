@@ -114,15 +114,6 @@ function referencedTables(tables: SchemaTable[], groups: QueryGroup[]): SchemaTa
   return tables.filter((t) => referencesTable(sql, t));
 }
 
-function rowNotes(tables: SchemaTable[]): Map<string, string> {
-  return new Map(
-    tables.map((t) => [
-      qualifiedName(t.schema, t.name),
-      t.rowEstimate >= 0 ? `~${t.rowEstimate} rows` : "row count unknown (not analyzed)",
-    ]),
-  );
-}
-
 function findTable(tables: SchemaTable[], schema: string | null, name: string): SchemaTable | undefined {
   const byName = tables.filter((t) => t.name === name || t.name.toLowerCase() === name.toLowerCase());
   return byName.find((t) => t.schema === schema) ?? byName[0];
@@ -200,7 +191,7 @@ async function analyzeBatch({ work, batch }: BatchJob, signal: AbortSignal): Pro
     abortSignal: signal,
     temperature: LLM_DEFAULT_TEMPERATURE,
     system: INDEX_DOCTOR_SYSTEM,
-    prompt: indexDoctorPrompt(work.conn, tablesToDBML(tables, rowNotes(tables)), batch),
+    prompt: indexDoctorPrompt(work.conn, tablesToDBML(tables), batch),
     tools: {
       [REPORT_TOOL]: tool({
         description: "Report the indexes that would speed up these queries, or an empty list.",

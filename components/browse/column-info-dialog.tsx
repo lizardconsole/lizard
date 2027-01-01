@@ -149,10 +149,10 @@ function ColumnInfoBody({ meta, column, table, col, onClose }: ColumnInfoBodyPro
               </DetailRow>
             )}
             {(col.isGenerated || col.virtual) && <DetailRow label="Generated">{col.virtual ? "Computed column" : "Yes"}</DetailRow>}
-            {col.enumValues && col.enumValues.length > 0 && (
+            {col.enum && col.enum.values.length > 0 && (
               <DetailRow label="Enum values">
                 <span className="flex flex-wrap gap-1">
-                  {col.enumValues.map((value) => (
+                  {col.enum.values.map((value) => (
                     <span key={value} className="tag">
                       {value}
                     </span>

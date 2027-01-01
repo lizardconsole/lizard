@@ -67,7 +67,7 @@ export function isComplete(c: FilterCondition): boolean {
 function castType(table: TableInfo, column: string): CastType {
   const col = table.columns.find((c) => c.name === column);
   const type = (col?.udtName ?? "text").replace(/[^a-z0-9_ ]/gi, "") || "text";
-  return { type, schema: col?.enumSchema ?? null };
+  return { type, schema: col?.enum?.schema ?? null };
 }
 
 function bindsNative(cast: string, value: unknown): boolean {
@@ -207,7 +207,7 @@ export function buildFilterClause(
         const colInfo = table.columns.find((c) => c.name === f.column)!;
         const isArray = isArrayColumn(colInfo);
         const elemCast = isArray ? arrayElementUdt(colInfo) : "text";
-        const elemSchema = isArray ? colInfo.arrayElementEnumSchema : null;
+        const elemSchema = isArray ? (colInfo.enum?.schema ?? null) : null;
         const sym = f.op === "arraycontains" ? "@>" : "&&";
         parts.push(`${col} ${sym} ${dialect.cast(push(arr), `${elemCast}[]`, elemSchema)}`);
         break;

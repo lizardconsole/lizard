@@ -20,9 +20,7 @@ function column(name: string, over: Partial<ColumnInfo> = {}): ColumnInfo {
     isGenerated: false,
     ordinal: 1,
     comment: null,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric: null,
     ...over,
@@ -68,7 +66,7 @@ const orders = table(
   [
     column("id", { udtName: "int8", nullable: false }),
     column("customer_id", { udtName: "int8" }),
-    column("status", { enumValues: ["paid", "refunded"] }),
+    column("status", { enum: { schema: null, values: ["paid", "refunded"], labels: {} } }),
   ],
   {
     primaryKey: ["id"],

@@ -142,7 +142,7 @@ async function* verifiedVariables(
 
 export async function* planDashboardOutline(opts: OutlineOptions): AsyncGenerator<AiDashboardOutlineEvent, DashboardOutline> {
   const { prompt, scope, schemas, wantsDateRange, temperature, signal } = opts;
-  const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ connections: scope, signal }), scope, schemas);
   assertScopeIntrospectable(catalog, scope);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { autoDetectRelations: false });
   const resolveConnectionName = await connectionNameResolver(catalog);

@@ -2,7 +2,7 @@ import type { SystemModelMessage } from "ai";
 import { LLM_PROMPT_CACHE_TTL } from "@/config";
 import { DATETIME_VARIABLE_NAME, FROM_VARIABLE_NAME, TO_VARIABLE_NAME } from "@/lib/dashboard-variables";
 import { lines } from "@/lib/str";
-import { schema2prompt } from "@/lib/introspect/dbml";
+import { dbml2prompt } from "@/lib/introspect/dbml";
 import type { AiPromptVariable } from "@/lib/types";
 import type { ForcedConnection } from "./agent";
 import type { Skeleton } from "./skeleton";
@@ -32,11 +32,11 @@ const MONGO_BASE_RULES = lines(
 );
 
 export function schemaSection(skeleton: Skeleton): string {
-  return schema2prompt(lines.dual(skeleton.tableIndex, skeleton.text));
+  return dbml2prompt(lines.dual(skeleton.tableIndex, skeleton.text));
 }
 
 function stableSchemaSection(skeleton: Skeleton): string {
-  return skeleton.tableIndex ? schema2prompt(skeleton.tableIndex) : schemaSection(skeleton);
+  return skeleton.tableIndex ? dbml2prompt(skeleton.tableIndex) : schemaSection(skeleton);
 }
 
 function turnGuidance(skeleton: Skeleton, finalToolName: string, maxExplorationSteps: number): string {
@@ -72,7 +72,7 @@ export interface SystemMessagesArgs extends SystemPromptArgs {
 
 export function systemMessages(args: SystemMessagesArgs): SystemModelMessage[] {
   const messages: SystemModelMessage[] = [cachedSystemMessage(systemPrompt(args))];
-  if (args.skeleton.tableIndex) messages.push({ role: "system", content: schema2prompt(args.skeleton.text) });
+  if (args.skeleton.tableIndex) messages.push({ role: "system", content: dbml2prompt(args.skeleton.text) });
   if (args.examples) messages.push({ role: "system", content: args.examples });
   if (args.followUp) {
     messages.push({

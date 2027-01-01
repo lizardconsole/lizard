@@ -14,9 +14,7 @@ function column(name: string, udtName = "int8"): ColumnInfo {
     isGenerated: false,
     ordinal: 1,
     comment: null,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric: null,
   };

@@ -9,7 +9,7 @@ const connectionsParams = z.strictObject({ q: optional(z.string()) });
 
 const dbmlParams = z.strictObject({
   connections: z.array(z.string().min(1)).min(1).describe("Names or ids"),
-  keywords: z.array(z.string().min(1)).min(1).describe("Fuzzy matched with table names, columns and comments"),
+  keywords: z.array(z.string().min(1)).describe("Empty for every table. If that is too large for your context, narrow it down with words fuzzy matched on table names, columns and comments"),
 });
 
 export type ConnectionsParams = z.infer<typeof connectionsParams>;
@@ -24,17 +24,17 @@ export function registerCatalogTools(server: McpServer, user: User): void {
       inputSchema: connectionsParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => listConnections(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(listConnections(params, { user, signal: ctx.mcpReq.signal }), { serialize: "csv" }),
   );
 
   server.registerTool(
     "get-dbml",
     {
       title: "Get DBML",
-      description: "Matching tables and their relationships",
+      description: "Tables with their columns and relationships",
       inputSchema: dbmlParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => getDBML(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(getDBML(params, { user, signal: ctx.mcpReq.signal })),
   );
 }

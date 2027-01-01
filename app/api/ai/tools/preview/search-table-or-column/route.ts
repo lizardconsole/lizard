@@ -12,7 +12,7 @@ const queries = createSearchParams({
 
 export const GET = handler(queries, async function GET(req, qs) {
   await permission.connections(qs.connection);
-  const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
+  const catalog = await getCatalog({ connections: qs.connection, signal: req.signal });
   const { format, text } = await searchTableOrColumn(catalog, qs.query, { connections: qs.connection });
   return { format, mediaType: format === "dbml" ? DBML_MEDIA_TYPE : "text/plain", result: text.split("\n") };
 });

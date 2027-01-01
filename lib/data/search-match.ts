@@ -24,7 +24,7 @@ export type EnumSets = Map<string, Set<string>>;
 export function buildEnumSets(table: TableInfo): EnumSets {
   const sets: EnumSets = new Map();
   for (const c of table.columns) {
-    if (c.enumValues?.length) sets.set(c.name, new Set(c.enumValues));
+    if (c.enum?.values.length) sets.set(c.name, new Set(c.enum.values));
   }
   return sets;
 }
@@ -37,7 +37,7 @@ function isCastCompatible(udtName: string, term: string): boolean {
 }
 
 function isEnumMatch(col: ColumnInfo, term: string, enumSets?: EnumSets): boolean {
-  const set = enumSets?.get(col.name) ?? (col.enumValues?.length ? new Set(col.enumValues) : undefined);
+  const set = enumSets?.get(col.name) ?? (col.enum?.values.length ? new Set(col.enum.values) : undefined);
   return !!set?.has(term);
 }
 
@@ -61,8 +61,8 @@ export function matchTargetFor(table: TableInfo, term: string, pkColumnNames: st
       shapeColumns = table.columns.filter(
         (c) =>
           indexed.has(c.name) &&
-          (TEXT_UDTS.has(c.udtName) || !!c.enumValues?.length) &&
-          (!c.enumValues?.length || isEnumMatch(c, term, enumSets)),
+          (TEXT_UDTS.has(c.udtName) || !!c.enum?.values.length) &&
+          (!c.enum?.values.length || isEnumMatch(c, term, enumSets)),
       );
     }
     defaultMode = "wordstart";
@@ -78,7 +78,7 @@ export function matchTargetFor(table: TableInfo, term: string, pkColumnNames: st
       defaultMode === "exact" ||
       c.udtName === "objectid" ||
       (pk.has(c.name) && isCastCompatible(c.udtName, term)) ||
-      (!!c.enumValues?.length && isEnumMatch(c, term, enumSets));
+      (!!c.enum?.values.length && isEnumMatch(c, term, enumSets));
     return { col: c, mode: exact ? ("exact" as const) : ("wordstart" as const) };
   });
   return { columns };
@@ -93,7 +93,7 @@ export function buildMatchClause(target: MatchTarget, term: string, values: unkn
   const parts = target.columns.map(({ col, mode }) => {
     if (mode === "exact") {
       const bound = push(term);
-      const rhs = TEXT_UDTS.has(col.udtName) ? bound : dialect.cast(bound, col.udtName, col.enumSchema);
+      const rhs = TEXT_UDTS.has(col.udtName) ? bound : dialect.cast(bound, col.udtName, col.enum?.schema ?? null);
       return `${dialect.ident(col.name)} = ${rhs}`;
     }
     const c = dialect.ident(col.name);

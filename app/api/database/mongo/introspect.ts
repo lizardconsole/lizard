@@ -217,9 +217,7 @@ export function inferColumns(docs: Document[], dynamicKeys = detectDynamicRootKe
       isGenerated: name === "_id",
       ordinal: acc.firstOrdinal,
       comment: null,
-      enumValues: null,
-      enumSchema: null,
-      arrayElementEnumSchema: null,
+      enum: null,
       maxLength: null,
       numeric: null,
     });
@@ -242,9 +240,7 @@ export function inferColumns(docs: Document[], dynamicKeys = detectDynamicRootKe
       isGenerated: true,
       ordinal: 0,
       comment: null,
-      enumValues: null,
-      enumSchema: null,
-      arrayElementEnumSchema: null,
+      enum: null,
       maxLength: null,
       numeric: null,
     });

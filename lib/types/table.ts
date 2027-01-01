@@ -8,6 +8,12 @@ export interface ColumnNumericInfo {
   unsigned: boolean;
 }
 
+export interface ColumnEnum {
+  schema: string | null;
+  values: string[];
+  labels: Record<string, string>;
+}
+
 export interface ColumnInfo {
   name: string;
   dataType: string;
@@ -18,9 +24,7 @@ export interface ColumnInfo {
   virtual?: boolean;
   ordinal: number;
   comment: string | null;
-  enumValues: string[] | null;
-  enumSchema: string | null;
-  arrayElementEnumSchema: string | null;
+  enum: ColumnEnum | null;
   maxLength: number | null;
   numeric: ColumnNumericInfo | null;
 }

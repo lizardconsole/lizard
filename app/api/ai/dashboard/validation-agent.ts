@@ -207,7 +207,7 @@ export async function* runFixAgent(
   failing: FailingItem[],
   { scope, schemas, temperature, maxSteps, autoDetectRelations = false, hasVariables, signal }: FixAgentOptions,
 ): AsyncGenerator<AiAgentEvent<never>, Map<string, QueryItemQuery>> {
-  const catalog = filterCatalogSchemas(await getCatalog({ scope, signal }), scope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ connections: scope, signal }), scope, schemas);
   assertScopeIntrospectable(catalog, scope);
   const onDemandCatalog = new OnDemandCatalog(catalog, scope, { autoDetectRelations });
   const forced = fixConnection(failing, resolveForcedConnection(catalog, scope));

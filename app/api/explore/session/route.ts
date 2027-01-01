@@ -9,6 +9,6 @@ const getBody = createBody(z.object({ connection: z.string().min(1) }));
 export const POST = handler(getBody, async function POST(req, { connection }) {
   await permission();
   await permission.connections([connection]);
-  const catalog = await getCatalog({ scope: [connection], signal: req.signal });
+  const catalog = await getCatalog({ connections: [connection], signal: req.signal });
   return await createSearchSession(catalog.connections);
 });

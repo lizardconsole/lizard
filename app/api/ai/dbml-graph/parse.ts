@@ -1,5 +1,6 @@
 import { Parser } from "@dbml/core";
 import { CrudError } from "@/lib/errors";
+import { notes } from "@/lib/introspect/notes";
 import { logger } from "@/lib/logger";
 import {
   getTableHeaderColor,
@@ -9,6 +10,11 @@ import {
   type DBMLRelationship,
   type DBMLTable,
 } from "@/lib/dbml-diagram-graph";
+
+interface DBMLFieldType {
+  type_name: string;
+  schemaName: string | null;
+}
 
 interface RawTableSchema {
   name: string;
@@ -86,12 +92,26 @@ export function parseDBMLToGraph(pieces: string[]): DBMLDiagramGraph {
   return graphOf(merged, [...relationships.values()]);
 }
 
+function enumNotes({ schemas }: ParsedDBML["exported"]): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const schema of schemas) {
+    for (const e of schema.enums) {
+      const values = e.values.map((v) => (v.note ? `${v.name} = ${v.note}` : v.name));
+      found.set(`${schema.name || "public"}.${e.name}`, `enum: ${values.join(" | ")}`);
+    }
+  }
+  return found;
+}
+
 function graphPiece({ qualified, exported }: ParsedDBML): ParsedPiece {
   const tables: DBMLTable[] = [];
   const relationships: DBMLRelationship[] = [];
+  const enums = enumNotes(exported);
 
   for (const schema of exported.schemas) {
     const schemaName = schema.name || "public";
+    const enumNote = (type: DBMLFieldType) =>
+      enums.get(`${type.schemaName || "public"}.${type.type_name}`) ?? enums.get(`${schemaName}.${type.type_name}`);
 
     for (const t of schema.tables) {
       const fields: DBMLField[] = (t.fields || []).map((f) => ({
@@ -101,7 +121,7 @@ function graphPiece({ qualified, exported }: ParsedDBML): ParsedPiece {
         unique: !!f.unique,
         notNull: !!f.not_null,
         default: f.dbdefault ? String(f.dbdefault.value ?? f.dbdefault) : undefined,
-        note: f.note ? String(f.note) : undefined,
+        note: notes(f.note ? String(f.note) : null, enumNote(f.type as DBMLFieldType)) ?? undefined,
       }));
       const indexes: DBMLIndex[] = (t.indexes || []).map((idx) => ({
         name: idx.name,

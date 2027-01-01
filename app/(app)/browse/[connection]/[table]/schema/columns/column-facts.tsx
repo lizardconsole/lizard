@@ -52,8 +52,8 @@ interface ColumnFactsProps {
 }
 
 export function ColumnFacts({ col, isUnique = false, reference, showComment = true }: ColumnFactsProps) {
-  const typeDetail = col.enumValues?.length
-    ? `enum: ${col.enumValues.join(", ")}`
+  const typeDetail = col.enum?.values.length
+    ? `enum: ${col.enum.values.join(", ")}`
     : col.numeric
       ? `precision ${col.numeric.precision ?? "—"}, scale ${col.numeric.scale ?? "—"}${col.numeric.unsigned ? ", unsigned" : ""}`
       : col.maxLength
@@ -67,7 +67,7 @@ export function ColumnFacts({ col, isUnique = false, reference, showComment = tr
         {isUnique && <Fact>unique</Fact>}
         {typeDetail && (
           <Fact>
-            <span className="truncate max-w-56 inline-block align-bottom" title={col.enumValues?.join(", ")}>
+            <span className="truncate max-w-56 inline-block align-bottom" title={col.enum?.values.join(", ")}>
               {typeDetail}
             </span>
           </Fact>

@@ -25,7 +25,7 @@ const tags = z.array(z.string().min(1));
 const refreshSeconds = z.number().int().min(0).describe("0 turns it off");
 const showDatetime = z.boolean().describe("Date range picker, fills ${_from} and ${_to}");
 const panelIds = z.array(z.uuid()).min(1).describe("All from one dashboard");
-const connections = z.array(z.string().min(1)).min(1).describe("Names or ids. More than one uses DuckDB SQL");
+const connections = z.array(z.string().min(1)).min(1).describe("Names or ids, same rules as query");
 const sql = z.string().min(1).describe("Read-only");
 const dialect = queryDialectSchema.describe("Only for mongo shell syntax");
 const view = z.discriminatedUnion("kind", blockViewSchema.options.map((o) => o.strict()) as unknown as typeof blockViewSchema.options);
@@ -159,11 +159,10 @@ function registerReadTools(server: McpServer, user: User): void {
     "list-dashboards",
     {
       title: "List dashboards",
-      description: "Find dashboards",
       inputSchema: listParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => listDashboards(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(listDashboards(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
@@ -174,18 +173,18 @@ function registerReadTools(server: McpServer, user: User): void {
       inputSchema: getParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => getDashboard(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(getDashboard(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
     "run-panels",
     {
       title: "Run panels",
-      description: "A few rows or the error of each saved panel",
+      description: "Check saved panels: a few rows or the error of each",
       inputSchema: runPanelsParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => runSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(runSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
   );
 }
 
@@ -198,7 +197,7 @@ function registerEditTools(server: McpServer, user: User): void {
       inputSchema: getPanelsParams,
       annotations: { readOnlyHint: true },
     },
-    (params, ctx) => toToolResult(() => getPanels(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(getPanels(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
@@ -209,7 +208,7 @@ function registerEditTools(server: McpServer, user: User): void {
       inputSchema: createParams,
       annotations: { destructiveHint: false },
     },
-    (params, ctx) => toToolResult(() => createDashboard(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(createDashboard(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
@@ -219,7 +218,7 @@ function registerEditTools(server: McpServer, user: User): void {
       description: "Settings, filters and sections. Send only what changes",
       inputSchema: updateParams,
     },
-    (params, ctx) => toToolResult(() => updateDashboard(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(updateDashboard(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
@@ -227,21 +226,20 @@ function registerEditTools(server: McpServer, user: User): void {
     {
       title: "Save panels",
       description:
-        "Add or change panels, sending only what changes. SQL isn't run, so test it with query first. Filters: status = ${status | quote}, created_at >= ${_from}",
+        "Add or change panels, sending only what changes. SQL isn't run, so test it with query first, which takes the same templates",
       inputSchema: savePanelsParams,
     },
-    (params, ctx) => toToolResult(() => addOrUpdatePanels(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(addOrUpdatePanels(params, { user, signal: ctx.mcpReq.signal })),
   );
 
   server.registerTool(
     "remove-panels",
     {
       title: "Remove panels",
-      description: "Remove panels",
       inputSchema: removePanelsParams,
       annotations: { destructiveHint: true },
     },
-    (params, ctx) => toToolResult(() => removeSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
+    (params, ctx) => toToolResult(removeSavedPanels(params, { user, signal: ctx.mcpReq.signal })),
   );
 }
 

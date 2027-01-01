@@ -1,7 +1,16 @@
 import type { Dialect } from "@/app/api/database/driver";
-import type { ColumnInfo, ColumnNumericInfo, SchemaTable, ForeignKeyInfo, CheckConstraintInfo, IndexInfo } from "@/lib/types";
+import type {
+  ColumnEnum,
+  ColumnInfo,
+  ColumnNumericInfo,
+  SchemaTable,
+  ForeignKeyInfo,
+  CheckConstraintInfo,
+  IndexInfo,
+} from "@/lib/types";
 import { CrudError } from "@/lib/errors";
 import { assertSafeFragment } from "@/lib/guard/expr-guard";
+import { isArrayColumn } from "@/lib/introspect/heuristics";
 
 export class Column implements ColumnInfo {
   name: string;
@@ -13,9 +22,7 @@ export class Column implements ColumnInfo {
   virtual: boolean;
   ordinal: number;
   comment: string | null;
-  enumValues: string[] | null;
-  enumSchema: string | null;
-  arrayElementEnumSchema: string | null;
+  enum: ColumnEnum | null;
   maxLength: number | null;
   numeric: ColumnNumericInfo | null;
 
@@ -31,9 +38,7 @@ export class Column implements ColumnInfo {
     this.virtual = info.virtual ?? false;
     this.ordinal = info.ordinal;
     this.comment = info.comment;
-    this.enumValues = info.enumValues;
-    this.enumSchema = info.enumSchema;
-    this.arrayElementEnumSchema = info.arrayElementEnumSchema;
+    this.enum = info.enum;
     this.maxLength = info.maxLength;
     this.numeric = info.numeric;
     this.#dialect = dialect;
@@ -54,7 +59,7 @@ export class Column implements ColumnInfo {
     if (!this.virtual) {
       const ident = this.dialect.ident(this.name);
       const ref = tableAlias ? `${tableAlias}.${ident}` : ident;
-      return this.arrayElementEnumSchema ? `${ref}::text[] AS ${ident}` : ref;
+      return this.enum && isArrayColumn(this) ? `${ref}::text[] AS ${ident}` : ref;
     }
     return `(${assertSafeFragment(this.name)}) AS ${this.dialect.ident(this.name)}`;
   }

@@ -309,7 +309,11 @@ export function useConnectionOverrides(meta: TableMeta | null | undefined): Conn
     queryFn: ({ signal }) => request<ConnectionOverrides>("/api/overrides", { params: { connectionId: meta!.connectionId }, signal }),
     enabled: !!meta,
   });
-  return { overrides: data, current: !!data && !isStale };
+  const connectionId = meta?.connectionId ?? null;
+  const [readyFor, setReadyFor] = useState<string | null>(null);
+  const fresh = !!data && !isStale;
+  if (fresh && readyFor !== connectionId) setReadyFor(connectionId);
+  return { overrides: data, current: fresh || (!!data && readyFor === connectionId) };
 }
 
 export function useTableOverrides(meta: TableMeta | null | undefined): TableOverrides {
@@ -377,16 +381,12 @@ export function useComments(params: CommentsParams) {
 
 useComments.invalidate = (qc: QueryClient, params: CommentsParams) => qc.invalidateQueries({ queryKey: commentsKey(params) });
 
-function connectionSchemasKey(connectionName: string | undefined) {
-  return ["connection-schemas", connectionName] as const;
-}
-
 export function useConnectionSchemas(connectionName: string | undefined) {
   const { connection: conn, isLoading: connLoading } = useConnection(connectionName);
   const needsFetch = !connLoading && (!conn || conn.hasSchemas);
 
   const query = useQuery<string[]>({
-    queryKey: connectionSchemasKey(connectionName),
+    queryKey: useConnectionSchemas.key(connectionName),
     queryFn: ({ signal }) =>
       request<string[]>(`/api/catalog/${encodeURIComponent(connectionName!)}/schemas`, {
         signal,
@@ -408,8 +408,15 @@ export function useConnectionSchemas(connectionName: string | undefined) {
   };
 }
 
-useConnectionSchemas.invalidate = (qc: QueryClient, connectionName?: string) =>
-  qc.invalidateQueries({ queryKey: connectionName ? connectionSchemasKey(connectionName) : ["connection-schemas"] });
+export namespace useConnectionSchemas {
+  export function key(connectionName?: string) {
+    return connectionName ? ["connection-schemas", connectionName] : ["connection-schemas"];
+  }
+
+  export function invalidate(qc: QueryClient, connectionName?: string) {
+    return qc.invalidateQueries({ queryKey: key(connectionName) });
+  }
+}
 
 export function useFreshRow(
   connection: string,

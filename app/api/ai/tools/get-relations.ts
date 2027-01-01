@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Catalog, VirtualFk } from "@/lib/types";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
 import { matchesGlob, vfkMatchesSource } from "@/lib/introspect/virtual-fk";
-import { dbmlRef, schema2prompt, virtualFkRefs } from "@/lib/introspect/dbml";
+import { dbmlRef, dbml2prompt, virtualFkRefs } from "@/lib/introspect/dbml";
 import { catalogIndex, incomingFksFor } from "@/lib/introspect/catalog-index";
 import { connectionNameResolver, findTable } from "../catalog-text";
 import { tableRefSchema, toTableRef, type TableRef } from "./describe-table";
@@ -74,7 +74,7 @@ export function createGetRelationsTool(catalog: Catalog | OnDemandCatalog) {
       tables: z.array(tableRefSchema).min(1),
     }),
     execute: async ({ tables }) => getRelations("catalog" in catalog ? catalog.catalog : catalog, tables.map(toTableRef)),
-    toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
+    toModelOutput: ({ output }) => ({ type: "text", value: dbml2prompt(output) }),
   });
 }
 

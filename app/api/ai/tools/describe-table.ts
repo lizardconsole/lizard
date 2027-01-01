@@ -4,7 +4,7 @@ import type { Catalog, SchemaTable } from "@/lib/types";
 import { optional } from "@/lib/zod";
 import { qualifiedName } from "@/lib/utils";
 import type { OnDemandCatalog } from "@/lib/introspect/scope-expansion";
-import { connectionToDBML, isMultiConnectionDBML, schema2prompt } from "@/lib/introspect/dbml";
+import { connectionToDBML, isMultiConnectionDBML, dbml2prompt } from "@/lib/introspect/dbml";
 import { hashKey } from "@tanstack/react-query";
 import { cached } from "@/lib/cache";
 import { sha256 } from "@/lib/hash";
@@ -111,7 +111,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
       description: SQL_DESCRIPTION,
       inputSchema: z.object({ tables: z.array(tableRefSchema).min(1) }),
       execute: ({ tables }) => describeSql(catalog, tables.map(toTableRef), covers),
-      toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
+      toModelOutput: ({ output }) => ({ type: "text", value: dbml2prompt(output) }),
     });
   }
   return tool({
@@ -121,7 +121,7 @@ export function createDescribeTableTool(catalog: Catalog | OnDemandCatalog, cove
       depth: z.number().int().min(1).max(FIELD_TREE_MAX_DEPTH).optional(),
     }),
     execute: ({ tables, depth }) => describeCollections(catalog, tables.map(toTableRef), depth ?? FIELD_TREE_DEFAULT_DEPTH),
-    toModelOutput: ({ output }) => ({ type: "text", value: schema2prompt(output) }),
+    toModelOutput: ({ output }) => ({ type: "text", value: dbml2prompt(output) }),
   });
 }
 

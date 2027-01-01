@@ -1,4 +1,4 @@
-import type { ConnectionCatalog, ConnectionConfig, ColumnInfo, ForeignKeyInfo, IndexInfo, TableInfo } from "@/lib/types";
+import type { ConnectionCatalog, ConnectionConfig, ColumnEnum, ColumnInfo, ForeignKeyInfo, IndexInfo, TableInfo } from "@/lib/types";
 import { NUL } from "@/lib/utils";
 import { ROW_ESTIMATE_UNKNOWN } from "@/lib/row-estimate";
 import { leadingIndexColumns } from "@/lib/introspect/heuristics";
@@ -95,9 +95,7 @@ export async function introspectMysql(conn: ConnectionConfig): Promise<Connectio
       isGenerated: extra.includes("generated") || extra.includes("auto_increment"),
       ordinal: Number(c.ordinal_position),
       comment: (c.column_comment as string) ?? null,
-      enumValues: parseEnumValues(dataType, columnType),
-      enumSchema: null,
-      arrayElementEnumSchema: null,
+      enum: parseEnum(dataType, columnType),
       maxLength: c.character_maximum_length == null ? null : Number(c.character_maximum_length),
       numeric:
         c.numeric_precision == null
@@ -249,10 +247,10 @@ function normalizeUdt(dataType: string, columnType: string, columnName: string):
   }
 }
 
-function parseEnumValues(dataType: string, columnType: string): string[] | null {
+function parseEnum(dataType: string, columnType: string): ColumnEnum | null {
   if (dataType.toLowerCase() !== "enum") return null;
   const inner = columnType.match(/^enum\((.*)\)$/i);
   if (!inner) return null;
   const values = [...(inner[1] ?? "").matchAll(/'((?:[^']|'')*)'/g)].map((m) => (m[1] ?? "").replace(/''/g, "'"));
-  return values.length > 0 ? values : null;
+  return values.length > 0 ? { schema: null, values, labels: {} } : null;
 }

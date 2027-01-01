@@ -170,12 +170,17 @@ export function scoreTable(table: SchemaTable, connection: ConnectionCatalog, to
       }
 
       // Check enum values
-      if (col.enumValues && col.enumValues.length > 0) {
-        for (const ev of col.enumValues) {
-          if (ev.toLowerCase() === t) {
-            score += 45;
-            reasons.push(`enum value "${ev}" in column "${col.name}"`);
-          }
+      for (const ev of col.enum?.values ?? []) {
+        if (ev.toLowerCase() === t) {
+          score += 45;
+          reasons.push(`enum value "${ev}" in column "${col.name}"`);
+        }
+      }
+
+      for (const label of Object.values(col.enum?.labels ?? {})) {
+        if (label.toLowerCase().includes(t)) {
+          score += 15;
+          reasons.push(`enum label "${label}" in column "${col.name}"`);
         }
       }
     }

@@ -15,6 +15,6 @@ export const GET = handler(getQuery, async function GET(req, { q, connection, se
   if (q.length < 2) return { hits: [], scannedTables: 0, skippedTables: 0, partial: false };
 
   await permission.connections([connection]);
-  const catalog = await getCatalog({ scope: [connection], signal: req.signal });
+  const catalog = await getCatalog({ connections: [connection], signal: req.signal });
   return await runGlobalSearch(catalog.connections, q, sessionId, undefined, req.signal);
 });

@@ -66,6 +66,8 @@ export const PANEL_REFRESH_MAX_JITTER = env.int("LIZARD_PANEL_REFRESH_MAX_JITTER
 
 export const RESULT_MAX_ROWS = env.int("LIZARD_RESULT_MAX_ROWS", 1000);
 
+export const MCP_MAX_ROWS = env.int("LIZARD_MCP_MAX_ROWS", 10, { min: 1 });
+
 export const VARIABLE_OPTIONS_MAX_ROWS = env.int("LIZARD_VARIABLE_OPTIONS_MAX_ROWS", 500, { min: 1, max: RESULT_MAX_ROWS });
 
 export const EXACT_COUNT_ROW_LIMIT = env.int("LIZARD_EXACT_COUNT_ROW_LIMIT", 100_000);

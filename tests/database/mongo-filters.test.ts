@@ -8,7 +8,7 @@ import type { ColumnInfo, TableInfo } from "@/lib/types";
 const HEX = "507f1f77bcf86cd799439011";
 
 function col(name: string, udtName: string): ColumnInfo {
-  return { name, udtName, dataType: udtName, enumValues: null, nullable: true, ordinal: 1 } as unknown as ColumnInfo;
+  return { name, udtName, dataType: udtName, enum: null, nullable: true, ordinal: 1 } as unknown as ColumnInfo;
 }
 
 function collection(columns: ColumnInfo[], indexed = columns.map((c) => c.name)): TableInfo {

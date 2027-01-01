@@ -1,6 +1,6 @@
 import type { ConnectionCatalog } from "@/lib/types";
 import { lines } from "@/lib/str";
-import { schema2prompt } from "@/lib/introspect/dbml";
+import { dbml2prompt } from "@/lib/introspect/dbml";
 
 function describedAs(conn: ConnectionCatalog): string | null {
   return conn.description?.trim() || null;
@@ -58,7 +58,7 @@ export interface LabelPromptOptions {
 }
 
 export function labelPrompt(conn: ConnectionCatalog, opts: LabelPromptOptions): string {
-  const dbml = schema2prompt(opts.dbml);
+  const dbml = dbml2prompt(opts.dbml);
   if (opts.review === "only") {
     return lines.dual(
       header(conn),
@@ -83,9 +83,9 @@ function describeTask(conn: ConnectionCatalog): string {
 }
 
 export function descriptionPrompt(conn: ConnectionCatalog, dbml: string): string {
-  return lines.dual(header(conn), schema2prompt(dbml));
+  return lines.dual(header(conn), dbml2prompt(dbml));
 }
 
 export function relationshipPrompt(conn: ConnectionCatalog, dbml: string, sourceTables: string[]): string {
-  return lines.dual(header(conn), `SOURCE tables: ${sourceTables.join(", ")}`, schema2prompt(dbml));
+  return lines.dual(header(conn), `SOURCE tables: ${sourceTables.join(", ")}`, dbml2prompt(dbml));
 }

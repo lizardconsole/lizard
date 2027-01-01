@@ -15,7 +15,7 @@ export const GET = handler(getRouteParams, async function GET(req, { connection 
   const readable = await readableConnectionIds(user);
   if (readable !== "all" && !readable.has(conn.id)) abort.forbidden("Access denied");
 
-  const { connections, virtualFks } = await getCatalog({ scope: [conn.id], signal: req.signal });
+  const { connections, virtualFks } = await getCatalog({ connections: [conn.id], signal: req.signal });
   const [catalog] = connections;
   if (!catalog) abort.notFound("Connection not found");
   if (catalog.error) abort({ error: catalog.error }, 502);

@@ -1,5 +1,5 @@
 import type { Catalog, ConnectionCatalog } from "@/lib/types";
-import { catalogToDBML, schema2prompt, estimateDBMLChars, subgraphToDBML } from "@/lib/introspect/dbml";
+import { catalogToDBML, dbml2prompt, estimateDBMLChars, subgraphToDBML } from "@/lib/introspect/dbml";
 import { qualifiedName } from "@/lib/utils";
 import { LLM_SKELETON_CHAR_BUDGET } from "@/config";
 import { lines } from "@/lib/str";
@@ -82,13 +82,13 @@ function buildPrunedDBML(
   if (!subgraph.isPruned || subgraph.subgraphTables.length === 0) return null;
 
   const text = subgraphToDBML(catalog, {
-    scope,
+    connections: scope,
     resolveConnectionName: resolve,
     subgraphTableKeys: subgraph.subgraphTableKeys,
   });
   const allNames = [...scopedTables(catalog, scope)].map(({ conn, table }) => tableLabel(scope, conn, table.schema, table.name));
   const tableIndex = `// Tables in scope (full definitions below only for the most relevant): ${cappedNames(allNames, budget * NAME_LIST_SHARE).join(", ")}`;
-  if (schema2prompt(lines.dual(tableIndex, text)).length > budget) return null;
+  if (dbml2prompt(lines.dual(tableIndex, text)).length > budget) return null;
 
   const coveredTables = collectTableKeys(
     subgraph.subgraphTables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })),
@@ -99,8 +99,8 @@ function buildPrunedDBML(
 function buildFullDBML(catalog: Catalog, scope: string[] | undefined, budget: number, resolve: NameResolver): Skeleton | null {
   const tables = [...scopedTables(catalog, scope)];
   if (estimateDBMLChars(tables.map((t) => t.table)) > budget) return null;
-  const text = catalogToDBML(catalog, { scope, resolveConnectionName: resolve });
-  if (schema2prompt(text).length > budget) return null;
+  const text = catalogToDBML(catalog, { connections: scope, resolveConnectionName: resolve });
+  if (dbml2prompt(text).length > budget) return null;
   const coveredTables = collectTableKeys(
     tables.map((t) => ({ connectionName: t.conn.connectionName, schema: t.table.schema, name: t.table.name })),
   );
@@ -139,7 +139,7 @@ function buildBudgetedDBML(catalog: Catalog, scope: string[] | undefined, budget
   }
 
   const text = subgraphToDBML(catalog, {
-    scope,
+    connections: scope,
     resolveConnectionName: resolve,
     subgraphTableKeys: shownKeys,
     otherTableNames: cappedNames(hidden, budget - used),

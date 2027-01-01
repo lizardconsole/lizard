@@ -439,7 +439,7 @@ export async function* runPlanningAgent<TPlan extends BasePlan>(
     prepareSQL,
     keepResult = false,
   } = opts;
-  const catalog = filterCatalogSchemas(await getCatalog({ scope: rawScope, signal }), rawScope, schemas);
+  const catalog = filterCatalogSchemas(await getCatalog({ connections: rawScope, signal }), rawScope, schemas);
   assertScopeIntrospectable(catalog, rawScope);
   const onDemandCatalog = new OnDemandCatalog(catalog, rawScope, { autoDetectRelations });
   const today = todayInZone(await requestTimezone());

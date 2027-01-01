@@ -92,9 +92,7 @@ export function promoteColumns(table: TableInfo, overrides: ColumnOverride[]): T
       virtual: true,
       ordinal: table.columns.length + newColumns.length,
       comment: null,
-      enumValues: null,
-      enumSchema: null,
-      arrayElementEnumSchema: null,
+      enum: null,
       maxLength: null,
       numeric: null,
     });
@@ -127,7 +125,7 @@ export function guessRedacted(col: ColumnInfo): boolean {
 }
 
 export function guessWidget(table: TableShape, col: ColumnInfo): Widget {
-  if (col.enumValues && col.enumValues.length > 0) return "select";
+  if (col.enum?.values.length) return "select";
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   if (check) return "select";
 
@@ -151,9 +149,14 @@ export function isKanbanGroupable(widget: Widget, options: readonly ColumnOption
   return !!options && options.length > 0;
 }
 
+export function isNamedEnum(col: ColumnInfo): boolean {
+  if (!col.enum?.schema) return false;
+  return col.enum.values.length > 0 && !col.enum.values.includes("");
+}
+
 export function selectOptions(table: TableShape, col: ColumnInfo | null): string[] | null {
   if (!col) return null;
-  if (col.enumValues && col.enumValues.length > 0) return col.enumValues;
+  if (col.enum?.values.length) return col.enum.values;
   const check = table.checkConstraints.find((c) => c.inColumn === col.name && c.inValues);
   return check?.inValues ?? null;
 }

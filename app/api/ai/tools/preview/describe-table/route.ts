@@ -13,6 +13,6 @@ const getQuery = createSearchParams({
 export const GET = handler(getQuery, async function GET(req, qs) {
   const { schema, table } = qs;
   await permission.connections(qs.connection);
-  const catalog = await getCatalog({ scope: qs.connection, signal: req.signal });
+  const catalog = await getCatalog({ connections: qs.connection, signal: req.signal });
   return { result: describeTable(catalog, [{ connection: qs.connection[0] ?? "", schema, table }]).split("\n") };
 });

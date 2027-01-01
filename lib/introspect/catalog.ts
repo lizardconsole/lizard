@@ -4,6 +4,7 @@ import {
   type ConnectionConfig,
   type SchemaCatalog,
   type TableInfo,
+  type ColumnEnum,
   type ColumnInfo,
   type ForeignKeyInfo,
   type CheckConstraintInfo,
@@ -53,9 +54,21 @@ interface CatalogInvalidation {
 
 const CATALOG_INVALIDATE_CHANNEL = "catalog-invalidate";
 
-const SHARED_CATALOG_NAMESPACE = "catalog-v6";
+const SHARED_CATALOG_NAMESPACE = "catalog-v7";
 
 const CATALOG_LOAD_ATTEMPTS = 3;
+
+interface EnumRow {
+  udt_schema: string;
+  enum_values: string[] | null;
+  array_elem_enum_schema: string | null;
+}
+
+function columnEnum(row: EnumRow): ColumnEnum | null {
+  if (row.enum_values) return { schema: row.udt_schema, values: row.enum_values, labels: {} };
+  if (row.array_elem_enum_schema) return { schema: row.array_elem_enum_schema, values: [], labels: {} };
+  return null;
+}
 
 function sharedCatalogs() {
   return cacheNamespace(SHARED_CATALOG_NAMESPACE);
@@ -135,7 +148,7 @@ function introspectWithTimeout(conn: ConnectionConfig): Promise<ConnectionCatalo
 }
 
 export interface GetCatalogOptions {
-  scope: string[];
+  connections: string[];
   refresh?: boolean;
   signal?: AbortSignal;
 }
@@ -145,12 +158,12 @@ function assertNotAborted(signal: AbortSignal | undefined): void {
 }
 
 export async function getCatalog(opts: GetCatalogOptions): Promise<Catalog> {
-  const { scope, refresh = false, signal } = opts;
-  if (!scope || scope.length === 0) {
-    throw new Error("getCatalog requires a non-empty connection scope");
+  const { connections, refresh = false, signal } = opts;
+  if (!connections || connections.length === 0) {
+    throw new Error("getCatalog requires at least one connection");
   }
   assertNotAborted(signal);
-  const found = (await getConnections(scope)).filter(isPresent).filter((c) => !c.disabled);
+  const found = (await getConnections(connections)).filter(isPresent).filter((c) => !c.disabled);
   const conns = [...new Map(found.map((c) => [c.id, c])).values()];
   const results = await mapWithConcurrency(conns, CATALOG_INTROSPECT_CONCURRENCY, async (c) =>
     withAnnotations(await getConnectionCatalog(c, refresh)),
@@ -462,9 +475,7 @@ async function introspect(conn: ConnectionConfig): Promise<ConnectionCatalog> {
       isGenerated: !!c.is_generated,
       ordinal: c.ordinal_position,
       comment: c.comment,
-      enumValues: c.enum_values ?? null,
-      enumSchema: c.enum_values ? c.udt_schema : null,
-      arrayElementEnumSchema: c.array_elem_enum_schema ?? null,
+      enum: columnEnum(c),
       maxLength: c.character_maximum_length,
       numeric: c.numeric_precision == null ? null : { precision: c.numeric_precision, scale: c.numeric_scale, unsigned: false },
     };

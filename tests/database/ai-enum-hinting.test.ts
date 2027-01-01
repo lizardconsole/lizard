@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import type { Catalog, ConnectionCatalog, TableInfo } from "@/lib/types";
+import { parseDBMLToGraph } from "@/app/api/ai/dbml-graph/parse";
 import { catalogToDBML } from "@/lib/introspect/dbml";
 
 describe("AI Enum & Value Hinting", () => {
-  it("inlines exact quoted enum values in DBML notes", () => {
+  it("prints a named enum as its own block with labels as notes", () => {
     const tableWithEnum: TableInfo = {
       name: "transactions",
       kind: "table",
@@ -19,9 +20,7 @@ describe("AI Enum & Value Hinting", () => {
           isGenerated: false,
           ordinal: 1,
           comment: null,
-          enumValues: null,
-          enumSchema: null,
-          arrayElementEnumSchema: null,
+          enum: null,
           maxLength: null,
           numeric: null,
         },
@@ -34,9 +33,11 @@ describe("AI Enum & Value Hinting", () => {
           isGenerated: false,
           ordinal: 2,
           comment: null,
-          enumValues: ["pending", "completed", "failed", "refunded"],
-          enumSchema: "public",
-          arrayElementEnumSchema: null,
+          enum: {
+            schema: "public",
+            values: ["pending", "completed", "failed", "refunded"],
+            labels: { failed: "Payment failed" },
+          },
           maxLength: null,
           numeric: null,
         },
@@ -64,11 +65,17 @@ describe("AI Enum & Value Hinting", () => {
     };
 
     const dbml = catalogToDBML(catalog, {
-      scope: ["app_db"],
+      connections: ["app_db"],
       resolveConnectionName: () => "app_db",
     });
 
     expect(dbml).toContain('"transactions"');
-    expect(dbml).toContain("enum: pending | completed | failed | refunded");
+    expect(dbml).toContain('Enum "transaction_status" {');
+    expect(dbml).toContain("\"failed\" [note: 'Payment failed']");
+    expect(dbml).toContain('"status" transaction_status [not null]');
+
+    const [diagramTable] = parseDBMLToGraph([dbml]).tables;
+    const status = diagramTable?.fields.find((f) => f.name === "status");
+    expect(status?.note).toBe("enum: pending | completed | failed = Payment failed | refunded");
   });
 });

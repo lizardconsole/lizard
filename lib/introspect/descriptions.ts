@@ -1,7 +1,16 @@
-import type { ColumnInfo, ColumnOptionEntry, ColumnOverride, ConnectionCatalog, TableInfo, TableOverride } from "@/lib/types";
+import type {
+  ColumnEnum,
+  ColumnInfo,
+  ColumnOptionEntry,
+  ColumnOverride,
+  ConnectionCatalog,
+  TableInfo,
+  TableOverride,
+} from "@/lib/types";
 import { listColumnOverridesForConnection, listTableOverridesForConnection } from "@/lib/metadata/store";
 import { qualifiedName } from "@/lib/utils";
-import { optionLabel, optionValue, resolveOptions, selectOptions } from "./heuristics";
+import { optionLabel, optionValue } from "./heuristics";
+import { notes } from "./notes";
 import { chosenKey, resolveColumnOverrides, resolveTableOverride } from "./overrides";
 import { isPattern } from "./virtual-fk";
 
@@ -24,30 +33,6 @@ function withDescription(comment: string | null, description: string | null | un
   return `${description} — ${comment}`;
 }
 
-function joinNotes(notes: (string | null | undefined)[]): string | null {
-  return notes.filter(Boolean).join(" — ") || null;
-}
-
-function labelNote(label: string | null | undefined): string | null {
-  return label ? `label: "${label}"` : null;
-}
-
-function tagsNote(tags: string[] | undefined): string | null {
-  return tags?.length ? `tags: ${tags.join(", ")}` : null;
-}
-
-function optionText(option: ColumnOptionEntry): string {
-  const label = optionLabel(option);
-  return label ? `${optionValue(option)} = ${label}` : optionValue(option);
-}
-
-function optionsNote(table: TableInfo, column: ColumnInfo, override: ColumnOptionEntry[] | null | undefined): string | null {
-  const options = resolveOptions(table, column, override) ?? [];
-  const isNative = selectOptions(table, column) !== null;
-  const shown = isNative ? options.filter(optionLabel) : options;
-  return shown.length ? `values: ${shown.map(optionText).join(" | ")}` : null;
-}
-
 function annotatedTable(table: TableInfo, tableOverride: TableOverride | null, columnOverrides: ColumnOverride[]): TableInfo {
   const described = describedTable(table, tableOverride, columnOverrides);
   const overrideByColumn = new Map(columnOverrides.map((o) => [o.column, o]));
@@ -55,12 +40,23 @@ function annotatedTable(table: TableInfo, tableOverride: TableOverride | null, c
   return {
     ...described,
     primaryKey: chosen.length ? chosen : table.primaryKey,
-    comment: joinNotes([described.comment, labelNote(tableOverride?.label), tagsNote(tableOverride?.tags)]),
+    comment: notes(described.comment, notes.label(tableOverride?.label), notes.tags(tableOverride?.tags)),
     columns: described.columns.map((c) => {
       const o = overrideByColumn.get(c.name);
-      return { ...c, comment: joinNotes([c.comment, labelNote(o?.label), optionsNote(table, c, o?.options)]) };
+      const comment = notes(c.comment, notes.label(o?.label), notes.widget(c, o?.widget), notes.options(table, c, o?.options));
+      return { ...c, comment, enum: labelledEnum(c, o?.options) };
     }),
   };
+}
+
+function labelledEnum(column: ColumnInfo, options: ColumnOptionEntry[] | null | undefined): ColumnEnum | null {
+  if (!column.enum || !options) return column.enum;
+  const labels: Record<string, string> = {};
+  for (const option of options) {
+    const label = optionLabel(option);
+    if (label) labels[optionValue(option)] = label;
+  }
+  return { ...column.enum, labels };
 }
 
 function describedTable(table: TableInfo, tableOverride: TableOverride | null, columnOverrides: ColumnOverride[]): TableInfo {

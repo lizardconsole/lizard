@@ -2,14 +2,27 @@ import { importer } from "@dbml/core";
 import type { Catalog, ColumnInfo, ConnectionCatalog, SchemaTable, VirtualFk } from "@/lib/types";
 import { qualifiedName } from "@/lib/utils";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
-import { selectOptions } from "./heuristics";
+import { isNamedEnum, selectOptions } from "./heuristics";
 import { inScope, schemaTables } from "./catalog-index";
+import { notes } from "./notes";
 import { resolveToSchema, vfkMatchesSource } from "./virtual-fk";
 
 export const DBML_MEDIA_TYPE = "application/vnd.dbml";
 
 interface DBMLTypeName {
   type_name: string;
+  schemaName: string | null;
+}
+
+interface DBMLEnumValue {
+  name: string;
+  note: string | null;
+}
+
+interface DBMLEnum {
+  name: string;
+  schemaName: string | null;
+  values: DBMLEnumValue[];
 }
 
 interface DBMLDefault {
@@ -30,7 +43,7 @@ interface DBMLConstraint {
 interface DBMLTable {
   name: string;
   schemaName: string | null;
-  note?: string;
+  note: string | null;
 }
 
 interface DBMLRef {
@@ -43,7 +56,7 @@ interface DBMLField {
   type: DBMLTypeName;
   not_null: boolean;
   dbdefault: DBMLDefault | undefined;
-  note: string | undefined;
+  note: string | null;
 }
 
 interface DBMLIndex {
@@ -67,13 +80,13 @@ interface DBMLSchema {
   checks: Record<string, never[]>;
   tableConstraints: Record<string, Record<string, DBMLConstraint>>;
   refs: DBMLRef[];
-  enums: never[];
+  enums: DBMLEnum[];
 }
 
 const QUOTED_OR_LITERAL = /`[^`]*`|\/\/[^\n]*|'(?:[^'\\]|\\.)*'|"([^"\n]*)"/g;
 const SIMPLE_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
-export function schema2prompt(dbml: string): string {
+export function dbml2prompt(dbml: string): string {
   const compact = dbml.replace(QUOTED_OR_LITERAL, function unquote(match, name: string | undefined) {
     return name !== undefined && SIMPLE_IDENTIFIER.test(name) ? name : match;
   });
@@ -84,31 +97,48 @@ function oneLine(text: string): string {
   return text.replace(/\s+/g, " ").trim();
 }
 
-function columnNote(column: ColumnInfo, table: SchemaTable, danglingFk: string | undefined): string | undefined {
-  const bits: string[] = [];
-  if (column.comment) bits.push(oneLine(column.comment));
-  const values = selectOptions(table, column);
-  if (values?.length) bits.push(`enum: ${values.join(" | ")}`);
-  if (column.isGenerated) bits.push("generated");
-  if (danglingFk) bits.push(danglingFk);
-  return bits.length ? bits.join(" — ") : undefined;
+function columnNote(column: ColumnInfo, table: SchemaTable, danglingFk: string | undefined): string | null {
+  const values = isNamedEnum(column) ? [] : (selectOptions(table, column) ?? []);
+  return notes(
+    column.comment && oneLine(column.comment),
+    values.length > 0 && `enum: ${values.join(" | ")}`,
+    column.isGenerated && "generated",
+    danglingFk,
+  );
+}
+
+function namedEnums(tables: SchemaTable[], written: (schemaName: string | null) => string | null): DBMLEnum[] {
+  const columns = tables.flatMap((t) => t.columns).filter(isNamedEnum);
+  const byName = Map.groupBy(columns, (c) => qualifiedName(c.enum?.schema ?? null, c.udtName));
+  return [...byName.values()].flatMap(([first, ...rest]) => {
+    if (!first?.enum) return [];
+    const labelled = [first, ...rest].map((c) => c.enum?.labels ?? {});
+    return {
+      name: first.udtName,
+      schemaName: written(first.enum.schema),
+      values: first.enum.values.map((name) => ({ name, note: enumLabel(name, labelled) })),
+    };
+  });
+}
+
+function enumLabel(value: string, labelled: Record<string, string>[]): string | null {
+  const labels = new Set(labelled.flatMap((l) => l[value] ?? []));
+  return [...labels].map(oneLine).join(" / ") || null;
 }
 
 interface TableNoteOptions {
   hints: boolean;
 }
 
-function tableNote(table: SchemaTable, { hints }: TableNoteOptions): string | undefined {
-  const bits: string[] = [];
-  if (table.comment) bits.push(oneLine(table.comment));
-  if (table.kind === "view") bits.push("view");
-  if (hints) bits.push(isRowEstimateKnown(table.rowEstimate) ? `~${table.rowEstimate} rows` : "row count unknown");
-  for (const check of table.checkConstraints ?? []) {
-    if (!check.inColumn && check.expression) {
-      bits.push(`check: ${oneLine(check.expression)}`);
-    }
-  }
-  return bits.join(" — ");
+function tableNote(table: SchemaTable, { hints }: TableNoteOptions): string | null {
+  const rowCount = isRowEstimateKnown(table.rowEstimate) ? `~${table.rowEstimate} rows` : "row count unknown";
+  const checks = (table.checkConstraints ?? []).filter((c) => !c.inColumn && c.expression);
+  return notes(
+    table.comment && oneLine(table.comment),
+    table.kind === "view" && "view",
+    hints && rowCount,
+    ...checks.map((c) => `check: ${oneLine(c.expression)}`),
+  );
 }
 
 function indexColumns(columns: string[]): DBMLIndexColumn[] {
@@ -122,6 +152,8 @@ interface DBMLSchemaOptions {
 }
 
 function toDBMLSchema(tables: SchemaTable[], { hints, tableNotes, connectionPrefix }: DBMLSchemaOptions): DBMLSchema {
+  const present = new Set(tables.map((t) => qualifiedName(t.schema, t.name)));
+  const written = (schemaName: string | null) => (connectionPrefix ? qualifiedName(connectionPrefix, schemaName) : schemaName);
   const schema: DBMLSchema = {
     tables: [],
     fields: {},
@@ -129,10 +161,16 @@ function toDBMLSchema(tables: SchemaTable[], { hints, tableNotes, connectionPref
     checks: {},
     tableConstraints: {},
     refs: [],
-    enums: [],
+    enums: namedEnums(tables, written),
   };
-  const present = new Set(tables.map((t) => qualifiedName(t.schema, t.name)));
-  const written = (schemaName: string | null) => (connectionPrefix ? qualifiedName(connectionPrefix, schemaName) : schemaName);
+
+  function typeName(column: ColumnInfo): DBMLTypeName {
+    const type: DBMLTypeName = { type_name: column.udtName || column.dataType, schemaName: null };
+    if (connectionPrefix || !isNamedEnum(column)) return type;
+    const enumSchema = column.enum?.schema;
+    if (enumSchema && SIMPLE_IDENTIFIER.test(enumSchema)) type.schemaName = enumSchema;
+    return type;
+  }
 
   for (const table of tables) {
     const id = qualifiedName(table.schema, table.name);
@@ -150,11 +188,11 @@ function toDBMLSchema(tables: SchemaTable[], { hints, tableNotes, connectionPref
     schema.tables.push({
       name: table.name,
       schemaName: written(table.schema),
-      note: [tableNote(table, { hints }), ...unexpressible, tableNotes?.get(id)].filter(Boolean).join(" — "),
+      note: notes(tableNote(table, { hints }), ...unexpressible, tableNotes?.get(id)),
     });
     schema.fields[key] = table.columns.map((column) => ({
       name: column.name,
-      type: { type_name: column.udtName || column.dataType },
+      type: typeName(column),
       not_null: !column.nullable,
       dbdefault: column.default ? { type: "expression" as const, value: column.default } : undefined,
       note: columnNote(column, table, outOfScopeFks.get(column.name)),
@@ -242,8 +280,8 @@ function renderTables(tables: SchemaTable[], options: DBMLSchemaOptions): string
   return String(importer.generateDbml(toDBMLSchema(withColumns, options))).trim();
 }
 
-export function tablesToDBML(tables: SchemaTable[], tableNotes?: Map<string, string>): string {
-  return renderTables(tables, { hints: true, tableNotes });
+export function tablesToDBML(tables: SchemaTable[]): string {
+  return renderTables(tables, { hints: true });
 }
 
 export function connectionSchemaDBML(conn: ConnectionCatalog, virtualFks: VirtualFk[]): string {
@@ -284,7 +322,7 @@ function withVirtualFks(table: SchemaTable, { virtualFks, connectionId, known }:
       referencedColumns,
     });
   }
-  return { ...table, foreignKeys, comment: [table.comment, ...joinRules].filter(Boolean).join(" — ") || null };
+  return { ...table, foreignKeys, comment: notes(table.comment, ...joinRules) };
 }
 
 export interface ConnectionDBMLOptions {
@@ -387,28 +425,28 @@ export function virtualFkRefs(virtualFks: VirtualFk[], { resolveConnectionName, 
 }
 
 export interface CatalogDBMLOptions {
-  scope: string[] | undefined;
+  connections: string[] | undefined;
   resolveConnectionName(id: string): string;
 }
 
-function scopeFilter(scope: string[] | undefined): (name: string) => boolean {
-  return (name) => inScope(name, scope);
+function scopeFilter(connections: string[] | undefined): (name: string) => boolean {
+  return (name) => inScope(name, connections);
 }
 
-function readableConnections(catalog: Catalog, scope?: string[]): ConnectionCatalog[] {
-  const inScope = scopeFilter(scope);
+function readableConnections(catalog: Catalog, connections?: string[]): ConnectionCatalog[] {
+  const inScope = scopeFilter(connections);
   return catalog.connections.filter((conn) => inScope(conn.connectionName) && !conn.error);
 }
 
-export function isMultiConnectionDBML(catalog: Catalog, scope?: string[]): boolean {
-  return readableConnections(catalog, scope).length > 1;
+export function isMultiConnectionDBML(catalog: Catalog, connections?: string[]): boolean {
+  return readableConnections(catalog, connections).length > 1;
 }
 
-export function catalogToDBML(catalog: Catalog, { scope, resolveConnectionName }: CatalogDBMLOptions): string {
-  const inScope = scopeFilter(scope);
-  const connections = readableConnections(catalog, scope);
-  const qualified = connections.length > 1;
-  const blocks = connections.map((conn) => connectionToDBML(conn, { qualified }));
+export function catalogToDBML(catalog: Catalog, { connections, resolveConnectionName }: CatalogDBMLOptions): string {
+  const inScope = scopeFilter(connections);
+  const readable = readableConnections(catalog, connections);
+  const qualified = readable.length > 1;
+  const blocks = readable.map((conn) => connectionToDBML(conn, { qualified }));
   const refs = virtualFkRefs(catalog.virtualFks, { resolveConnectionName, inScope, qualified });
   if (refs) blocks.push(refs);
   return blocks.join("\n\n");
@@ -421,13 +459,13 @@ export interface SubgraphDBMLOptions extends CatalogDBMLOptions {
 
 export function subgraphToDBML(
   catalog: Catalog,
-  { scope, resolveConnectionName, subgraphTableKeys, otherTableNames }: SubgraphDBMLOptions,
+  { connections, resolveConnectionName, subgraphTableKeys, otherTableNames }: SubgraphDBMLOptions,
 ): string {
-  const inScope = scopeFilter(scope);
-  const connections = readableConnections(catalog, scope);
-  const qualified = connections.length > 1;
+  const inScope = scopeFilter(connections);
+  const readable = readableConnections(catalog, connections);
+  const qualified = readable.length > 1;
   const blocks: string[] = [];
-  for (const conn of connections) {
+  for (const conn of readable) {
     const allTables = schemaTables(conn);
     const filteredTables = subgraphTableKeys
       ? allTables.filter(

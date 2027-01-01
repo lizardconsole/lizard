@@ -55,7 +55,7 @@ function referencedTables(sql: string, conn: ConnectionCatalog): SchemaTable[] {
 }
 
 function textLike(column: ColumnInfo): boolean {
-  return TEXT_UDTS.has(column.udtName) || column.enumValues !== null || /char|text/i.test(column.dataType);
+  return TEXT_UDTS.has(column.udtName) || !!column.enum?.values.length || /char|text/i.test(column.dataType);
 }
 
 function probeSql(conn: ConnectionConfig, table: SchemaTable, column: string, literal: string): string {

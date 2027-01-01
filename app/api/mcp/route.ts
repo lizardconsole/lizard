@@ -8,11 +8,14 @@ import { registerCatalogTools } from "./catalog/tool";
 import { registerDashboardTools } from "./dashboard/tool";
 import { registerQueryTool } from "./query/tool";
 
-const INSTRUCTIONS =
-  "Find tables with get-dbml and test the SQL with query before saving a panel. Read an existing dashboard before changing it.";
+const READER_INSTRUCTIONS = "Find tables with get-dbml before writing SQL for query.";
+
+const EDITOR_INSTRUCTIONS =
+  "Order: get-dbml, query to test the SQL, update-dashboard for filters, save-panels. Read a dashboard before changing it.";
 
 function createServer(user: User): McpServer {
-  const server = new McpServer({ name: APP_SLUG, version }, { instructions: INSTRUCTIONS });
+  const instructions = user.app?.role === "reader" ? READER_INSTRUCTIONS : EDITOR_INSTRUCTIONS;
+  const server = new McpServer({ name: APP_SLUG, version }, { instructions });
   registerCatalogTools(server, user);
   registerQueryTool(server, user);
   registerDashboardTools(server, user);

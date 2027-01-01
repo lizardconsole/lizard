@@ -1,6 +1,7 @@
 import { Binary, Decimal128, Int32, Long, ObjectId, type Document } from "mongodb";
 import type { ColumnInfo, ConnectionConfig, TableInfo } from "@/lib/types";
 import { MONGO_MAX_DISTINCT_CHILD_KEYS } from "@/config";
+import { notes } from "@/lib/introspect/notes";
 import { getMongoDb, READ_MAX_TIME_MS } from "./client";
 import { DYNAMIC_KEY, detectDynamicKeys, detectDynamicRootKeys, dynamicKeysNote, sampleDocuments, type DynamicKeys } from "./introspect";
 
@@ -193,9 +194,7 @@ function column(name: string, type: string, note: string, ordinal: number): Colu
     isGenerated: false,
     ordinal,
     comment: note,
-    enumValues: null,
-    enumSchema: null,
-    arrayElementEnumSchema: null,
+    enum: null,
     maxLength: null,
     numeric: null,
   };
@@ -253,17 +252,13 @@ export function collectionFieldColumns(docs: Document[], depth: number): ColumnI
     });
 }
 
-function joinNotes(...notes: (string | null | undefined)[]): string {
-  return notes.filter(Boolean).join(" — ");
-}
-
 export function collectionFieldTable<T extends TableInfo>(table: T, docs: Document[], depth: number): T {
   const sampled = `${docs.length} docs sampled, depth ${depth} of ${FIELD_TREE_MAX_DEPTH}; field notes = % of sampled docs that have it`;
   const commentByField = new Map(table.columns.map((c) => [c.name, c.comment]));
   return {
     ...table,
-    comment: joinNotes(table.comment, docs.length === 0 ? "empty collection — no fields to show" : sampled),
-    columns: collectionFieldColumns(docs, depth).map((c) => ({ ...c, comment: joinNotes(commentByField.get(c.name), c.comment) })),
+    comment: notes(table.comment, docs.length === 0 ? "empty collection — no fields to show" : sampled),
+    columns: collectionFieldColumns(docs, depth).map((c) => ({ ...c, comment: notes(commentByField.get(c.name), c.comment) })),
     foreignKeys: [],
     uniqueConstraints: [],
     checkConstraints: [],
