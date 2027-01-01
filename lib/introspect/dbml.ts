@@ -1,4 +1,5 @@
 import { importer } from "@dbml/core";
+import { hashKey } from "@tanstack/react-query";
 import type { Catalog, ColumnInfo, ConnectionCatalog, SchemaTable, VirtualFk } from "@/lib/types";
 import { qualifiedName } from "@/lib/utils";
 import { isRowEstimateKnown } from "@/lib/row-estimate";
@@ -163,6 +164,7 @@ function toDBMLSchema(tables: SchemaTable[], { hints, tableNotes, connectionPref
     refs: [],
     enums: namedEnums(tables, written),
   };
+  const linked = new Set<string>();
 
   function typeName(column: ColumnInfo): DBMLTypeName {
     const type: DBMLTypeName = { type_name: column.udtName || column.dataType, schemaName: null };
@@ -243,6 +245,11 @@ function toDBMLSchema(tables: SchemaTable[], { hints, tableNotes, connectionPref
 
     for (const fk of table.foreignKeys) {
       if (!present.has(qualifiedName(fk.referencedSchema, fk.referencedTable))) continue;
+      const source = fieldRef({ schema: table.schema, table: table.name, columns: fk.columns });
+      const target = fieldRef({ schema: fk.referencedSchema, table: fk.referencedTable, columns: fk.referencedColumns });
+      const link = hashKey([source, target].toSorted());
+      if (linked.has(link)) continue;
+      linked.add(link);
       schema.refs.push({
         name: fk.constraintName,
         endpoints: [
