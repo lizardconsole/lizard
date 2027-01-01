@@ -27,7 +27,7 @@ describe("pivotResult", () => {
     expect(out.rows).toEqual([
       { region: "north", paid: 15, open: 2 },
       { region: "south", paid: null, open: 7 },
-      { region: "∅", paid: 1, open: null },
+      { region: null, paid: 1, open: null },
     ]);
     expect(out.rowCount).toBe(3);
   });

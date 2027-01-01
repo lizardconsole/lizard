@@ -4,6 +4,8 @@ const MAX_PIVOT_COLUMNS = 50;
 
 const TOTAL_COLUMN = "Total";
 
+const EMPTY_COLUMN = "∅";
+
 interface Cell {
   sum: number;
   count: number;
@@ -38,18 +40,18 @@ function cellValue(row: Record<string, unknown>, valueField: string | undefined,
   return Number(raw);
 }
 
-function label(value: unknown): string {
-  return value === null || value === undefined ? "∅" : String(value);
+function label(value: unknown): string | null {
+  return value === null || value === undefined ? null : String(value);
 }
 
 export function pivotResult(result: QueryResult, { rowField, columnField, valueField, aggregate }: PivotView): QueryResult {
   const columnValues: string[] = [];
   const seenColumns = new Set<string>();
-  const cells = new Map<string, Map<string, Cell>>();
+  const cells = new Map<string | null, Map<string, Cell>>();
 
   for (const row of result.rows) {
     const rowKey = label(row[rowField]);
-    const columnKey = columnField ? label(row[columnField]) : TOTAL_COLUMN;
+    const columnKey = columnField ? (label(row[columnField]) ?? EMPTY_COLUMN) : TOTAL_COLUMN;
     if (!seenColumns.has(columnKey)) {
       if (seenColumns.size >= MAX_PIVOT_COLUMNS) continue;
       seenColumns.add(columnKey);
